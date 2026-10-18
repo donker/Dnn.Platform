@@ -1,0 +1,90 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* Fix GetExtensionUrlProviders #5564 */
+/**************************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetExtensionUrlProviders"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetExtensionUrlProviders"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetExtensionUrlProviders" 
+	@PortalID	int 
+AS
+	SELECT 
+		p.*, 
+		pc.PortalID
+	FROM  {databaseOwner}ExtensionUrlProviderConfiguration pc 
+		RIGHT OUTER JOIN {databaseOwner}ExtensionUrlProviders p 
+			ON pc.ExtensionUrlProviderID = p.ExtensionUrlProviderID
+	WHERE pc.PortalID = @PortalID OR pc.PortalID IS Null
+
+	SELECT ExtensionUrlProviderID, 
+			PortalID, 
+			SettingName, 
+			SettingValue
+	FROM {databaseOwner}ExtensionUrlProviderSetting
+	WHERE PortalID = @PortalID
+
+	SELECT DISTINCT 
+			P.ExtensionUrlProviderID,
+			TM.TabID
+		FROM {databaseOwner}DesktopModules DM
+			INNER JOIN {databaseOwner}ModuleDefinitions MD ON DM.DesktopModuleID = MD.DesktopModuleID 
+			INNER JOIN {databaseOwner}Modules M ON MD.ModuleDefID = M.ModuleDefID 
+			INNER JOIN {databaseOwner}TabModules TM ON M.ModuleID = TM.ModuleID 
+			INNER JOIN {databaseOwner}vw_ExtensionUrlProviders P ON DM.DesktopModuleID = P.DesktopModuleId
+		WHERE     (P.PortalID = @PortalID) OR (P.PortalID IS NULL)
+		  
+		UNION
+			SELECT  
+				P.ExtensionUrlProviderID,
+				PT.TabId
+			FROM    {databaseOwner}ExtensionUrlProviderTab PT
+				INNER JOIN {databaseOwner}ExtensionUrlProviders P ON P.ExtensionUrlProviderID = PT.ExtensionUrlProviderID
+			WHERE   (PT.IsActive = 1)
+GO
+
+
+/* Drop Objects No Longer Needed #5552 */
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"DeleteSearchWord"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"DeleteSearchWord"
+GO
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"ImportDocumentLibraryCategories"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"ImportDocumentLibraryCategories"
+GO
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"ImportDocumentLibraryCategoryAssoc"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"ImportDocumentLibraryCategoryAssoc"
+GO
+IF EXISTS (SELECT * FROM Sys.OBJECTS WHERE (name = N'FitsExtendedPropertyPermission') AND TYPE = 'FN')
+	DROP FUNCTION {databaseOwner}"FitsExtendedPropertyPermission"
+GO
+
+/* Fix Scheduler Frequency for Server Monitor #5634 */
+
+--Update the retry timelapse to 2 minutes, similar to other standard jobs
+UPDATE {databaseOwner}"Schedule"
+SET RetryTimeLapse = 2
+WHERE TypeFullName = 'DotNetNuke.Services.SystemHealth.WebServerMonitor, DotNetNuke'
+AND TimeLapse = 5 
+AND RetryTimeLapse = 10
+AND TimeLapseMeasurement = 'm'
+AND RetryTimeLapseMeasurement = 'm';
+GO
+
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

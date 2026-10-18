@@ -1,0 +1,1517 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              Upgrade Script 1.0.2                *****/
+/************************************************************/
+
+
+declare @TabID int
+
+select @TabID = TabID
+from   Tabs
+where  PortalID is null
+
+update Modules
+set    ModuleOrder = 3
+where  TabID = @TabID
+and    ModuleTitle = 'Module Definitions'
+
+declare @ModuleDefID int
+
+select @ModuleDefID = ModuleDefID
+from   ModuleDefinitions
+where  FriendlyName = 'Manage Users'
+
+insert Modules ( 
+  TabID,
+  ModuleDefID,
+  ModuleOrder,
+  PaneName,
+  ModuleTitle,
+  AuthorizedEditRoles,
+  CacheTime,
+  ShowMobile,
+  AuthorizedViewRoles,
+  Alignment,
+  Color,
+  Border,
+  IconFile
+)
+values (
+  @TabID,
+  @ModuleDefID,
+  5,
+  'ContentPane',
+  'Manage Users',
+  '-2;',
+  0,
+  0,
+  '',
+  '',
+  '',
+  '',
+  null
+)
+
+update Modules
+set    ModuleOrder = 7
+where  TabID = @TabID
+and    ModuleTitle = 'File Manager'
+
+update Modules
+set    ModuleOrder = 9
+where  TabID = @TabID
+and    ModuleTitle = 'Vendors'
+
+update Modules
+set    ModuleOrder = 11
+where  TabID = @TabID
+and    ModuleTitle = 'SQL'
+go
+
+DROP FUNCTION IF EXISTS FindBanners
+GO
+
+CREATE OR REPLACE FUNCTION FindBanners
+
+@DisplayPortalId int,
+@BannerTypeId int = null,
+@SelectPortalId int = null,
+@Banners  int = 1
+
+as
+
+declare @RecordCounter int
+declare @RandomRecord int
+declare @BannerId int
+declare @StartDate timestamp
+declare @EndDate timestamp
+declare @Views int
+declare @Impressions int
+declare @VendorId int
+
+if @BannerTypeId is null
+begin
+  select @BannerTypeId = BannerTypeId
+  from   BannerTypes
+  where  BannerTypeName = 'Banner'
+end
+
+/* find number of banners */
+select @RecordCounter = count(*)
+from   Banners
+inner join Vendors on Banners.VendorId = Vendors.VendorId
+where  Banners.BannerTypeId = @BannerTypeId
+and    ((Vendors.PortalId = @SelectPortalId) or (@SelectPortalId is null and Vendors.PortalId is null))
+and    (Banners.Impressions > Banners.Views Or Banners.Impressions = 0)
+and    (Banners.StartDate is null Or NOW() >= Banners.StartDate )
+and    (Banners.EndDate is null Or NOW() <= Banners.EndDate )
+
+if @Banners > @RecordCounter
+begin
+  select @Banners = @RecordCounter
+end
+
+/* generate random number */
+select @RandomRecord = Round(RAND() * (@RecordCounter - @Banners + 1),0)
+if @RandomRecord = 0
+begin
+  select @RandomRecord = 1
+end
+
+/* move record pointer to random record */
+select @RecordCounter = 1
+
+select @BannerId = min(Banners.BannerId)
+from   Banners
+inner join Vendors on Banners.VendorId = Vendors.VendorId
+where  Banners.BannerTypeId = @BannerTypeId
+and    ((Vendors.PortalId = @SelectPortalId) or (@SelectPortalId is null and Vendors.PortalId is null))
+and    (Banners.Impressions > Banners.Views Or Banners.Impressions = 0)
+and    (Banners.StartDate is null Or NOW() >= Banners.StartDate )
+and    (Banners.EndDate is null Or NOW() <= Banners.EndDate )
+
+while @BannerId is not null and @RecordCounter <> @RandomRecord
+begin
+  select @BannerId = min(Banners.BannerId)
+  from   Banners
+  inner join Vendors on Banners.VendorId = Vendors.VendorId
+  where  Banners.BannerTypeId = @BannerTypeId
+  and    ((Vendors.PortalId = @SelectPortalId) or (@SelectPortalId is null and Vendors.PortalId is null))
+  and    (Banners.Impressions > Banners.Views Or Banners.Impressions = 0)
+  and    (Banners.StartDate is null Or NOW() >= Banners.StartDate )
+  and    (Banners.EndDate is null Or NOW() <= Banners.EndDate )
+  and    Banners.BannerId > @BannerId
+
+  select @RecordCounter = @RecordCounter + 1
+end
+
+/* return matching banners */
+set rowcount @Banners
+
+if @SelectPortalId is null
+begin
+  select BannerId,
+         BannerName,
+         ImageFile
+  from   Banners
+  inner join Vendors on Banners.VendorId = Vendors.VendorId
+  where  Banners.BannerTypeId = @BannerTypeId
+  and    ((Vendors.PortalId = @SelectPortalId) or (@SelectPortalId is null and Vendors.PortalId is null))
+  and    (Banners.Impressions > Banners.Views Or Banners.Impressions = 0)
+  and    (Banners.StartDate is null Or NOW() >= Banners.StartDate )
+  and    (Banners.EndDate is null Or NOW() <= Banners.EndDate )
+  and    BannerId >= @BannerId
+end
+else
+begin
+  select BannerId,
+         BannerName,
+         ImageFile
+  from   Banners
+  inner join Vendors on Banners.VendorId = Vendors.VendorId
+  where  Banners.BannerTypeId = @BannerTypeId
+  and    ((Vendors.PortalId = @SelectPortalId) or (@SelectPortalId is null and Vendors.PortalId is null))
+  and    (Banners.Impressions > Banners.Views Or Banners.Impressions = 0)
+  and    (Banners.StartDate is null Or NOW() >= Banners.StartDate )
+  and    (Banners.EndDate is null Or NOW() <= Banners.EndDate )
+  and    BannerId >= @BannerId
+end
+
+set rowcount 0
+
+/* update banners */
+select @RecordCounter = 0
+
+while @RecordCounter < @Banners
+begin
+  update Banners
+  set    Views = Views + 1
+  where  BannerId = @BannerId
+
+  select @vendorId = VendorId
+  from   Banners
+  where  BannerId = @BannerId
+
+  insert VendorLog (
+    timestamp,
+    PortalId,
+    VendorId,
+    BannerId,
+    Search
+  )
+  values (
+    NOW(),    @DisplayPortalId,
+    @VendorId,
+    @BannerId,
+    null
+  ) 
+
+  select @StartDate = StartDate,
+         @EndDate = EndDate,
+         @Views = Views,
+         @Impressions = Impressions
+  from   Banners
+  where  BannerId = @BannerId
+
+  if @StartDate is null
+    select @StartDate = NOW()
+  if @Views = @Impressions
+    select @EndDate = NOW()
+
+  update Banners
+  set    StartDate = @StartDate,
+         EndDate = @EndDate
+  where  BannerId = @BannerId
+
+  select @BannerId = min(Banners.BannerId)
+  from   Banners
+  inner join Vendors on Banners.VendorId = Vendors.VendorId
+  where  Banners.BannerTypeId = @BannerTypeId
+  and    ((Vendors.PortalId = @SelectPortalId) or (@SelectPortalId is null and Vendors.PortalId is null))
+  and    (Banners.Impressions > Banners.Views Or Banners.Impressions = 0)
+  and    (Banners.StartDate is null Or NOW() >= Banners.StartDate )
+  and    (Banners.EndDate is null Or NOW() <= Banners.EndDate )
+  and    Banners.BannerId > @BannerId
+
+  select @RecordCounter = @RecordCounter + 1
+end
+
+return 1
+
+GO
+
+ALTER TABLE dbo.Users ADD
+	IsSuperUser boolean NOT NULL CONSTRAINT DF_Users_IsSuperUser DEFAULT (0)
+GO
+
+if not exists ( select 1 from Users where IsSuperUser = 1 )
+begin
+  update Users
+  set    IsSuperUser = 1
+  where  Email = 'host'
+end
+go
+
+ALTER TABLE dbo.UserPortals ADD
+	CreatedDate timestamp NULL,
+	LastLoginDate timestamp NULL
+GO
+
+declare @UserID int
+declare @CreatedDate timestamp
+declare @LastLoginDate timestamp
+
+select @UserID = min(UserID)
+from   Users
+while @UserID is not null
+begin
+  select @CreatedDate = CreatedDate,
+         @LastLoginDate = LastLoginDate
+  from   Users
+  where  UserID = @UserID
+
+  update UserPortals
+  set    CreatedDate = @CreatedDate,
+         LastLoginDate = COALESCE(@LastLoginDate,@CreatedDate)
+  where  UserID = @UserID
+       
+  select @UserID = min(UserID)
+  from   Users
+  where  UserID > @UserID
+end
+
+ALTER TABLE dbo.Users
+	DROP COLUMN CreatedDate, LastLoginDate
+GO
+
+DROP FUNCTION IF EXISTS UserLogin
+GO
+
+CREATE OR REPLACE FUNCTION UserLogin
+
+@Email    varchar(100),
+@Password varchar(20),
+@PortalID int
+
+as
+
+declare @UserId int
+declare @SuperUserId int
+
+select @SuperUserId = UserId
+from   Users
+where  IsSuperUser = 1
+
+select @UserId = null
+
+/* validate the user */
+select @UserId = UserId
+from   Users
+where  Email = @Email
+and    Password = @Password
+
+if @UserId is not null
+begin
+  if @UserId <> @SuperUserId
+  begin
+    select @UserId = null
+
+    /* validate the user belongs to the portal */
+    select @UserId = Users.UserId
+    from   UserPortals
+    inner join Users on UserPortals.UserId = Users.UserId
+    where  PortalID = @PortalID
+    and    Email = @Email
+    and    Password = @Password
+    and    Authorized = 1
+
+    if not @UserId is null
+    begin
+      update UserPortals
+      set    LastLoginDate = NOW()
+      where  UserId = @UserId
+      and    PortalID = @PortalID
+    end
+  end
+end
+
+select 'UserId' = @UserId
+
+GO
+
+DROP FUNCTION IF EXISTS GetSingleUser
+GO
+
+CREATE OR REPLACE FUNCTION GetSingleUser
+
+@PortalId int,
+@UserId int
+
+as
+
+select Users.UserID,
+       Users.Email,
+       Users.Password,
+       'FullName' = Users.FirstName + ' ' + Users.LastName,
+       Users.FirstName,
+       Users.LastName,
+       Users.Unit,
+       Users.Street,
+       Users.City,
+       Users.Region,
+       Users.PostalCode,
+       Users.Country,
+       Users.IsSuperUser,
+       UserPortals.Authorized,
+       UserPortals.CreatedDate,
+       UserPortals.LastLoginDate
+from   Users
+left outer join UserPortals on Users.UserId = UserPortals.UserId
+where  Users.UserId = @UserId
+and    (UserPortals.PortalId = @PortalId or Users.IsSuperUser = 1)
+
+GO
+
+DROP FUNCTION IF EXISTS GetSingleUserByEmail
+GO
+
+CREATE OR REPLACE FUNCTION GetSingleUserByEmail
+
+@PortalID int,
+@Email varchar(100)
+
+as
+ 
+select Users.UserId,
+       Users.Email,
+       Users.Password,
+       'FullName' = Users.FirstName + ' ' + Users.LastName,
+       Users.FirstName,
+       Users.LastName,
+       Users.Unit,
+       Users.Street,
+       Users.City,
+       Users.Region,
+       Users.PostalCode,
+       Users.Country,
+       Users.IsSuperUser,
+       UserPortals.Authorized,
+       UserPortals.CreatedDate,
+       UserPortals.LastLoginDate
+from   Users
+left outer join UserPortals on Users.UserId = UserPortals.UserId
+where  Email  = @Email
+and    (UserPortals.PortalId = @PortalId or Users.IsSuperUser = 1)
+
+GO
+
+DROP FUNCTION IF EXISTS AddUser
+GO
+
+
+CREATE OR REPLACE FUNCTION AddUser
+
+@PortalId       int,
+@FirstName	varchar(50),
+@LastName	varchar(50),
+@Unit		varchar(50),
+@Street		varchar(20),
+@City		varchar(20),
+@Region		varchar(20),
+@PostalCode	varchar(10),
+@Country	varchar(20),
+@Email		varchar(100),
+@Password	varchar(20),
+@Authorized     boolean,
+@UserID	int	OUTPUT
+
+as
+
+select	@UserID = UserID
+from 	Users
+where	Email = @Email 
+and Password = @Password
+
+if @UserID is null
+begin
+  insert into Users (
+    FirstName,
+    LastName,
+    Unit, 
+    Street, 
+    City,
+    Region, 
+    PostalCode,
+    Country,
+    Email,
+    Password
+  )
+  values (
+    @FirstName,
+    @LastName,
+    @Unit,
+    @Street,
+    @City,
+    @Region,
+    @PostalCode,
+    @Country,
+    @Email,
+    @Password
+  )
+
+  select @UserID = @@IDENTITY
+end
+
+if @@ERROR = 0
+begin
+  insert into UserPortals (
+    UserId,
+    PortalId,
+    Authorized,
+    CreatedDate
+  )
+  values (
+    @UserId,
+    @PortalId,
+    @Authorized,
+    NOW()
+  )
+end
+
+GO
+
+DROP FUNCTION IF EXISTS GetUsers
+GO
+
+
+CREATE OR REPLACE FUNCTION GetUsers
+
+@PortalId int,
+@Filter   varchar(1)
+
+as
+
+select Users.UserID,
+       Users.Email,
+       'FullName' = Users.FirstName + ' ' + Users.LastName,
+       Users.FirstName,
+       Users.LastName,
+       Users.Unit,
+       Users.Street,
+       Users.City,
+       Users.Region,
+       Users.PostalCode,
+       Users.Country,
+       'Authorized' = case when UserPortals.Authorized = 1 then 'Y' else 'N' end,
+       UserPortals.CreatedDate,
+       UserPortals.LastLoginDate
+from   Users
+inner join UserPortals on Users.UserId = UserPortals.UserId
+where  UserPortals.PortalId = @PortalId
+and    Users.FirstName like @Filter + '%'
+order  by 'FullName'
+
+GO
+
+ALTER TABLE dbo.SiteLog ADD
+	TabId int NULL
+GO
+
+declare @SiteLogId int
+declare @URL varchar(255)
+declare @StartPos int
+declare @Length int
+
+select @SiteLogId = min(SiteLogId)
+from SiteLog
+while @SiteLogId is not null
+begin
+  select @URL = URL
+  from SiteLog
+  where SiteLogId = @SiteLogId
+
+  select @StartPos = strpos('tabid=',@URL)
+
+  if @StartPos <> 0
+  begin
+    if strpos('&',@URL,@StartPos) <> 0
+      select @Length = (strpos('&',@URL,@StartPos) - @StartPos) - 6
+    else
+      select @Length = (LENGTH(@URL) - @StartPos) - 5
+
+    update SiteLog
+    set    TabId = convert(int,substring(@URL,@StartPos + 6,@Length))
+    where  SiteLogId = @SiteLogId
+  end
+
+  select @SiteLogId = min(SiteLogId)
+  from SiteLog
+  where SiteLogId > @SiteLogId
+end
+
+DROP FUNCTION IF EXISTS AddSiteLog
+GO
+
+
+CREATE OR REPLACE FUNCTION AddSiteLog
+
+@PortalId                      int,
+@UserId                        int                   = null,
+@Referrer                      varchar(255)         = null,
+@Url                           varchar(255)         = null,
+@UserAgent                     varchar(255)         = null,
+@UserHostAddress               varchar(255)         = null,
+@UserHostName                  varchar(255)         = null,
+@TabId                         int                   = null
+
+as
+ 
+insert SiteLog ( 
+  timestamp,
+  PortalId,
+  UserId,
+  Referrer,
+  Url,
+  UserAgent,
+  UserHostAddress,
+  UserHostName,
+  TabId
+)
+values (
+  NOW(),
+  @PortalId,
+  @UserId,
+  @Referrer,
+  @Url,
+  @UserAgent,
+  @UserHostAddress,
+  @UserHostName,
+  @TabId
+)
+
+return 1
+
+GO
+
+CREATE TABLE dbo.CodeSiteLogReport
+	(
+	Code int NOT NULL,
+	Description varchar(50) NOT NULL
+	)  ON "PRIMARY"
+GO
+
+ALTER TABLE CodeSiteLogReport ADD CONSTRAINT
+	PK_CodeSiteLogReport PRIMARY KEY CLUSTERED 
+	(
+	Code
+	) ON "PRIMARY"
+
+GO
+
+CREATE OR REPLACE FUNCTION GetSiteLogReports
+
+as
+
+select *
+from   CodeSiteLogReport
+order by Description
+
+go
+
+insert into CodeSiteLogReport ( code, description ) values ( 1, 'Page Views By Day' )
+go
+insert into CodeSiteLogReport ( code, description ) values ( 2, 'Detailed Site Log' )
+go
+insert into CodeSiteLogReport ( code, description ) values ( 3, 'User Frequency' )
+go
+insert into CodeSiteLogReport ( code, description ) values ( 4, 'Site Referrals' )
+go
+insert into CodeSiteLogReport ( code, description ) values ( 5, 'User Agents' )
+go
+insert into CodeSiteLogReport ( code, description ) values ( 6, 'Page Views By Hour' )
+go
+insert into CodeSiteLogReport ( code, description ) values ( 7, 'Page Views By Day Of Week' )
+go
+insert into CodeSiteLogReport ( code, description ) values ( 8, 'Page Views By Month' )
+go
+insert into CodeSiteLogReport ( code, description ) values ( 9, 'Page Popularity' )
+go
+insert into CodeSiteLogReport ( code, description ) values ( 10, 'User Registrations By Date' )
+go
+insert into CodeSiteLogReport ( code, description ) values ( 11, 'User Registrations By Country' )
+go
+
+DROP FUNCTION IF EXISTS GetSiteLogDetail
+GO
+
+DROP FUNCTION IF EXISTS GetSiteLog
+GO
+
+CREATE OR REPLACE FUNCTION GetSiteLog
+
+@PortalId   int,
+@PortalAlias varchar(50),
+@ReportType int = null,
+@StartDate  timestamp = null,
+@EndDate    timestamp = null
+
+as
+
+if @ReportType is null
+  select @ReportType = 1
+if @StartDate is null
+  select @StartDate = min(timestamp) from SiteLog where PortalId = @PortalId
+
+if @EndDate is null
+  select @EndDate = max(timestamp) from SiteLog where PortalId = @PortalId
+
+if @ReportType = 1 /* page views per day */
+begin
+  select 'Date' = convert(varchar,timestamp,102),
+         'Views' = count(*),
+         'Visitors' = count(distinct SiteLog.UserHostAddress),
+         'Users' = count(distinct SiteLog.UserId)
+  from   SiteLog
+  where  PortalId = @PortalId
+  and   SiteLog.timestamp between @StartDate and @EndDate
+  group by convert(varchar,timestamp,102)
+  order by Date desc
+end
+else
+begin
+  if @ReportType = 2 /* detailed site log */
+  begin
+    select SiteLog.timestamp,
+           'Name' = 
+	      case
+                when SiteLog.UserId is null then null
+                else Users.FirstName + ' ' + Users.LastName
+              end,
+           'Referrer' = 
+             case 
+               when SiteLog.Referrer like '%' + @PortalAlias + '%' then null 
+               else SiteLog.Referrer
+             end,
+           'UserAgent' = 
+             case 
+               when SiteLog.UserAgent like '%MSIE 1%' then 'Internet Explorer 1'
+               when SiteLog.UserAgent like '%MSIE 2%' then 'Internet Explorer 2'
+               when SiteLog.UserAgent like '%MSIE 3%' then 'Internet Explorer 3'
+               when SiteLog.UserAgent like '%MSIE 4%' then 'Internet Explorer 4'
+               when SiteLog.UserAgent like '%MSIE 5%' then 'Internet Explorer 5'
+               when SiteLog.UserAgent like '%MSIE 6%' then 'Internet Explorer 6'
+               when SiteLog.UserAgent like '%MSIE%' then 'Internet Explorer'
+               when SiteLog.UserAgent like '%Mozilla/1%' then 'Netscape Navigator 1'
+               when SiteLog.UserAgent like '%Mozilla/2%' then 'Netscape Navigator 2'
+               when SiteLog.UserAgent like '%Mozilla/3%' then 'Netscape Navigator 3'
+               when SiteLog.UserAgent like '%Mozilla/4%' then 'Netscape Navigator 4'
+               else SiteLog.UserAgent
+             end,
+             SiteLog.UserHostAddress,
+             Tabs.TabName
+    from SiteLog
+    left outer join Users on SiteLog.UserId = Users.UserId 
+    left outer join Tabs on SiteLog.TabId = Tabs.TabId 
+    where SiteLog.PortalId = @PortalId
+    and   SiteLog.timestamp between @StartDate and @EndDate
+    order by SiteLog.timestamp desc
+  end
+  else
+  begin
+    if @ReportType = 3 /* user frequency */
+    begin
+      select 'Name' = Users.FirstName + ' ' + Users.LastName,
+             'Requests' = count(*),
+             'LastRequest' = max(timestamp)
+      from   SiteLog
+      inner join Users on SiteLog.UserId = Users.UserId
+      where  PortalID = @PortalId
+      and   SiteLog.timestamp between @StartDate and @EndDate
+      and    SiteLog.UserId is not null
+      group by Users.FirstName + ' ' + Users.LastName
+      order by Requests desc
+    end
+    else
+    begin
+      if @ReportType = 4 /* site referrals */
+      begin
+        select Referrer,
+                 'Requests' = count(*),
+                 'LastRequest' = max(timestamp)
+          from   SiteLog
+          where  SiteLog.PortalID = @PortalId
+          and   SiteLog.timestamp between @StartDate and @EndDate
+          and    Referrer is not null
+          and    Referrer not like '%' + @PortalAlias + '%'
+          group by Referrer
+          order by Requests desc
+      end
+      else
+      begin
+        if @ReportType = 5 /* user agents */
+        begin
+          select'UserAgent' = 
+                   case 
+                     when SiteLog.UserAgent like '%MSIE 1%' then 'Internet Explorer 1'
+                     when SiteLog.UserAgent like '%MSIE 2%' then 'Internet Explorer 2'
+                     when SiteLog.UserAgent like '%MSIE 3%' then 'Internet Explorer 3'
+                     when SiteLog.UserAgent like '%MSIE 4%' then 'Internet Explorer 4'
+                     when SiteLog.UserAgent like '%MSIE 5%' then 'Internet Explorer 5'
+                     when SiteLog.UserAgent like '%MSIE 6%' then 'Internet Explorer 6'
+                     when SiteLog.UserAgent like '%MSIE%' then 'Internet Explorer'
+                     when SiteLog.UserAgent like '%Mozilla/1%' then 'Netscape Navigator 1'
+                     when SiteLog.UserAgent like '%Mozilla/2%' then 'Netscape Navigator 2'
+                     when SiteLog.UserAgent like '%Mozilla/3%' then 'Netscape Navigator 3'
+                     when SiteLog.UserAgent like '%Mozilla/4%' then 'Netscape Navigator 4'
+                     else SiteLog.UserAgent
+                   end,
+                 'Requests' = count(*),
+                 'LastRequest' = max(timestamp)
+          from   SiteLog
+          where  PortalID = @PortalId
+          and   SiteLog.timestamp between @StartDate and @EndDate
+          group by case 
+                     when SiteLog.UserAgent like '%MSIE 1%' then 'Internet Explorer 1'
+                     when SiteLog.UserAgent like '%MSIE 2%' then 'Internet Explorer 2'
+                     when SiteLog.UserAgent like '%MSIE 3%' then 'Internet Explorer 3'
+                     when SiteLog.UserAgent like '%MSIE 4%' then 'Internet Explorer 4'
+                     when SiteLog.UserAgent like '%MSIE 5%' then 'Internet Explorer 5'
+                     when SiteLog.UserAgent like '%MSIE 6%' then 'Internet Explorer 6'
+                     when SiteLog.UserAgent like '%MSIE%' then 'Internet Explorer'
+                     when SiteLog.UserAgent like '%Mozilla/1%' then 'Netscape Navigator 1'
+                     when SiteLog.UserAgent like '%Mozilla/2%' then 'Netscape Navigator 2'
+                     when SiteLog.UserAgent like '%Mozilla/3%' then 'Netscape Navigator 3'
+                     when SiteLog.UserAgent like '%Mozilla/4%' then 'Netscape Navigator 4'
+                     else SiteLog.UserAgent
+                   end
+          order by Requests desc
+        end
+        else
+        begin
+          if @ReportType = 6 /* page views by hour */
+          begin
+            select 'Hour' = datepart(hour,timestamp),
+                   'Views' = count(*),
+                   'Visitors' = count(distinct SiteLog.UserHostAddress),
+                   'Users' = count(distinct SiteLog.UserId)
+            from   SiteLog
+            where  PortalId = @PortalId
+            and   SiteLog.timestamp between @StartDate and @EndDate
+            group by datepart(hour,timestamp)
+            order by Hour
+          end
+          else
+          begin
+            if @ReportType = 7 /* page views by week day */
+            begin
+              select 'WeekDay' = datepart(weekday,timestamp),
+                     'Views' = count(*),
+                     'Visitors' = count(distinct SiteLog.UserHostAddress),
+                     'Users' = count(distinct SiteLog.UserId)
+              from   SiteLog
+              where  PortalId = @PortalId
+              and   SiteLog.timestamp between @StartDate and @EndDate
+              group by datepart(weekday,timestamp)
+              order by WeekDay
+            end
+            else
+            begin
+              if @ReportType = 8 /* page views by month */
+              begin
+                select 'Month' = datepart(month,timestamp),
+                       'Views' = count(*),
+                       'Visitors' = count(distinct SiteLog.UserHostAddress),
+                       'Users' = count(distinct SiteLog.UserId)
+                from   SiteLog
+                where  PortalId = @PortalId
+                and   SiteLog.timestamp between @StartDate and @EndDate
+                group by datepart(month,timestamp)
+                order by Month
+              end
+              else
+              begin
+                if @ReportType = 9 /* page popularity */
+                begin
+                  select 'Page' = Tabs.TabName,
+                         'Requests' = count(*),
+                         'LastRequest' = max(timestamp)
+                  from   SiteLog
+                  inner join Tabs on SiteLog.TabID = Tabs.TabID
+                  where  SiteLog.PortalId = @PortalId
+                  and   SiteLog.timestamp between @StartDate and @EndDate
+                  and    SiteLog.TabId is not null
+                  group by Tabs.TabName
+                  order by Requests desc
+                end
+                else
+                begin
+                  if @ReportType = 10 /* user registrations by date */
+                  begin
+                    select 'Date' = convert(varchar,CreatedDate,102),
+                           'Users' = count(*)
+                    from   UserPortals
+                    where  PortalId = @PortalId
+                    and   CreatedDate between @StartDate and @EndDate
+                    group by convert(varchar,CreatedDate,102)
+                    order by Date desc
+                  end
+                  else
+                  begin
+                    if @ReportType = 11 /* user registrations by country */
+                    begin
+                      select Country,
+                             'Users' = count(*)
+                      from   UserPortals
+                      inner join Users on UserPortals.UserID = Users.UserID
+                      where  PortalId = @PortalId
+                      and   CreatedDate between @StartDate and @EndDate
+                      group by Country
+                      order by 'Users' desc
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+end
+
+go
+
+ALTER TABLE dbo.Portals ADD
+	Description varchar(500) NULL,
+	KeyWords varchar(500) NULL,
+	BackgroundFile varchar(50) NULL
+GO
+
+ALTER TABLE dbo.Portals
+	DROP COLUMN UploadDirectory
+GO
+
+DROP FUNCTION IF EXISTS GetPortalSettings
+GO
+
+CREATE OR REPLACE FUNCTION GetPortalSettings
+
+@PortalAlias varchar(200),
+@TabID       int
+
+as
+
+declare @PortalID int
+declare @VerifyTabID int
+
+/* convert PortalAlias to PortalID */
+
+select @PortalID = null
+
+select @PortalID = PortalID
+from   Portals
+where  PortalAlias = @PortalAlias
+
+if @PortalID is null
+begin
+  select @PortalID = min(PortalID)
+  from   Portals
+  where  PortalAlias like '%' + @PortalAlias + '%' /* multiple alias may be specified seperated by commas */
+end
+
+select @VerifyTabID = null
+
+/* verify the TabID belongs to the portal */
+if @TabID <> 0
+begin
+  select @VerifyTabID = Tabs.TabID
+  from   Tabs
+  left outer join Portals on Tabs.PortalID = Portals.PortalID
+  where  TabId = @TabId
+  and    ( Portals.PortalID = @PortalID or Tabs.PortalId is null )
+end
+else
+begin
+  select @VerifyTabID = null
+end
+
+/* get the TabID if none provided */
+if @VerifyTabID is null
+begin
+  select @TabID = min(Tabs.TabID)
+  from Tabs
+  inner join Portals on Tabs.PortalID = Portals.PortalID
+  where Portals.PortalID = @PortalID
+end
+
+/* First, get Out Params */
+select Portals.PortalAlias,
+       Portals.PortalID,
+       Portals.GUID,
+       Portals.PortalName,
+       Portals.LogoFile,
+       Portals.FooterText,
+       Portals.ExpiryDate,
+       Portals.UserRegistration,
+       Portals.BannerAdvertising,
+       Portals.Currency,
+       Portals.AdministratorId,
+       Users.Email,
+       Portals.HostFee,
+       Portals.HostSpace,
+       Portals.PayPalId,
+       Portals.AdministratorRoleId,
+       Portals.RegisteredRoleId,
+       Portals.Description,
+       Portals.KeyWords,
+       Portals.BackgroundFile,
+       'SuperUserId' = ( select UserID from Users where IsSuperUser = 1 ),
+       'SuperTabId' = ( select TabID from Tabs where PortalId is null ),
+       Tabs.TabID,
+       Tabs.TabOrder,
+       Tabs.TabName,
+       Tabs.MobileTabName,
+       Tabs.AuthorizedRoles,
+       Tabs.ShowMobile,
+       Tabs.LeftPaneWidth,
+       Tabs.RightPaneWidth,
+       Tabs.IsVisible
+from   Tabs
+inner join Portals on Portals.PortalID = @PortalID
+inner join Users on Portals.AdministratorId = Users.UserId
+where  TabID = @TabID
+
+/* Get Tabs list */
+select TabName,
+       AuthorizedRoles,
+       TabID,
+       TabOrder,
+       IsVisible
+from   Tabs
+where  PortalID = @PortalID
+order  by TabOrder
+
+/* Get Mobile Tabs list */
+select MobileTabName,
+       AuthorizedRoles,
+       TabID,
+       IsVisible,
+       ShowMobile
+from   Tabs
+where  PortalID = @PortalID
+and    ShowMobile = 1
+order  by TabOrder
+
+/* Then, get the DataTable of module info */
+select *
+from   Modules
+inner join ModuleDefinitions on Modules.ModuleDefID = ModuleDefinitions.ModuleDefID
+where  TabID = @TabID
+order by ModuleOrder
+
+GO
+
+DROP FUNCTION IF EXISTS UpdatePortalInfo
+GO
+
+CREATE OR REPLACE FUNCTION UpdatePortalInfo
+
+@PortalID           int,
+@PortalName         varchar(50),
+@PortalAlias        varchar(200) = null,
+@LogoFile           varchar(50) = null,
+@FooterText         varchar(100) = null,
+@ExpiryDate         timestamp = null,
+@UserRegistration   int = null,
+@BannerAdvertising  int = null,
+@Currency           char(3) = null,
+@AdministratorId    int = null,
+@HostFee            varchar(10) = null,
+@HostSpace          int = null,
+@PayPalId           varchar(50) = null,
+@Description        varchar(500) = null,
+@KeyWords           varchar(500) = null,
+@BackgroundFile     varchar(50) = null
+
+as
+
+update Portals
+set    PortalName = @PortalName,
+       PortalAlias = COALESCE(@PortalAlias,PortalAlias),
+       LogoFile = @LogoFile,
+       FooterText = @FooterText,
+       ExpiryDate = @ExpiryDate,
+       UserRegistration = @UserRegistration,
+       BannerAdvertising = @BannerAdvertising,
+       Currency = @Currency,
+       AdministratorId = @AdministratorId,
+       HostFee = @HostFee,
+       HostSpace = @HostSpace,
+       PayPalId = @PayPalId,
+       Description = @Description,
+       KeyWords = @KeyWords,
+       BackgroundFile = @BackgroundFile
+where  PortalID = @PortalID
+
+GO
+
+DROP FUNCTION IF EXISTS AddPortalInfo
+GO
+
+CREATE OR REPLACE FUNCTION AddPortalInfo
+
+@PortalName         varchar(50),
+@PortalAlias        varchar(200),
+@LogoFile           varchar(50) = null,
+@FooterText         varchar(100) = null,
+@UserRegistration   int = null,
+@BannerAdvertising  int = null,
+@Currency           char(3) = null,
+@AdministratorId    int = null,
+@FirstName          varchar(100),
+@LastName           varchar(100),
+@Email              varchar(200),
+@Password           varchar(40),
+@ExpiryDate         timestamp = null,
+@HostFee            varchar(10) = null,
+@HostSpace          int = null,
+@PayPalId           varchar(50) = null,
+@PortalID           int OUTPUT
+
+as
+
+declare @AdminOrder int
+declare @ModuleDefId int
+declare @FriendlyName varchar(128)
+declare @PaneName varchar(50)
+declare @TabId int
+declare @ModuleOrder int
+declare @RoleId int
+declare @UserId int
+declare @AdministratorRoleId int
+declare @RegisteredRoleId    int
+
+begin transaction
+
+insert into Portals (
+  PortalName,
+  PortalAlias,
+  LogoFile,
+  FooterText,
+  ExpiryDate,
+  UserRegistration,
+  BannerAdvertising,
+  Currency,
+  AdministratorId,
+  HostFee,
+  HostSpace,
+  PayPalId,
+  AdministratorRoleId,
+  RegisteredRoleId
+)
+values (
+  @PortalName,
+  @PortalAlias,
+  @LogoFile,
+  @FooterText,
+  @ExpiryDate,
+  @UserRegistration,
+  @BannerAdvertising,
+  @Currency,
+  null,
+  @HostFee,
+  @HostSpace,
+  @PayPalId,
+  null,
+  null
+)
+
+select @PortalID = @@IDENTITY
+
+insert into Roles (
+  PortalID,
+  RoleName,
+  Description,
+  ServiceFee,
+  BillingFrequency,
+  TrialPeriod,
+  TrialFrequency
+)
+values (
+  @PortalID,
+  'Administrators',
+  'Portal Administration',
+  null,
+  4,
+  null,
+  null
+)
+
+select @AdministratorRoleId = @@IDENTITY
+
+insert into Roles (
+  PortalID,
+  RoleName,
+  Description,
+  ServiceFee,
+  BillingFrequency,
+  TrialPeriod,
+  TrialFrequency
+)
+values (
+  @PortalID,
+  'Registered Users',
+  'Registered Users',
+  null,
+  0,
+  null,
+  null
+)
+
+select @RegisteredRoleId = @@IDENTITY
+
+insert into Tabs (
+    PortalID,
+    TabOrder,
+    TabName,
+    AuthorizedRoles,
+    MobileTabName,
+    ShowMobile,
+    LeftPaneWidth,
+    RightPaneWidth
+) 
+values (
+    @PortalID,
+    1,
+    'Home',
+    '-1;',
+    'Home',
+    1,
+    '200',
+    '200'   
+)
+
+insert into Tabs (
+    PortalID,
+    TabOrder,
+    TabName,
+    AuthorizedRoles,
+    MobileTabName,
+    ShowMobile,
+    LeftPaneWidth,
+    RightPaneWidth
+) 
+values (
+    @PortalID,
+    5,
+    'Admin',
+    convert(varchar,@AdministratorRoleId) + ';',
+    'Admin',
+    0,
+    '200',
+    '200'   
+)
+
+select @TabId = @@IDENTITY
+
+select @ModuleOrder = 0
+
+select @AdminOrder = min(AdminOrder)
+from   ModuleDefinitions
+where  AdminOrder is not null
+and    AdminOrder > 0
+while @AdminOrder is not null
+begin
+  select @ModuleDefId = ModuleDefId,
+         @FriendlyName = FriendlyName
+  from   ModuleDefinitions
+  where  AdminOrder = @AdminOrder
+
+  select @ModuleOrder = @ModuleOrder + 1
+
+  select @PaneName = 'ContentPane'
+
+  insert Modules ( 
+    TabID,
+    ModuleDefID,
+    ModuleOrder,
+    PaneName,
+    ModuleTitle,
+    AuthorizedEditRoles,
+    CacheTime,
+    ShowMobile
+  )
+  values (
+    @TabId,
+    @ModuleDefId,
+    @ModuleOrder,
+    @PaneName,
+    @FriendlyName,
+    convert(varchar,@AdministratorRoleId) + ';',
+    0,
+    0
+  )
+
+  select @AdminOrder = min(AdminOrder)
+  from   ModuleDefinitions
+  where  AdminOrder is not null
+  and    AdminOrder > @AdminOrder
+end 
+
+select @UserId = null
+
+if @AdministratorId is null
+  select @UserId = UserId
+  from   Users
+  where  Email = @Email
+else
+  select @UserId = @AdministratorId
+
+if @UserId is null
+begin
+  insert into Users (
+    FirstName,
+    LastName, 
+    Email,
+    Password
+  )
+  values (
+    @FirstName,
+    @LastName,
+    @Email,
+    @Password
+  )
+
+  select @UserId = @@IDENTITY
+end
+
+insert into UserPortals (
+  UserId,
+  PortalId,
+  Authorized,
+  CreatedDate,
+  LastLoginDate
+)
+values (
+  @UserId,
+  @PortalID,
+  1,
+  NOW(),
+  NOW()
+)
+
+if not exists ( select 1 from UserRoles where UserId = @UserId and RoleID = @AdministratorRoleId )
+begin
+  insert into UserRoles (
+    UserId,
+    RoleId,
+    ExpiryDate
+  )
+  values (
+    @UserId,
+    @AdministratorRoleId, /* Administrators */
+    null
+  )
+end
+
+if not exists ( select 1 from UserRoles where UserId = @UserId and RoleID = @RegisteredRoleId )
+begin
+  insert into UserRoles (
+    UserId,
+    RoleId,
+    ExpiryDate
+  )
+  values (
+    @UserId,
+    @RegisteredRoleId, /* Registered */
+    null
+  )
+end
+
+update Portals
+set    AdministratorId = @UserId,
+       AdministratorRoleId = @AdministratorRoleId,
+       RegisteredRoleId = @RegisteredRoleId
+where  PortalID = @PortalID
+
+if @@error <> 0
+  rollback transaction
+else
+  commit transaction
+
+GO
+
+DROP FUNCTION IF EXISTS GetTabById
+GO
+
+CREATE OR REPLACE FUNCTION GetTabById
+
+@TabId int
+
+as
+
+select TabID,
+       TabOrder,
+       PortalID,
+       TabName,
+       MobileTabName,
+       AuthorizedRoles,
+       ShowMobile,
+       LeftPaneWidth,
+       RightPaneWidth,
+       IsVisible
+from   Tabs
+where  TabId = @TabId
+
+GO
+
+CREATE OR REPLACE FUNCTION GetPortalByTab
+
+@TabID int,
+@PortalAlias varchar(200)
+ 
+as
+
+declare @PortalID int
+
+select @PortalID = -1
+
+select @PortalID = PortalID
+from   Tabs
+where  TabID = @TabID
+
+if @PortalID is null /* SuperTab */
+begin
+  select 'PortalAlias' = @PortalAlias
+end
+else
+begin
+  select PortalAlias
+  from   Portals
+  inner join Tabs on Portals.PortalID = Tabs.PortalID
+  where  TabID = @TabID
+  and    PortalAlias like '%' + @PortalAlias + '%'
+end
+
+GO
+
+declare @PortalId int
+declare @PortalAlias varchar(200)
+
+select @PortalId = min(PortalId)
+from Portals
+while @PortalId is not null
+begin
+  select @PortalAlias = PortalAlias 
+  from   Portals
+  where  PortalId = @PortalId
+
+  if strpos('.',@PortalAlias) = 0 and strpos(',',@PortalAlias) = 0 and strpos('localhost',@PortalAlias) = 0 and @PortalAlias <> '_default'
+  begin
+    update Portals
+    set    PortalAlias = 'localhost/' + @PortalAlias
+    where  PortalId = @PortalId
+  end
+
+  select @PortalId = min(PortalId)
+  from Portals
+  where PortalId > @PortalId
+end
+go
+
+update Tabs
+set    TabName = 'Super Tab'
+where PortalId is null
+go
+
+DROP FUNCTION IF EXISTS GetAnnouncements
+GO
+
+CREATE OR REPLACE FUNCTION GetAnnouncements
+
+@ModuleID int
+
+as
+
+select ItemID,
+       CreatedByUser,
+       CreatedDate,
+       Title,
+       URL,
+       Syndicate,
+       ExpireDate,
+       Description
+from   Announcements
+where  ModuleID = @ModuleID
+and    (ExpireDate > NOW() or ExpireDate is null)
+
+GO
+
+delete
+from ModuleDefinitions
+where FriendlyName = 'Help'
+GO
+
+DROP FUNCTION IF EXISTS GetUsers
+GO
+
+CREATE OR REPLACE FUNCTION GetUsers
+
+@PortalId int,
+@Filter   varchar(1)
+
+as
+
+if @PortalID is null
+begin
+  select *
+  from   Users
+  order by UserID
+end
+else
+begin
+  select Users.UserID,
+         Users.Email,
+         'FullName' = Users.FirstName + ' ' + Users.LastName,
+         Users.FirstName,
+         Users.LastName,
+         Users.Unit,
+         Users.Street,
+         Users.City,
+         Users.Region,
+         Users.PostalCode,
+         Users.Country,
+         'Authorized' = case when UserPortals.Authorized = 1 then 'Y' else 'N' end,
+         UserPortals.CreatedDate,
+         UserPortals.LastLoginDate
+  from   Users
+  inner join UserPortals on Users.UserId = UserPortals.UserId
+  where  UserPortals.PortalId = @PortalId
+  and    Users.FirstName like @Filter + '%'
+  order  by 'FullName'
+end
+
+GO
+
+CREATE OR REPLACE FUNCTION GetSiteModule
+
+as
+
+select Modules.ModuleId
+from   Modules
+inner join Tabs on Modules.TabId = Tabs.TabId
+inner join ModuleDefinitions on Modules.ModuleDefId = ModuleDefinitions.ModuleDefId
+where  Tabs.PortalID is null
+and    ModuleDefinitions.FriendlyName = 'Portals'
+
+GO
+
+
+
+
+
+

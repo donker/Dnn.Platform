@@ -1,0 +1,36 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+update {databaseOwner}ModuleSettings
+set    SettingValue = 'False'
+where  SettingName = 'TEXTHTML_ReplaceTokens'
+and    SettingValue = '0'
+GO
+
+update {databaseOwner}ModuleSettings
+set    SettingValue = 'False'
+where  SettingName = 'TEXTHTML_ReplaceTokens'
+and    SettingValue = '1'
+GO
+
+update {databaseOwner}ModuleSettings
+set    SettingValue = 'True'
+where  SettingName = 'TEXTHTML_ReplaceTokens'
+and    SettingValue = '2'
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

@@ -1,0 +1,275 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* Update version number in DesktopModules */
+/*******************************************/
+DECLARE @version varchar(8)
+SET @version = '09.00.00'
+
+UPDATE {databaseOwner}DesktopModules SET Version = @version WHERE ModuleName='Authentication'
+UPDATE {databaseOwner}DesktopModules SET Version = @version WHERE ModuleName='Portals'
+UPDATE {databaseOwner}DesktopModules SET Version = @version WHERE ModuleName='HostSettings'
+UPDATE {databaseOwner}DesktopModules SET Version = @version WHERE ModuleName='Scheduler'
+UPDATE {databaseOwner}DesktopModules SET Version = @version WHERE ModuleName='SearchAdmin'
+UPDATE {databaseOwner}DesktopModules SET Version = @version WHERE ModuleName='Security'
+UPDATE {databaseOwner}DesktopModules SET Version = @version WHERE ModuleName='SearchResults'
+UPDATE {databaseOwner}DesktopModules SET Version = @version WHERE ModuleName='Extensions'
+UPDATE {databaseOwner}DesktopModules SET Version = @version WHERE ModuleName='ViewProfile'
+UPDATE {databaseOwner}DesktopModules SET Version = @version WHERE ModuleName='Registration'
+
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.Authentication'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.HostSettings'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.Portals'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.Scheduler'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.SearchAdmin'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.SearchResults'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.Security'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.ACTIONBUTTONSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.ACTIONSSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.BANNERSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.BREADCRUMBSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.COPYRIGHTSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.CURRENTDATESkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.DOTNETNUKESkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.DROPDOWNACTIONSSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.HELPSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.HOSTNAMESkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.ICONSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.LANGUAGESkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.LINKACTIONSSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.LINKSSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.LOGINSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.LOGOSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.MENUSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.NAVSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.PRINTMODULESkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.PRIVACYSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.SEARCHSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.SIGNINSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.TERMSSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.TITLESkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.TREEVIEWSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.USERSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.VISIBILITYSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.Extensions'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.TEXTSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.STYLESSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.LEFTMENUSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.JQUERYSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.CONTROLPANEL.SkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DefaultAuthentication'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.ViewProfile'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.TagsSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.Registration'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.ToastSkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.DNNCSSINCLUDESkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.DNNCSSEXCLUDESkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.DNNJSINCLUDESkinObject'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.DNNJSEXCLUDESkinObject'
+
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.Dashboard.WebServer'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.Dashboard.Database'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.Dashboard.Host'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.Dashboard.Portals'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.Dashboard.Modules'
+UPDATE {databaseOwner}Packages SET Version = @version WHERE Name='DotNetNuke.Dashboard.Skins'
+
+GO
+
+IF to_regclass(N'{databaseOwner}"GetFolderPermissionsByPortalAndPath"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"GetFolderPermissionsByPortalAndPath"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFolderPermissionsByPortalAndPath"
+    @PortalId int,
+    @FolderPath varchar(300)
+AS
+BEGIN
+    SET @PortalId = COALESCE(@PortalId, -1)
+
+    SELECT *
+    FROM   {databaseOwner}"vw_FolderPermissions"
+    WHERE  PortalID = @PortalId AND (FolderPath = @FolderPath OR @FolderPath IS NULL)
+END
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetAllFiles"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetAllFiles"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetAllFiles"
+AS
+BEGIN
+	SELECT   
+	  FileId,  
+	  PortalId,  
+	  "FileName",  
+	  Extension,  
+	  Size,  
+	  Width,  
+	  Height,  
+	  ContentType,  
+	  FolderID,  
+	  Folder,  
+	  StorageLocation,  
+	  IsCached,
+	  UniqueId,
+	  VersionGuid,
+	  SHA1Hash,
+	  FolderMappingID,  
+	  LastModificationTime,  
+	  Title,  
+      Description,
+	  EnablePublishPeriod,  
+	  StartDate,  
+	  EndDate,  
+	  CreatedByUserID,  
+	  CreatedOnDate,  
+	  LastModifiedByUserID,  
+	  LastModifiedOnDate,  
+	  PublishedVersion,  
+	  ContentItemID,
+      HasBeenPublished
+	FROM {databaseOwner}"vw_Files" 	
+END
+GO
+
+/***** DNN-6221: update DoNotRedirect and DoNotRewrite settings to include API path.  *****/
+/***** DNN-6221: update DoNotRedirect and DoNotRewrite settings to include API path.  *****/
+UPDATE {databaseOwner}"PortalSettings"
+    SET SettingValue = SettingValue + '|/API/'
+    WHERE SettingName='AUM_DoNotRedirectUrlRegex' AND strpos('|/API/', SettingValue) = 0
+GO
+
+UPDATE {databaseOwner}"PortalSettings"
+    SET SettingValue = SettingValue + '|/API/'
+    WHERE SettingName='AUM_DoNotRewriteRegEx' AND strpos('|/API/', SettingValue) = 0
+GO
+
+UPDATE {databaseOwner}"HostSettings"
+    SET SettingValue = SettingValue + '|/API/'
+    WHERE SettingName='AUM_DoNotRedirectUrlRegex' AND strpos('|/API/', SettingValue) = 0
+GO
+
+UPDATE {databaseOwner}"HostSettings"
+    SET SettingValue = SettingValue + '|/API/'
+    WHERE SettingName='AUM_DoNotRewriteRegEx' AND strpos('|/API/', SettingValue) = 0
+GO
+
+UPDATE {databaseOwner}"CoreMessaging_NotificationTypeActions"
+    SET APICall = 'API/InternalServices/RelationshipService/AcceptFriend'
+    WHERE APICall = 'DesktopModules/InternalServices/API/RelationshipService/AcceptFriend'
+GO
+
+UPDATE {databaseOwner}"CoreMessaging_NotificationTypeActions"
+    SET APICall = 'API/InternalServices/RelationshipService/FollowBack'
+    WHERE APICall = 'DesktopModules/InternalServices/API/RelationshipService/FollowBack'
+GO
+
+UPDATE {databaseOwner}"CoreMessaging_NotificationTypeActions"
+    SET APICall = 'API/Journal/NotificationServices/ViewJournal'
+    WHERE APICall = 'DesktopModules/Journal/API/NotificationServices/ViewJournal'
+GO
+
+UPDATE {databaseOwner}"CoreMessaging_NotificationTypeActions"
+    SET APICall = 'API/InternalServices/ContentWorkflowService/Approve'
+    WHERE APICall = 'DesktopModules/InternalServices/API/ContentWorkflowService/Approve'
+GO
+
+UPDATE {databaseOwner}"CoreMessaging_NotificationTypeActions"
+    SET APICall = 'API/InternalServices/ContentWorkflowService/Reject'
+    WHERE APICall = 'DesktopModules/InternalServices/API/ContentWorkflowService/Reject'
+GO
+
+UPDATE {databaseOwner}"CoreMessaging_NotificationTypeActions"
+    SET APICall = 'API/InternalServices/NewUserNotificationService/Authorize'
+    WHERE APICall = 'DesktopModules/InternalServices/API/NewUserNotificationService/Authorize'
+GO
+
+UPDATE {databaseOwner}"CoreMessaging_NotificationTypeActions"
+    SET APICall = 'API/InternalServices/NewUserNotificationService/Reject'
+    WHERE APICall = 'DesktopModules/InternalServices/API/NewUserNotificationService/Reject'
+GO
+
+
+/* Add GetTabUrls */
+/******************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetTabUrls"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetTabUrls"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabUrls" 
+(
+	 @PortalId		int 
+)
+AS
+	SELECT 
+		tu.TabId,	
+		tu.SeqNum,	
+		tu.Url,	
+		tu.QueryString,
+		tu.HttpStatus,	
+		tu.CultureCode,
+		tu.IsSystem,
+		tu.CreatedByUserId,
+		tu.LastModifiedByUserId,
+		case when parentTu.PortalAliasUsage = 1 /* parent is set to 'child pages inherit' so get parent portal alias id */
+			then 
+				case when Coalesce(tu.PortalAliasId, 0) < 1 /* if this page has no specific alias id, then use parent*/
+					then parentTu.PortalAliasId 
+					else tu.PortalAliasId 
+				END /* otherwise, use this page alias id */
+			else tu.PortalALiasId 
+		END as PortalAliasId,
+
+		case when Coalesce(tu.PortalAliasUsage,0) = 0 and coalesce(tu.PortalALiasId,0) < 1 /* default value and no specific alias */
+			then /* check for inheritance from parent */
+				case when Coalesce(parentTu.PortalALiasUsage,0) = 1 and Coalesce(parentTu.PortalAliasId, 0) > 0 /* parent specifies an alias */
+					then 3 /* inherited from parent */
+					else 0 
+				END /* default value */
+			when Coalesce(tu.PortalAliasId,0) > 0 /*specific alias for this tab */
+			then 
+				case when coalesce(tu.PortalALiasUsage,0) < 1 
+					then 1 /* if not set, default to 'child pages inherit'*/
+					else tu.PortalAliasUsage 
+				END
+			else 
+				0 /* default - fall through value */
+		END as PortalAliasUsage 
+	FROM {databaseOwner}TabUrls tu
+		INNER JOIN {databaseOwner}Tabs t on t.TabId = tu.TabId
+		LEFT JOIN {databaseOwner}TabUrls parentTu on t.ParentId = parentTu.TabId
+			AND parentTu.CultureCode = tu.CultureCode
+			and parentTu.PortalAliasUsage > 0	   
+	WHERE (@portalId = PortalId OR @portalId = -1)
+	ORDER BY PortalId, TabOrder, tu.SeqNum
+
+
+GO
+
+IF EXISTS(SELECT SettingName FROM {databaseOwner}"HostSettings" WHERE SettingName = 'ControlPanel' AND SettingValue LIKE '%ControlBar.ascx')
+BEGIN
+    EXEC {databaseOwner}"UpdateHostSetting" @SettingName = N'IgnoreControlPanelWrapper',
+        @SettingValue = N'Y',
+        @SettingIsSecure = 0,
+        @UserID = -1
+END
+GO
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/
+

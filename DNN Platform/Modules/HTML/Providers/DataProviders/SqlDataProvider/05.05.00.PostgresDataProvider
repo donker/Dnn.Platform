@@ -1,0 +1,37 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}GetHtmlTextUser') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetHtmlTextUser
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetHtmlTextUser
+
+@UserID int
+
+as
+
+select HtmlTextUsers.*,
+       WorkflowStates.StateName
+from   {databaseOwner}HtmlTextUsers
+inner join {databaseOwner}WorkflowStates on {databaseOwner}HtmlTextUsers.StateID = {databaseOwner}WorkflowStates.StateID
+where  HtmlTextUsers.UserID = @UserID
+order by HtmlTextUsers.CreatedOnDate asc
+
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

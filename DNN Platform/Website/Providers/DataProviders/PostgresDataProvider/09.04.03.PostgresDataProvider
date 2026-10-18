@@ -1,0 +1,139 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}SetCorePackageVersions') AND type in (N'P', N'PC'))
+DROP FUNCTION IF EXISTS {databaseOwner}SetCorePackageVersions
+GO
+
+GO
+
+GO
+CREATE OR REPLACE FUNCTION {databaseOwner}SetCorePackageVersions
+AS
+DECLARE @Version VARCHAR(10)
+SET @Version = (SELECT /* TOP 1 -> add LIMIT */
+ CAST(v.Major AS VARCHAR) + '.'
+ + CAST(v.Minor AS VARCHAR) + '.'
+ + CAST(v.Build AS VARCHAR)
+FROM {databaseOwner}Version v
+ORDER BY v.Major DESC, v.Minor DESC, v.Build DESC);
+UPDATE {databaseOwner}Packages
+SET Version=@Version
+WHERE "Name" IN ('DotNetNuke.Authentication',
+'DotNetNuke.SearchResults',
+'DotNetNuke.Security',
+'DotNetNuke.ACTIONBUTTONSkinObject',
+'DotNetNuke.ACTIONSSkinObject',
+'DotNetNuke.BANNERSkinObject',
+'DotNetNuke.BREADCRUMBSkinObject',
+'DotNetNuke.COPYRIGHTSkinObject',
+'DotNetNuke.CURRENTDATESkinObject',
+'DotNetNuke.DOTNETNUKESkinObject',
+'DotNetNuke.DROPDOWNACTIONSSkinObject',
+'DotNetNuke.HELPSkinObject',
+'DotNetNuke.HOSTNAMESkinObject',
+'DotNetNuke.ICONSkinObject',
+'DotNetNuke.LANGUAGESkinObject',
+'DotNetNuke.LINKACTIONSSkinObject',
+'DotNetNuke.LINKSSkinObject',
+'DotNetNuke.LOGINSkinObject',
+'DotNetNuke.LOGOSkinObject',
+'DotNetNuke.MENUSkinObject',
+'DotNetNuke.NAVSkinObject',
+'DotNetNuke.PRINTMODULESkinObject',
+'DotNetNuke.PRIVACYSkinObject',
+'DotNetNuke.SEARCHSkinObject',
+'DotNetNuke.SIGNINSkinObject',
+'DotNetNuke.TERMSSkinObject',
+'DotNetNuke.TITLESkinObject',
+'DotNetNuke.TREEVIEWSkinObject',
+'DotNetNuke.USERSkinObject',
+'DotNetNuke.VISIBILITYSkinObject',
+'DotNetNuke.TEXTSkinObject',
+'DotNetNuke.STYLESSkinObject',
+'DotNetNuke.LEFTMENUSkinObject',
+'DotNetNuke.JQUERYSkinObject',
+'DotNetNuke.CONTROLPANEL.SkinObject',
+'DotNetNuke.Console',
+'DefaultAuthentication',
+'DotNetNuke.ViewProfile',
+'DotNetNuke.TagsSkinObject',
+'DotNetNuke.Skin.Default',
+'DotNetNuke.Container.Default',
+'DotNetNuke.Registration',
+'DotNetNuke.ToastSkinObject',
+'DotNetNuke.DNNCSSINCLUDESkinObject',
+'DotNetNuke.DNNCSSEXCLUDESkinObject',
+'DotNetNuke.DNNJSINCLUDESkinObject',
+'DotNetNuke.DNNJSEXCLUDESkinObject',
+'DotNetNuke.Module Creator');
+UPDATE {databaseOwner}DesktopModules
+SET Version=@Version
+FROM {databaseOwner}DesktopModules dtm
+INNER JOIN {databaseOwner}Packages p ON p.PackageID=dtm.PackageID
+WHERE p."Name" IN ('DotNetNuke.Authentication',
+'DotNetNuke.SearchResults',
+'DotNetNuke.Security',
+'DotNetNuke.ACTIONBUTTONSkinObject',
+'DotNetNuke.ACTIONSSkinObject',
+'DotNetNuke.BANNERSkinObject',
+'DotNetNuke.BREADCRUMBSkinObject',
+'DotNetNuke.COPYRIGHTSkinObject',
+'DotNetNuke.CURRENTDATESkinObject',
+'DotNetNuke.DOTNETNUKESkinObject',
+'DotNetNuke.DROPDOWNACTIONSSkinObject',
+'DotNetNuke.HELPSkinObject',
+'DotNetNuke.HOSTNAMESkinObject',
+'DotNetNuke.ICONSkinObject',
+'DotNetNuke.LANGUAGESkinObject',
+'DotNetNuke.LINKACTIONSSkinObject',
+'DotNetNuke.LINKSSkinObject',
+'DotNetNuke.LOGINSkinObject',
+'DotNetNuke.LOGOSkinObject',
+'DotNetNuke.MENUSkinObject',
+'DotNetNuke.NAVSkinObject',
+'DotNetNuke.PRINTMODULESkinObject',
+'DotNetNuke.PRIVACYSkinObject',
+'DotNetNuke.SEARCHSkinObject',
+'DotNetNuke.SIGNINSkinObject',
+'DotNetNuke.TERMSSkinObject',
+'DotNetNuke.TITLESkinObject',
+'DotNetNuke.TREEVIEWSkinObject',
+'DotNetNuke.USERSkinObject',
+'DotNetNuke.VISIBILITYSkinObject',
+'DotNetNuke.TEXTSkinObject',
+'DotNetNuke.STYLESSkinObject',
+'DotNetNuke.LEFTMENUSkinObject',
+'DotNetNuke.JQUERYSkinObject',
+'DotNetNuke.CONTROLPANEL.SkinObject',
+'DotNetNuke.Console',
+'DefaultAuthentication',
+'DotNetNuke.ViewProfile',
+'DotNetNuke.TagsSkinObject',
+'DotNetNuke.Skin.Default',
+'DotNetNuke.Container.Default',
+'DotNetNuke.Registration',
+'DotNetNuke.ToastSkinObject',
+'DotNetNuke.DNNCSSINCLUDESkinObject',
+'DotNetNuke.DNNCSSEXCLUDESkinObject',
+'DotNetNuke.DNNJSINCLUDESkinObject',
+'DotNetNuke.DNNJSEXCLUDESkinObject',
+'DotNetNuke.Module Creator');
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/
+/************************************************************/

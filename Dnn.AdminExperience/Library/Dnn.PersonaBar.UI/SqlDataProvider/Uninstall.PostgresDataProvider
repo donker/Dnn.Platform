@@ -1,0 +1,104 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}PersonaBar_SavePersonaBarMenu') and 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}PersonaBar_SavePersonaBarMenu
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}PersonaBar_DeletePersonaBarMenuByIdentifier') and 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}PersonaBar_DeletePersonaBarMenuByIdentifier
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}PersonaBar_DeletePersonaBarMenuPermissionById') and 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}PersonaBar_DeletePersonaBarMenuPermissionById
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}PersonaBar_GetPersonaBarMenu') and 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}PersonaBar_GetPersonaBarMenu
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}PersonaBar_SavePersonaBarPermission') and 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}PersonaBar_SavePersonaBarMenuPermission
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}PersonaBar_DeletePersonaBarPermissionById') and 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}PersonaBar_DeletePersonaBarMenuPermissionById
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}PersonaBar_DeletePersonaBarMenuPermissionsByMenuId') and 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}PersonaBar_DeletePersonaBarMenuPermissionsByMenuId
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}PersonaBar_GetPersonaBarMenuPermissionsByPortal') and 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}PersonaBar_GetPersonaBarMenuPermissionsByPortal
+GO
+
+IF EXISTS (SELECT * FROM Sys.Views WHERE (name = N'vw_PersonaBarMenuPermissions'))
+    DROP VIEW {databaseOwner}"vw_PersonaBarMenuPermissions"
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}PersonaBar_GetPersonaBarMenuDefaultPermissions') and 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}PersonaBar_GetPersonaBarMenuDefaultPermissions
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}PersonaBar_SavePersonaBarMenuDefaultPermissions') and 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}PersonaBar_SavePersonaBarMenuDefaultPermissions
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}PersonaBar_GetPersonaBarPermissions') and 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}PersonaBar_GetPersonaBarPermissions
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}PersonaBar_SavePersonaBarPermission') and 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}PersonaBar_SavePersonaBarPermission
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}PersonaBar_DeletePersonaBarPermission') and 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}PersonaBar_DeletePersonaBarPermission
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}PersonaBarPermission') AND 0 = 1)
+    DROP TABLE {databaseOwner}PersonaBarPermission
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}PersonaBarMenuDefaultPermissions') AND 0 = 1)
+    DROP TABLE {databaseOwner}PersonaBarMenuDefaultPermissions
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}PersonaBarMenuPermission') AND 0 = 1)
+    DROP TABLE {databaseOwner}PersonaBarMenuPermission
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}PersonaBarMenu') AND 0 = 1)
+    DROP TABLE {databaseOwner}PersonaBarMenu
+GO
+
+
+
+DELETE FROM {databaseOwner}"ModuleControls"
+    WHERE "ControlKey" = N'CONTROLPANEL:PERSONABAR'
+GO
+
+UPDATE {databaseOwner}HostSettings 
+	SET SettingValue = 'Admin/ControlPanel/ControlBar.ascx'
+	WHERE SettingName = 'ControlPanel'
+GO
+
+DELETE FROM {databaseOwner}"Permission" WHERE PermissionCode = N'PERSONABAR_MENU'
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

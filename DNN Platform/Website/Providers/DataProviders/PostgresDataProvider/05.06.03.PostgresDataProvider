@@ -1,0 +1,37 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/
+
+/* DNNPRO-15529 - GetFolders stored procedure doesn't return anything when PortalID is null */
+/********************************************************************************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetFolders"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetFolders"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFolders"
+	@PortalID int
+AS
+BEGIN
+	SELECT *
+	FROM {databaseOwner}Folders
+	WHERE (PortalID = @PortalID) OR (PortalID is null AND @PortalID is null)
+	ORDER BY FolderPath
+END
+GO

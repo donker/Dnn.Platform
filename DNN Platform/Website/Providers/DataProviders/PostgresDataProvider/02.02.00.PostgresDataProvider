@@ -1,0 +1,2070 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****              Upgrade 02.02.00                    *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+ALTER TABLE {databaseOwner}Schedule
+	ALTER COLUMN "TypeFullName" "varchar" (200) NOT NULL
+GO
+
+ALTER TABLE {databaseOwner}Schedule
+	ALTER COLUMN "TimeLapseMeasurement" "varchar" (2)  NOT NULL 
+GO
+
+ALTER TABLE {databaseOwner}Schedule
+	ALTER COLUMN "RetryTimeLapseMeasurement" "varchar" (2)  NOT NULL 
+GO
+
+ALTER TABLE {databaseOwner}Schedule
+	ALTER COLUMN "AttachToEvent" "varchar" (50)  NOT NULL 
+GO
+
+ALTER TABLE {databaseOwner}Schedule
+	ALTER COLUMN "ObjectDependencies" "varchar" (300)  NOT NULL 
+GO
+
+ALTER TABLE {databaseOwner}ScheduleItemSettings
+	ALTER COLUMN "SettingName" "nvarchar" (50) NOT NULL
+GO
+
+ALTER TABLE {databaseOwner}ScheduleItemSettings
+	ALTER COLUMN "SettingValue" "nvarchar" (256) NOT NULL 
+GO
+
+ALTER TABLE {databaseOwner}Tabs ADD
+	Url varchar(255) NULL
+GO
+
+
+ALTER TABLE {databaseOwner}Modules ADD
+	InheritViewPermissions boolean NULL
+GO
+
+UPDATE {databaseOwner}Modules
+SET InheritViewPermissions = 1
+WHERE COALESCE(AuthorizedViewRoles, '') = ''
+
+GO
+
+UPDATE {databaseOwner}Modules
+SET InheritViewPermissions = 0
+WHERE InheritViewPermissions IS NULL
+
+GO
+
+
+DROP FUNCTION IF EXISTS {databaseOwner}AddTab
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddTab
+
+@PortalId           int,
+@TabName            varchar(50),
+@IsVisible          boolean,
+@DisableLink        boolean,
+@ParentId           int,
+@IconFile           varchar(100),
+@Title              varchar(200),
+@Description        varchar(500),
+@KeyWords           varchar(500),
+@Url                varchar(255)
+
+as
+
+insert into Tabs (
+    PortalId,
+    TabName,
+    IsVisible,
+    DisableLink,
+    ParentId,
+    IconFile,
+    Title,
+    Description,
+    KeyWords,
+    IsDeleted,
+    Url
+)
+values (
+    @PortalId,
+    @TabName,
+    @IsVisible,
+    @DisableLink,
+    @ParentId,
+    @IconFile,
+    @Title,
+    @Description,
+    @KeyWords,
+    0,
+    @Url
+)
+
+select lastval()
+
+
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}UpdateTab
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateTab
+
+@TabId              int,
+@TabName            varchar(50),
+@IsVisible          boolean,
+@DisableLink        boolean,
+@ParentId           int,
+@IconFile           varchar(100),
+@Title              varchar(200),
+@Description        varchar(500),
+@KeyWords           varchar(500),
+@IsDeleted          boolean,
+@Url                varchar(255)
+
+as
+
+update Tabs
+set    TabName            = @TabName,
+       IsVisible          = @IsVisible,
+       DisableLink        = @DisableLink,
+       ParentId           = @ParentId,
+       IconFile           = @IconFile,
+       Title              = @Title,
+       Description        = @Description,
+       KeyWords           = @KeyWords,
+       IsDeleted          = @IsDeleted,
+       Url                = @Url
+where  TabId = @TabId
+
+GO
+
+
+ALTER TABLE {databaseOwner}Portals ADD
+	DefaultLanguage varchar(6) NOT NULL CONSTRAINT DF_Portals_DefaultLanguage DEFAULT 'en-US'
+GO
+
+ALTER TABLE {databaseOwner}Portals ADD
+	TimezoneOffset int NOT NULL CONSTRAINT DF_Portals_TimeZoneOffset DEFAULT -8
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}UpdatePortalInfo
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdatePortalInfo
+
+@PortalId           int,
+@PortalName         varchar(128),
+@PortalAlias        varchar(200),
+@LogoFile           varchar(50),
+@FooterText         varchar(100),
+@ExpiryDate         timestamp,
+@UserRegistration   int,
+@BannerAdvertising  int,
+@Currency           char(3),
+@AdministratorId    int,
+@HostFee            numeric(19,4),
+@HostSpace          int,
+@PaymentProcessor   varchar(50),
+@ProcessorUserId    varchar(50),
+@ProcessorPassword  varchar(50),
+@Description        varchar(500),
+@KeyWords           varchar(500),
+@BackgroundFile     varchar(50),
+@SiteLogHistory     int,
+@HomeTabId          int,
+@LoginTabId         int,
+@UserTabId          int,
+@DefaultLanguage    varchar(6),
+@TimeZoneOffset	    int
+
+as
+
+update Portals
+set    PortalName = @PortalName,
+       PortalAlias = COALESCE(@PortalAlias,PortalAlias),
+       LogoFile = @LogoFile,
+       FooterText = @FooterText,
+       ExpiryDate = @ExpiryDate,
+       UserRegistration = @UserRegistration,
+       BannerAdvertising = @BannerAdvertising,
+       Currency = @Currency,
+       AdministratorId = @AdministratorId,
+       HostFee = @HostFee,
+       HostSpace = @HostSpace,
+       PaymentProcessor = @PaymentProcessor,
+       ProcessorUserId = @ProcessorUserId,
+       ProcessorPassword = @ProcessorPassword,
+       Description = @Description,
+       KeyWords = @KeyWords,
+       BackgroundFile = @BackgroundFile,
+       SiteLogHistory = @SiteLogHistory,
+       HomeTabId = @HomeTabId,
+       LoginTabId = @LoginTabId,
+       UserTabId = @UserTabId,
+       DefaultLanguage = @DefaultLanguage,
+       TimeZoneOffset = @TimeZoneOffset
+where  PortalId = @PortalId
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetTabByName
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetTabByName
+
+@TabName  varchar(50),
+@PortalId int
+
+as
+
+select *
+from   Tabs
+where  TabName = @TabName
+and    ((PortalId = @PortalId) or (@PortalId is null AND PortalId is null))
+order by TabID
+
+GO
+
+ALTER TABLE {databaseOwner}Portals ADD
+	AdminTabId int NULL
+GO
+
+update Portals
+set    AdminTabId = ( select TabID from Tabs where Tabs.PortalID = Portals.PortalID and Tabs.TabName = 'Admin' )
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}UpdatePortalSetup
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdatePortalSetup
+
+@PortalId            int,
+@AdministratorId     int,
+@AdministratorRoleId int,
+@RegisteredRoleId    int,
+@HomeTabId           int,
+@LoginTabId          int,
+@UserTabId           int,
+@AdminTabId          int
+
+as
+
+update Portals
+set    AdministratorId = @AdministratorId, 
+       AdministratorRoleId = @AdministratorRoleId, 
+       RegisteredRoleId = @RegisteredRoleId,
+       HomeTabId = @HomeTabId,
+       LoginTabId = @LoginTabId,
+       UserTabId = @UserTabId,
+       AdminTabId = @AdminTabId
+where  PortalId = @PortalId
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetPortalSettings
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetPortal
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPortal
+
+@PortalId  int
+
+as
+
+select Portals.*,
+       'Email' = ( select Email from Users where Users.UserId = Portals.AdministratorId ),
+       'SuperUserId' = ( select UserId from Users where IsSuperUser = 1 ),
+       'SuperTabId' = ( select TabId from Tabs where PortalId is null and ParentId is null )
+from Portals
+where  PortalId = @PortalId
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetTabModules
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetRoleMembership
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetRoleMembership
+    
+@PortalId int,
+@RoleId   int,
+@UserId   int
+
+as
+
+select UserRoles.UserRoleId,
+       UserRoles.UserId,
+       'FullName' = Users.FirstName + ' ' + Users.LastName,
+       Users.Email,
+       UserRoles.RoleId,
+       Roles.RoleName,
+       UserRoles.ExpiryDate
+from UserRoles
+inner join Users On Users.UserId = UserRoles.UserId
+inner join Roles On Roles.RoleId = UserRoles.RoleId
+inner join UserPortals On Users.UserId = UserPortals.UserId and UserPortals.PortalId = @PortalId
+where  Roles.PortalId = @PortalId
+and    UserPortals.Authorized = 1
+and    ( ( @RoleId is null and UserRoles.UserId = @UserId )
+or       ( @UserId is null and UserRoles.RoleId = @RoleId ) )
+order by FullName
+
+GO
+
+ALTER TABLE {databaseOwner}Modules ADD
+	Header text NULL,
+	Footer text NULL,
+	StartDate timestamp NULL,
+	EndDate timestamp NULL
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}AddModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddModule
+    
+@TabId                         int,
+@ModuleDefId                   int,
+@ModuleOrder                   int,
+@PaneName                      varchar(50),
+@ModuleTitle                   varchar(256),
+@AuthorizedEditRoles           varchar(256),
+@CacheTime                     int,
+@AuthorizedViewRoles           varchar(256),
+@Alignment                     varchar(10),
+@Color                         varchar(20),
+@Border                        varchar(1),
+@IconFile                      varchar(100),
+@AllTabs                       boolean,
+@ShowTitle                     boolean,
+@Personalize                   int,
+@Header                        text,
+@Footer                        text,
+@StartDate                     timestamp,
+@EndDate                       timestamp
+
+as
+
+insert into Modules ( 
+  TabId,
+  ModuleDefId,
+  ModuleOrder,
+  PaneName,
+  ModuleTitle,
+  AuthorizedEditRoles,
+  CacheTime,
+  AuthorizedViewRoles,
+  Alignment,
+  Color,
+  Border,
+  IconFile,
+  AllTabs,
+  ShowTitle,
+  Personalize,
+  IsDeleted,
+  Header,
+  Footer, 
+  StartDate,
+  EndDate
+)
+values (
+  @TabId,
+  @ModuleDefId,
+  @ModuleOrder,
+  @PaneName,
+  @ModuleTitle,
+  @AuthorizedEditRoles,
+  @CacheTime,
+  @AuthorizedViewRoles,
+  @Alignment,
+  @Color,
+  @Border,
+  @IconFile,
+  @AllTabs,
+  @ShowTitle,
+  @Personalize,
+  0,
+  @Header,
+  @Footer, 
+  @StartDate,
+  @EndDate
+)
+
+select lastval()
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}UpdateModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateModule
+
+@ModuleId            int,
+@ModuleOrder         int,
+@ModuleTitle         varchar(256),
+@Alignment           varchar(10),
+@Color               varchar(20),
+@Border              varchar(1),
+@IconFile            varchar(100),
+@CacheTime           int,
+@AuthorizedViewRoles varchar(256),
+@AuthorizedEditRoles varchar(256),
+@TabId               int,
+@AllTabs             boolean, 
+@ShowTitle           boolean,
+@Personalize         int,
+@IsDeleted           boolean,
+@Header              text,
+@Footer              text,
+@StartDate           timestamp,
+@EndDate             timestamp
+
+as
+
+update Modules
+set    ModuleOrder = @ModuleOrder,
+       ModuleTitle = @ModuleTitle,
+       CacheTime   = @CacheTime,
+       AuthorizedViewRoles = @AuthorizedViewRoles,
+       AuthorizedEditRoles = @AuthorizedEditRoles,
+       Alignment = @Alignment,
+       Color = @Color,
+       Border = @Border,
+       IconFile = @IconFile,
+       TabId = @TabId,
+       AllTabs = @AllTabs,
+       ShowTitle = @ShowTitle,
+       Personalize = @Personalize,
+       IsDeleted = @IsDeleted,
+       Header = @Header,
+       Footer = @Footer, 
+       StartDate = @StartDate,
+       EndDate = @EndDate
+where  ModuleId = @ModuleId
+
+GO
+
+ALTER TABLE {databaseOwner}ModuleControls
+ADD HelpUrl "nvarchar" (200) NULL
+
+GO
+
+ALTER TABLE {databaseOwner}ModuleControls
+ALTER COLUMN ControlKey "nvarchar" (50)
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateModuleControl
+
+@ModuleControlId               int,
+@ModuleDefID                   int,
+@ControlKey                    varchar(50),
+@ControlTitle                  varchar(50),
+@ControlSrc                    varchar(256),
+@IconFile                      varchar(100),
+@ControlType                   int,
+@ViewOrder                     int,
+@HelpUrl                       varchar(200)
+
+as
+
+update ModuleControls
+set    ModuleDefId       = @ModuleDefId,
+       ControlKey        = @ControlKey,
+       ControlTitle      = @ControlTitle,
+       ControlSrc        = @ControlSrc,
+       IconFile          = @IconFile,
+       ControlType       = @ControlType,
+       ViewOrder         = ViewOrder,
+       HelpUrl           = @HelpUrl
+where  ModuleControlId = @ModuleControlId
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddModuleControl
+    
+@ModuleDefID                   int,
+@ControlKey                    varchar(50),
+@ControlTitle                  varchar(50),
+@ControlSrc                    varchar(256),
+@IconFile                      varchar(100),
+@ControlType                   int,
+@ViewOrder                     int,
+@HelpUrl                       varchar(200)
+
+as
+
+insert into ModuleControls (
+  ModuleDefID,
+  ControlKey,
+  ControlTitle,
+  ControlSrc,
+  IconFile,
+  ControlType,
+  ViewOrder,
+  HelpUrl
+)
+values (
+  @ModuleDefID,
+  @ControlKey,
+  @ControlTitle,
+  @ControlSrc,
+  @IconFile,
+  @ControlType,
+  @ViewOrder,
+  @HelpUrl
+)
+
+select lastval()
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetModuleControlsByKey
+
+@ControlKey        varchar(50),
+@ModuleDefId       int
+
+as
+
+select ModuleDefinitions.*,
+       ControlTitle,
+       ControlSrc,
+       IconFile,
+       ControlType,
+       HelpUrl
+from   ModuleControls
+left outer join ModuleDefinitions on ModuleControls.ModuleDefId = ModuleDefinitions.ModuleDefId
+where  ((ControlKey is null and @ControlKey is null) or (ControlKey = @ControlKey))
+and    ((ModuleControls.ModuleDefId is null and @ModuleDefId is null) or (ModuleControls.ModuleDefId = @ModuleDefId))
+and    ControlType <> -2
+order by ViewOrder
+
+GO
+
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPortalTabModules
+
+@PortalId int, 
+@TabId int
+
+as
+
+select M.*,
+       MC.ControlSrc,
+       MC.ControlType,
+       MC.ControlTitle,
+       MC.HelpURL,
+       DM.*
+from {databaseOwner}Modules M
+inner join {databaseOwner}Tabs T on M.TabId = T.TabId
+inner join {databaseOwner}ModuleDefinitions MD on M.ModuleDefId = MD.ModuleDefId
+inner join {databaseOwner}ModuleControls MC on MD.ModuleDefId = MC.ModuleDefId
+inner join {databaseOwner}DesktopModules DM on MD.DesktopModuleId = DM.DesktopModuleId
+where  (M.TabId = @TabId or (M.AllTabs = 1 and T.PortalId = @PortalId))
+and    ControlKey is null
+order by ModuleOrder
+
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetRoleByName
+
+@PortalId int,
+@RoleName varchar(50)
+
+as
+
+select RoleId,
+       PortalId,
+       RoleName,
+       Description,
+       ServiceFee,
+       BillingPeriod,
+       BillingFrequency,
+       TrialFee,
+       TrialPeriod,
+       TrialFrequency,
+       IsPublic,
+       AutoAssignment
+from Roles
+where  PortalId = @PortalId and RoleName = @RoleName
+
+GO
+
+delete from {databaseOwner}Files
+where portalid not in (select portalid from {databaseOwner}Portals)
+	and portalid is not null
+
+GO
+
+ALTER TABLE {databaseOwner}Files WITH NOCHECK ADD CONSTRAINT
+	FK_Files_Portals FOREIGN KEY
+	(
+	PortalID
+	) REFERENCES {databaseOwner}Portals
+	(
+	PortalID
+	) ON DELETE CASCADE
+	 NOT FOR REPLICATION
+
+GO
+
+insert into ModuleControls ( ControlKey, ControlTitle, ModuleDefID, ControlSrc, IconFile, ControlType, ViewOrder )
+values ( 'ACTIONBUTTON', null, null, 'Admin/Containers/ActionButton.ascx', null, -2, null )
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetModuleDefinitions
+
+@DesktopModuleId int
+
+as
+
+select *
+from   {databaseOwner}ModuleDefinitions
+where  DesktopModuleId = @DesktopModuleId or @DesktopModuleId = -1
+
+
+GO
+
+
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetAllModules
+
+as
+
+select *
+from   {databaseOwner}Modules
+
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetRoles
+
+as
+
+select *
+from   {databaseOwner}Roles
+
+GO
+
+CREATE TABLE {databaseOwner}FolderPermission (
+	"FolderPermissionID" "int" IDENTITY (1, 1) NOT NULL ,
+	"FolderID" "int" NOT NULL ,
+	"PermissionID" "int" NOT NULL ,
+	"RoleID" "int" NOT NULL ,
+	"AllowAccess" "boolean" NOT NULL 
+) ON "PRIMARY"
+GO
+
+CREATE TABLE {databaseOwner}Folders (
+	"FolderID" "int" IDENTITY (1, 1) NOT NULL ,
+	"PortalID" "int" NULL ,
+	"FolderPath" "varchar" (300) NOT NULL 
+) ON "PRIMARY"
+GO
+
+CREATE TABLE {databaseOwner}ModulePermission (
+	"ModulePermissionID" "int" IDENTITY (1, 1) NOT NULL ,
+	"ModuleID" "int" NOT NULL ,
+	"PermissionID" "int" NOT NULL ,
+	"RoleID" "int" NOT NULL ,
+	"AllowAccess" "boolean" NOT NULL 
+) ON "PRIMARY"
+GO
+
+CREATE TABLE {databaseOwner}Permission (
+	"PermissionID" "int" IDENTITY (1, 1) NOT NULL ,
+	"PermissionCode" "varchar" (50)  NOT NULL ,
+	"ModuleDefID" "int" NOT NULL ,
+	"PermissionKey" "varchar" (20)  NOT NULL ,
+	"PermissionName" "varchar" (50)  NOT NULL 
+) ON "PRIMARY"
+GO
+
+CREATE TABLE {databaseOwner}TabPermission (
+	"TabPermissionID" "int" IDENTITY (1, 1) NOT NULL ,
+	"TabID" "int" NOT NULL ,
+	"PermissionID" "int" NOT NULL ,
+	"RoleID" "int" NOT NULL ,
+	"AllowAccess" "boolean" NOT NULL 
+) ON "PRIMARY"
+GO
+
+ALTER TABLE {databaseOwner}FolderPermission WITH NOCHECK ADD 
+	CONSTRAINT "PK_FolderPermission" PRIMARY KEY  CLUSTERED 
+	(
+		"FolderPermissionID"
+	)  ON "PRIMARY" 
+GO
+
+ALTER TABLE {databaseOwner}Folders WITH NOCHECK ADD 
+	CONSTRAINT "PK_Folders" PRIMARY KEY  CLUSTERED 
+	(
+		"FolderID"
+	)  ON "PRIMARY" 
+GO
+
+ALTER TABLE {databaseOwner}ModulePermission WITH NOCHECK ADD 
+	CONSTRAINT "PK_ModulePermission" PRIMARY KEY  CLUSTERED 
+	(
+		"ModulePermissionID"
+	)  ON "PRIMARY" 
+GO
+
+ALTER TABLE {databaseOwner}Permission WITH NOCHECK ADD 
+	CONSTRAINT "PK_Permission" PRIMARY KEY  CLUSTERED 
+	(
+		"PermissionID"
+	)  ON "PRIMARY" 
+GO
+
+ALTER TABLE {databaseOwner}TabPermission WITH NOCHECK ADD 
+	CONSTRAINT "PK_TabPermission" PRIMARY KEY  CLUSTERED 
+	(
+		"TabPermissionID"
+	)  ON "PRIMARY" 
+GO
+
+ALTER TABLE {databaseOwner}FolderPermission ADD 
+	CONSTRAINT "FK_FolderPermission_Folders" FOREIGN KEY 
+	(
+		"FolderID"
+	) REFERENCES {databaseOwner}Folders (
+		"FolderID"
+	) ON DELETE CASCADE ,
+	CONSTRAINT "FK_FolderPermission_Permission" FOREIGN KEY 
+	(
+		"PermissionID"
+	) REFERENCES {databaseOwner}Permission (
+		"PermissionID"
+	) ON DELETE CASCADE 
+GO
+
+ALTER TABLE {databaseOwner}Folders ADD 
+	CONSTRAINT "FK_Folders_Portals" FOREIGN KEY 
+	(
+		"PortalID"
+	) REFERENCES {databaseOwner}Portals (
+		"PortalID"
+	) ON DELETE CASCADE 
+GO
+
+ALTER TABLE {databaseOwner}ModulePermission ADD 
+	CONSTRAINT "FK_ModulePermission_Modules" FOREIGN KEY 
+	(
+		"ModuleID"
+	) REFERENCES {databaseOwner}Modules (
+		"ModuleID"
+	) ON DELETE CASCADE ,
+	CONSTRAINT "FK_ModulePermission_Permission" FOREIGN KEY 
+	(
+		"PermissionID"
+	) REFERENCES {databaseOwner}Permission (
+		"PermissionID"
+	) ON DELETE CASCADE 
+GO
+
+ALTER TABLE {databaseOwner}TabPermission ADD 
+	CONSTRAINT "FK_TabPermission_Permission" FOREIGN KEY 
+	(
+		"PermissionID"
+	) REFERENCES {databaseOwner}Permission (
+		"PermissionID"
+	) ON DELETE CASCADE ,
+	CONSTRAINT "FK_TabPermission_Tabs" FOREIGN KEY 
+	(
+		"TabID"
+	) REFERENCES {databaseOwner}Tabs (
+		"TabID"
+	) ON DELETE CASCADE 
+GO
+
+GO
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeletePermission
+	@PermissionID int
+AS
+
+DELETE FROM {databaseOwner}Permission
+WHERE
+	"PermissionID" = @PermissionID
+GO
+
+GO
+
+GO
+
+GO
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPermission
+	@PermissionID int
+AS
+
+SELECT
+	"PermissionID",
+	"PermissionCode",
+	"ModuleDefID",
+	"PermissionKey",
+	"PermissionName"
+FROM
+	{databaseOwner}Permission
+WHERE
+	"PermissionID" = @PermissionID
+
+GO
+
+GO
+
+GO
+
+GO
+
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddPermission
+	@ModuleDefID int,
+	@PermissionCode varchar(50),
+	@PermissionKey varchar(20),
+	@PermissionName varchar(50)
+AS
+
+INSERT INTO {databaseOwner}Permission (
+	"ModuleDefID",
+	"PermissionCode",
+	"PermissionKey",
+	"PermissionName"
+) VALUES (
+	@ModuleDefID,
+	@PermissionCode,
+	@PermissionKey,
+	@PermissionName
+)
+
+select lastval()
+
+GO
+
+GO
+
+GO
+
+GO
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdatePermission
+	@PermissionID int, 
+	@PermissionCode varchar(50),
+	@ModuleDefID int, 
+	@PermissionKey varchar(20), 
+	@PermissionName varchar(50) 
+AS
+
+UPDATE {databaseOwner}Permission SET
+	"ModuleDefID" = @ModuleDefID,
+	"PermissionCode" = @PermissionCode,
+	"PermissionKey" = @PermissionKey,
+	"PermissionName" = @PermissionName
+WHERE
+	"PermissionID" = @PermissionID
+
+GO
+
+GO
+
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteModulePermissionsByModuleID
+	@ModuleID int
+AS
+
+DELETE FROM {databaseOwner}ModulePermission
+WHERE
+	"ModuleID" = @ModuleID
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteModulePermission
+	@ModulePermissionID int
+AS
+
+DELETE FROM {databaseOwner}ModulePermission
+WHERE
+	"ModulePermissionID" = @ModulePermissionID
+GO
+
+GO
+
+GO
+
+GO
+
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetModulePermission
+	@ModulePermissionID int
+AS
+
+SELECT
+	M."ModulePermissionID",
+	M."ModuleID",
+	P."PermissionID",
+	M."RoleID",
+	case M.RoleID
+		when -1 then 'All Users'
+		when -2 then 'Superuser'
+		when -3 then 'Unauthenticated Users'
+		else 	R.RoleName
+	end
+	'RoleName',
+	M."AllowAccess",
+	P."PermissionCode",
+	P."ModuleDefID",
+	P."PermissionKey",
+	P."PermissionName"
+FROM
+	{databaseOwner}ModulePermission M
+LEFT JOIN
+	{databaseOwner}Permission P
+ON	M.PermissionID = P.PermissionID
+LEFT JOIN
+	{databaseOwner}ModuleDefinitions MD
+ON	P.ModuleDefID = MD.ModuleDefID
+LEFT JOIN
+	{databaseOwner}Roles R
+ON	M.RoleID = R.RoleID
+WHERE
+	M.ModulePermissionID = @ModulePermissionID
+
+
+GO
+
+GO
+
+GO
+
+GO
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddModulePermission
+	@ModuleID int,
+	@PermissionID int,
+	@RoleID int,
+	@AllowAccess boolean
+AS
+
+INSERT INTO {databaseOwner}ModulePermission (
+	"ModuleID",
+	"PermissionID",
+	"RoleID",
+	"AllowAccess"
+) VALUES (
+	@ModuleID,
+	@PermissionID,
+	@RoleID,
+	@AllowAccess
+)
+
+select lastval()
+
+GO
+
+GO
+
+GO
+
+GO
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateModulePermission
+	@ModulePermissionID int, 
+	@ModuleID int, 
+	@PermissionID int, 
+	@RoleID int ,
+	@AllowAccess boolean
+AS
+
+UPDATE {databaseOwner}ModulePermission SET
+	"ModuleID" = @ModuleID,
+	"PermissionID" = @PermissionID,
+	"RoleID" = @RoleID,
+	"AllowAccess" = @AllowAccess
+WHERE
+	"ModulePermissionID" = @ModulePermissionID
+
+GO
+
+GO
+
+GO
+
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetModulePermissionsByModuleID
+	@ModuleID int, 
+	@PermissionID int
+AS
+
+SELECT
+	M."ModulePermissionID",
+	M."ModuleID",
+	P."PermissionID",
+	M."RoleID",
+	case M.RoleID
+		when -1 then 'All Users'
+		when -2 then 'Superuser'		
+		when -3 then 'Unauthenticated Users'
+		else 	R.RoleName
+	end
+	'RoleName',
+	M."AllowAccess",
+	P."PermissionCode",
+	P."ModuleDefID",
+	P."PermissionKey",
+	P."PermissionName"
+FROM
+	{databaseOwner}ModulePermission M
+LEFT JOIN
+	{databaseOwner}Permission P
+ON	M.PermissionID = P.PermissionID
+LEFT JOIN
+	{databaseOwner}ModuleDefinitions MD
+ON	P.ModuleDefID = MD.ModuleDefID
+LEFT JOIN
+	{databaseOwner}Roles R
+ON	M.RoleID = R.RoleID
+WHERE
+	(M."ModuleID" = @ModuleID
+	OR (M.ModuleID IS NULL and P.PermissionCode = 'SYSTEM_MODULE_DEFINITION'))
+AND	(P."PermissionID" = @PermissionID or @PermissionID = -1)
+
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPermissionsByModuleID
+	@ModuleID int
+AS
+
+SELECT
+	P."PermissionID",
+	P."PermissionCode",
+	P."ModuleDefID",
+	P."PermissionKey",
+	P."PermissionName"
+FROM
+	{databaseOwner}Permission P
+WHERE
+	P.ModuleDefID = (SELECT ModuleDefID FROM {databaseOwner}Modules WHERE ModuleID = @ModuleID)
+OR 	P.PermissionCode = 'SYSTEM_MODULE_DEFINITION'
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPermissionByCodeAndKey
+	@PermissionCode varchar(50),
+	@PermissionKey varchar(20)
+AS
+
+SELECT
+	P."PermissionID",
+	P."PermissionCode",
+	P."ModuleDefID",
+	P."PermissionKey",
+	P."PermissionName"
+FROM
+	{databaseOwner}Permission P
+WHERE
+	(P.PermissionCode = @PermissionCode or @PermissionCode IS NULL)
+	AND
+	(P.PermissionKey = @PermissionKey or @PermissionKey IS NULL)
+
+GO
+
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteTabPermissionsByTabID
+	@TabID int
+AS
+
+DELETE FROM {databaseOwner}TabPermission
+WHERE
+	"TabID" = @TabID
+GO
+
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteTabPermission
+	@TabPermissionID int
+AS
+
+DELETE FROM {databaseOwner}TabPermission
+WHERE
+	"TabPermissionID" = @TabPermissionID
+GO
+
+GO
+
+GO
+
+GO
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetTabPermission
+	@TabPermissionID int
+AS
+
+SELECT
+	"TabPermissionID",
+	"TabID",
+	"PermissionID",
+	"RoleID",
+	"AllowAccess"
+FROM
+	{databaseOwner}TabPermission
+WHERE
+	"TabPermissionID" = @TabPermissionID
+
+GO
+
+GO
+
+GO
+
+GO
+
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddTabPermission
+	@TabID int,
+	@PermissionID int,
+	@RoleID int,
+	@AllowAccess boolean
+AS
+
+INSERT INTO {databaseOwner}TabPermission (
+	"TabID",
+	"PermissionID",
+	"RoleID",
+	"AllowAccess"
+) VALUES (
+	@TabID,
+	@PermissionID,
+	@RoleID,
+	@AllowAccess
+)
+
+select lastval()
+
+GO
+
+GO
+
+GO
+
+GO
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateTabPermission
+	@TabPermissionID int, 
+	@TabID int, 
+	@PermissionID int, 
+	@RoleID int ,
+	@AllowAccess boolean
+AS
+
+UPDATE {databaseOwner}TabPermission SET
+	"TabID" = @TabID,
+	"PermissionID" = @PermissionID,
+	"RoleID" = @RoleID,
+	"AllowAccess" = @AllowAccess
+WHERE
+	"TabPermissionID" = @TabPermissionID
+
+GO
+
+GO
+
+GO
+
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetTabPermissionsByTabID
+	@TabID int, 
+	@PermissionID int
+AS
+
+SELECT
+	M."TabPermissionID",
+	M."TabID",
+	P."PermissionID",
+	M."RoleID",
+	case M.RoleID
+		when -1 then 'All Users'
+		when -2 then 'Superuser'		
+		when -3 then 'Unauthenticated Users'
+		else 	R.RoleName
+	end
+	'RoleName',
+	M."AllowAccess",
+	P."PermissionCode",
+	P."PermissionKey",
+	P."PermissionName"
+FROM
+	{databaseOwner}TabPermission M
+LEFT JOIN
+	{databaseOwner}Permission P
+ON	M.PermissionID = P.PermissionID
+LEFT JOIN
+	{databaseOwner}Roles R
+ON	M.RoleID = R.RoleID
+WHERE
+	(M."TabID" = @TabID
+	OR (M.TabID IS NULL and P.PermissionCode = 'SYSTEM_TAB'))
+AND	(P."PermissionID" = @PermissionID or @PermissionID = -1)
+
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPermissionsByTabID
+	@TabID int
+AS
+
+SELECT
+	P."PermissionID",
+	P."PermissionCode",
+	P."PermissionKey",
+	P."PermissionName"
+FROM
+	{databaseOwner}Permission P
+WHERE
+	P.PermissionCode = 'SYSTEM_TAB'
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetAllTabs
+
+as
+
+select *,
+       'HasChildren' = case when exists (select 1 from Tabs T2 where T2.ParentId = Tabs.TabId) then 'true' else 'false' end
+from   {databaseOwner}Tabs
+order by TabOrder, TabName
+
+
+GO
+
+CREATE OR REPLACE FUNCTION  {databaseOwner}GetPortal
+
+@PortalId  int
+
+as
+
+select P.*,
+       'SuperUserId' = ( select UserId from Users where IsSuperUser = 1 ),
+       'SuperTabId' = ( select TabId from Tabs where PortalId is null and ParentId is null ),
+       'AdministratorRoleName' = ( select RoleName from Roles where RoleId = P.AdministratorRoleID ),
+       'RegisteredRoleName' = ( select RoleName from Roles where RoleId = P.RegisteredRoleID )
+from  {databaseOwner}Portals P
+where  PortalId = @PortalId
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateRole
+
+@RoleId           int,
+@Description      varchar(1000),
+@ServiceFee       numeric(19,4),
+@BillingPeriod    int,
+@BillingFrequency char(1),
+@TrialFee         numeric(19,4),
+@TrialPeriod      int,
+@TrialFrequency   char(1),
+@IsPublic         boolean,
+@AutoAssignment   boolean
+
+as
+
+update {databaseOwner}Roles
+set    Description = @Description,
+       ServiceFee = @ServiceFee,
+       BillingPeriod = @BillingPeriod,
+       BillingFrequency = @BillingFrequency,
+       TrialFee = @TrialFee,
+       TrialPeriod = @TrialPeriod,
+       TrialFrequency = @TrialFrequency,
+       IsPublic = @IsPublic,
+       AutoAssignment = @AutoAssignment
+where  RoleId = @RoleId
+
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSuperUsers
+
+as
+
+select U.*,
+	   COALESCE(UP.PortalId, -1) PortalId,
+       'FullName' = U.FirstName + ' ' + U.LastName
+from {databaseOwner}Users U
+left join {databaseOwner}UserPortals UP
+on U.UserID = UP.UserID
+where  U.IsSuperUser = 1
+
+GO
+
+
+
+UPDATE {databaseOwner}Tabs
+SET AuthorizedRoles='0;'
+WHERE TabName='Log Viewer'
+AND		ParentID in (SELECT TabID From {databaseOwner}Tabs WHERE TabName='Admin')
+
+GO
+
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetTabPermissionsByPortal
+	@PortalID int
+AS
+
+SELECT
+	R.PortalID,
+	TP."TabPermissionID",
+	TP."TabID",
+	P."PermissionID",
+	TP."RoleID",
+	case TP.RoleID
+		when -1 then 'All Users'
+		when -2 then 'Superuser'
+		when -3 then 'Unauthenticated Users'
+		else 	R.RoleName
+	end
+	'RoleName',
+	TP."AllowAccess",
+	P."PermissionCode",
+	P."ModuleDefID",
+	P."PermissionKey",
+	P."PermissionName"
+FROM
+	{databaseOwner}TabPermission TP
+INNER JOIN {databaseOwner}Tabs T
+ON	TP.TabID = T.TabID
+LEFT JOIN {databaseOwner}Permission P
+ON	TP.PermissionID = P.PermissionID
+LEFT JOIN {databaseOwner}Roles R
+ON	TP.RoleID = R.RoleID
+WHERE 	T.PortalID = @PortalID
+
+GO
+
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetModulePermissionsByPortal
+	@PortalID int
+AS
+
+SELECT
+	MP."ModulePermissionID",
+	MP."ModuleID",
+	P."PermissionID",
+	MP."RoleID",
+	case MP.RoleID
+		when -1 then 'All Users'
+		when -2 then 'Superuser'
+		when -3 then 'Unauthenticated Users'
+		else 	R.RoleName
+	end
+	'RoleName',
+	MP."AllowAccess",
+	P."PermissionCode",
+	P."ModuleDefID",
+	P."PermissionKey",
+	P."PermissionName"
+FROM
+	{databaseOwner}ModulePermission MP
+INNER JOIN {databaseOwner}Modules M
+ON	MP.ModuleID = M.ModuleID
+INNER JOIN {databaseOwner}Tabs T
+ON	M.TabID = T.TabID
+LEFT JOIN {databaseOwner}Permission P
+ON	MP.PermissionID = P.PermissionID
+LEFT JOIN {databaseOwner}ModuleDefinitions MD
+ON	P.ModuleDefID = MD.ModuleDefID
+LEFT JOIN {databaseOwner}Roles R
+ON	MP.RoleID = R.RoleID
+WHERE	T.PortalID = @PortalID
+
+GO
+
+ALTER TABLE {databaseOwner}FAQs
+	DROP CONSTRAINT FK_FAQs_Modules
+GO
+
+CREATE TABLE {databaseOwner}Tmp_FAQs
+	(
+	ItemID int NOT NULL IDENTITY (0, 1),
+	ModuleID int NOT NULL,
+	CreatedByUser varchar(100) NULL,
+	CreatedDate timestamp NULL,
+	Question text NULL,
+	Answer text NULL
+	)  ON "PRIMARY"
+	 TEXTIMAGE_ON "PRIMARY"
+GO
+
+-- IDENTITY_INSERT (handled via GENERATED BY DEFAULT AS IDENTITY)
+GO
+
+IF EXISTS(SELECT * FROM {databaseOwner}FAQs)
+	 EXEC('INSERT INTO {databaseOwner}Tmp_FAQs (ItemID, ModuleID, CreatedByUser, CreatedDate, Question, Answer)
+		SELECT ItemID, ModuleID, CreatedByUser, CreatedDate, Question, Answer FROM {databaseOwner}FAQs TABLOCKX')
+GO
+
+-- IDENTITY_INSERT (handled via GENERATED BY DEFAULT AS IDENTITY)
+GO
+
+DROP TABLE {databaseOwner}FAQs
+GO
+
+EXECUTE sp_rename N'{databaseOwner}Tmp_FAQs', N'FAQs', 'OBJECT'
+GO
+
+ALTER TABLE {databaseOwner}FAQs ADD CONSTRAINT
+	PK_FAQs PRIMARY KEY CLUSTERED 
+	(
+	ItemID
+	) ON "PRIMARY"
+
+GO
+
+CREATE NONCLUSTERED INDEX IX_FAQs ON {databaseOwner}FAQs
+	(
+	ModuleID
+	) ON "PRIMARY"
+GO
+
+ALTER TABLE {databaseOwner}FAQs WITH NOCHECK ADD CONSTRAINT
+	FK_FAQs_Modules FOREIGN KEY
+	(
+	ModuleID
+	) REFERENCES {databaseOwner}Modules
+	(
+	ModuleID
+	) ON DELETE CASCADE
+	 NOT FOR REPLICATION
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}AddFAQ
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddFAQ
+
+@ModuleId int,
+@UserName varchar(100),
+@Question text,
+@Answer   text
+
+as
+
+insert into FAQs (
+  CreatedByUser,
+  CreatedDate,
+  ModuleId,
+  Question,
+  Answer
+)
+values (
+  @UserName,
+  NOW(),
+  @ModuleId,
+  @Question,
+  @Answer
+)
+
+select lastval()
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}UpdateFAQ
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateFAQ
+
+@ItemId    int,
+@UserName  varchar(100),
+@Question  text,
+@Answer    text
+
+as
+
+update FAQs
+set    Question = @Question,
+       Answer = @Answer,
+       CreatedByUser = @UserName,
+       CreatedDate = NOW()
+where  ItemId = @ItemId
+
+GO
+
+ALTER TABLE {databaseOwner}VendorFeedback
+	DROP CONSTRAINT FK_VendorFeedback_Vendors
+GO
+
+DROP TABLE {databaseOwner}VendorFeedback
+GO
+
+ALTER TABLE {databaseOwner}VendorSearch
+	DROP CONSTRAINT FK_VendorSearch_Portals
+GO
+
+DROP TABLE {databaseOwner}VendorSearch
+GO
+
+ALTER TABLE {databaseOwner}VendorLog
+	DROP CONSTRAINT FK_VendorLog_Portals
+GO
+
+DROP TABLE {databaseOwner}VendorLog
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteFolderPermissionsByFolderPath
+	@PortalID int,
+	@FolderPath varchar(300)
+AS
+DECLARE @FolderID int
+SELECT @FolderID = FolderID FROM {databaseOwner}Folders
+WHERE FolderPath = @FolderPath
+AND ((PortalID = @PortalID) or (PortalID is null and @PortalID is null))
+
+DELETE FROM {databaseOwner}FolderPermission
+WHERE
+	"FolderID" = @FolderID
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteFolderPermission
+	@FolderPermissionID int
+AS
+
+DELETE FROM {databaseOwner}FolderPermission
+WHERE
+	"FolderPermissionID" = @FolderPermissionID
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetFolderPermission
+	@FolderPermissionID int
+AS
+
+SELECT
+	FP."FolderPermissionID",
+	F."FolderPath",
+	P."PermissionID",
+	FP."RoleID",
+	case FP.RoleID
+		when -1 then 'All Users'
+		when -2 then 'Superuser'
+		when -3 then 'Unauthenticated Users'
+		else 	R.RoleName
+	end
+	'RoleName',
+	FP."AllowAccess",
+	P."PermissionCode",
+	P."PermissionKey",
+	P."PermissionName"
+FROM
+	{databaseOwner}FolderPermission FP
+LEFT JOIN
+	{databaseOwner}Folders F
+ON	FP.FolderID = F.FolderID
+LEFT JOIN
+	{databaseOwner}Permission P
+ON	FP.PermissionID = P.PermissionID
+LEFT JOIN
+	{databaseOwner}Roles R
+ON	FP.RoleID = R.RoleID
+WHERE
+	FP.FolderPermissionID = @FolderPermissionID
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddFolderPermission
+	@FolderID int,
+	@PermissionID int,
+	@RoleID int,
+	@AllowAccess boolean
+AS
+
+INSERT INTO {databaseOwner}FolderPermission (
+	"FolderID",
+	"PermissionID",
+	"RoleID",
+	"AllowAccess"
+) VALUES (
+	@FolderID,
+	@PermissionID,
+	@RoleID,
+	@AllowAccess
+)
+
+select lastval()
+
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateFolderPermission
+	@FolderPermissionID int, 
+	@FolderID int, 
+	@PermissionID int, 
+	@RoleID int ,
+	@AllowAccess boolean
+AS
+
+UPDATE {databaseOwner}FolderPermission SET
+	"FolderID" = @FolderID,
+	"PermissionID" = @PermissionID,
+	"RoleID" = @RoleID,
+	"AllowAccess" = @AllowAccess
+WHERE
+	"FolderPermissionID" = @FolderPermissionID
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetFolderPermissionsByFolderPath
+	@PortalID int,
+	@FolderPath varchar(300), 
+	@PermissionID int
+AS
+
+SELECT
+	FP."FolderPermissionID",
+	F."FolderPath",
+	P."PermissionID",
+	FP."RoleID",
+	case FP.RoleID
+		when -1 then 'All Users'
+		when -2 then 'Superuser'		
+		when -3 then 'Unauthenticated Users'
+		else 	R.RoleName
+	end
+	'RoleName',
+	FP."AllowAccess",
+	P."PermissionCode",
+	P."PermissionKey",
+	P."PermissionName"
+FROM
+	{databaseOwner}FolderPermission FP
+LEFT JOIN
+	{databaseOwner}Folders F
+ON	FP.FolderID = F.FolderID	
+LEFT JOIN
+	{databaseOwner}Permission P
+ON	FP.PermissionID = P.PermissionID
+LEFT JOIN
+	{databaseOwner}Roles R
+ON	FP.RoleID = R.RoleID
+WHERE
+	( (F."FolderPath" = @FolderPath and ((F."PortalID" = @PortalID) or (F."PortalID" is null and @PortalID is null)))
+          or (F.FolderPath is null and P.PermissionCode = 'SYSTEM_FOLDER') )
+AND	(P."PermissionID" = @PermissionID or @PermissionID = -1)
+
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPermissionsByFolderPath
+	@PortalID int,
+	@FolderPath varchar(300)
+AS
+
+SELECT
+	P."PermissionID",
+	P."PermissionCode",
+	P."PermissionKey",
+	P."PermissionName"
+FROM
+	{databaseOwner}Permission P
+WHERE
+	P.PermissionCode = 'SYSTEM_FOLDER'
+
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetFolders
+	@PortalID int,
+	@FolderID int,
+	@FolderPath varchar(300)
+AS
+	SELECT *
+	FROM {databaseOwner}Folders
+	WHERE ((PortalID = @PortalID) or (PortalID is null and @PortalID is null))
+	AND (FolderID = @FolderID or @FolderID = -1)
+	AND (FolderPath = @FolderPath or @FolderPath = '')
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddFolder
+	@PortalID int,
+	@FolderPath varchar(300)
+AS
+	IF NOT EXISTS (SELECT 1 FROM {databaseOwner}Folders WHERE PortalID = @PortalID and FolderPath = @FolderPath)
+	BEGIN
+		INSERT INTO {databaseOwner}Folders
+		(PortalID, FolderPath)
+		VALUES
+		(@PortalID, @FolderPath)
+		
+		SELECT lastval()
+	END
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateFolder
+	@PortalID int,
+	@FolderID int,
+	@FolderPath varchar(300)
+AS
+	UPDATE {databaseOwner}Folders
+	SET FolderPath = @FolderPath
+	WHERE ((PortalID = @PortalID) or (PortalID is null and @PortalID is null))
+	AND FolderID = @FolderID
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteFolder
+	@PortalID int,
+	@FolderID int,
+	@FolderPath varchar(300)
+AS
+	DELETE FROM {databaseOwner}Folders
+	WHERE ((PortalID = @PortalID) or (PortalID is null and @PortalID is null))
+	AND FolderPath = @FolderPath
+
+GO
+
+UPDATE {databaseOwner}Schedule
+SET TypeFullName = 'DotNetNuke.Entities.Users.PurgeUsersOnline, DotNetNuke'
+WHERE lower(TypeFullName) = 'dotnetnuke.purgeusersonline, dotnetnuke'
+
+GO
+
+UPDATE {databaseOwner}Schedule
+SET TypeFullName = 'DotNetNuke.Services.Log.SiteLog.PurgeSiteLog, DOTNETNUKE'
+WHERE lower(TypeFullName) = 'dotnetnuke.purgesitelog, dotnetnuke'
+
+GO
+
+UPDATE {databaseOwner}Schedule
+SET TypeFullName = 'DotNetNuke.Services.Scheduling.PurgeScheduleHistory, DOTNETNUKE'
+WHERE lower(TypeFullName) = 'dotnetnuke.scheduling.purgeschedulehistory, dotnetnuke'
+
+GO
+
+UPDATE {databaseOwner}Schedule
+SET TypeFullName = 'DotNetNuke.Entities.Users.PurgeUsersOnline, DOTNETNUKE'
+WHERE lower(TypeFullName) = 'dotnetnuke.purgeusersonline, dotnetnuke'
+
+GO
+
+UPDATE {databaseOwner}Schedule
+SET TypeFullName = 'DotNetNuke.Services.Log.EventLog.PurgeLogBuffer, DOTNETNUKE.XMLLOGGINGPROVIDER'
+WHERE lower(TypeFullName) = 'dotnetnuke.logging.purgelogbuffer, dotnetnuke.xmlloggingprovider'
+
+GO
+
+UPDATE {databaseOwner}Schedule
+SET TypeFullName = 'DotNetNuke.Services.Log.EventLog.SendLogNotifications, DOTNETNUKE.XMLLOGGINGPROVIDER'
+WHERE lower(TypeFullName) = 'dotnetnuke.logging.sendlognotifications, dotnetnuke.xmlloggingprovider'
+
+GO
+
+ALTER TABLE {databaseOwner}ModuleEvents
+	DROP CONSTRAINT FK_Events_Modules
+GO
+
+CREATE TABLE {databaseOwner}Events
+	(
+	ItemID int NOT NULL IDENTITY (0, 1),
+	ModuleID int NOT NULL,
+	Description varchar(2000) NOT NULL,
+	timestamp timestamp NOT NULL,
+	Title varchar(100) NOT NULL,
+	ExpireDate timestamp NULL,
+	CreatedByUser varchar(200) NOT NULL,
+	CreatedDate timestamp NOT NULL,
+	Every int NULL,
+	Period char(1) NULL,
+	IconFile varchar(256) NULL,
+	AltText varchar(50) NULL
+	)  ON "PRIMARY"
+GO
+
+-- IDENTITY_INSERT (handled via GENERATED BY DEFAULT AS IDENTITY)
+GO
+
+IF EXISTS(SELECT * FROM {databaseOwner}ModuleEvents)
+	 EXEC('INSERT INTO {databaseOwner}Events (ItemID, ModuleID, Description, timestamp, Title, ExpireDate, CreatedByUser, CreatedDate, Every, Period, IconFile, AltText)
+		SELECT ItemID, ModuleID, Description, timestamp, Title, ExpireDate, CreatedByUser, CreatedDate, Every, Period, IconFile, AltText FROM {databaseOwner}ModuleEvents TABLOCKX')
+GO
+
+-- IDENTITY_INSERT (handled via GENERATED BY DEFAULT AS IDENTITY)
+GO
+
+DROP TABLE {databaseOwner}ModuleEvents
+GO
+
+ALTER TABLE {databaseOwner}Events ADD CONSTRAINT
+	PK_Events PRIMARY KEY NONCLUSTERED 
+	(
+	ItemID
+	) ON "PRIMARY"
+
+GO
+
+CREATE NONCLUSTERED INDEX IX_Events ON {databaseOwner}Events
+	(
+	ModuleID
+	) ON "PRIMARY"
+GO
+
+ALTER TABLE {databaseOwner}Events WITH NOCHECK ADD CONSTRAINT
+	FK_Events_Modules FOREIGN KEY
+	(
+	ModuleID
+	) REFERENCES {databaseOwner}Modules
+	(
+	ModuleID
+	) ON DELETE CASCADE
+	 NOT FOR REPLICATION
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}AddModuleEvent
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddEvent
+
+@ModuleID    int,
+@Description varchar(2000),
+@timestamp    timestamp,
+@Title       varchar(100),
+@ExpireDate  timestamp = null,
+@UserName    varchar(200),
+@Every       int,
+@Period      char(1),
+@IconFile    varchar(256),
+@AltText     varchar(50)
+
+as
+
+insert into Events ( 
+  ModuleID,
+  Description,
+  timestamp,
+  Title,
+  ExpireDate,
+  CreatedByUser,
+  CreatedDate,
+  Every,
+  Period,
+  IconFile,
+  AltText
+)
+values (
+  @ModuleID,
+  @Description,
+  @timestamp,
+  @Title,
+  @ExpireDate,
+  @UserName,
+  NOW(),
+  @Every,
+  @Period,
+  @IconFile,
+  @AltText
+)
+
+select lastval()
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}DeleteModuleEvent
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteEvent
+
+@ItemId int
+
+as
+
+delete
+from   Events
+where  ItemId = @ItemId
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetModuleEvent
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetEvent
+
+@ItemId   int,
+@ModuleId int
+
+as
+
+select ItemId,
+       Description,
+       timestamp,
+       Title,
+       ExpireDate,
+       'CreatedByUser' = FirstName + ' ' + LastName,
+       Events.CreatedDate,
+       Every,
+       Period,
+       IconFile,
+       AltText
+from   Events
+left outer join Users on Events.CreatedByUser = Users.UserId
+where  ItemId = @ItemId
+and    ModuleId = @ModuleId
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetModuleEvents
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetEvents
+
+@ModuleId int
+
+as
+
+select ItemId,
+       Description,
+       timestamp,
+       Title,
+       ExpireDate,
+       CreatedByUser,
+       CreatedDate,
+       IconFile,
+       AltText,
+       'MaxWIdth' = (select max(WIdth) from Events left outer join Files on Events.IconFile = Files.FileName where ModuleId = @ModuleId and (ExpireDate > NOW() or ExpireDate is null))
+from   Events
+where  ModuleId = @ModuleId
+and    (ExpireDate > NOW() or ExpireDate is null)
+order by timestamp
+
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetModuleEventsByDate
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetEventsByDate
+
+@ModuleId int,
+@StartDate timestamp,
+@EndDate timestamp
+
+as
+
+select ItemId,
+       Description,
+       timestamp,
+       Title,
+       ExpireDate,
+       CreatedByUser,
+       CreatedDate,
+       Every,
+       Period,
+       IconFile,
+       AltText
+from   Events
+where  ModuleId = @ModuleId
+and    ( (Period is null and (timestamp >= @StartDate and timestamp <= @EndDate)) or Period is not null )
+order by timestamp
+
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}UpdateModuleEvent
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateEvent
+
+@ItemId      int,
+@Description varchar(2000),
+@timestamp    timestamp,
+@Title       varchar(100),
+@ExpireDate  timestamp = null,
+@UserName    varchar(200),
+@Every       int,
+@Period      char(1),
+@IconFile    varchar(256),
+@AltText     varchar(50)
+
+as
+
+update Events
+set    Description = @Description,
+       timestamp = @timestamp,
+       Title = @Title,
+       ExpireDate = @ExpireDate,
+       CreatedByUser = @UserName,
+       CreatedDate = NOW(),
+       Every = @Every,
+       Period = @Period,
+       IconFile = @IconFile,
+       AltText = @AltText
+where  ItemId = @ItemId
+
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetUsers
+
+@PortalId int
+
+as
+
+select Users.*,
+       Users.FirstName + ' ' + Users.LastName as FullName,
+       UserPortals.Authorized,
+       UserPortals.CreatedDate,
+       UserPortals.LastLoginDate
+from Users 
+left join UserPortals on Users.UserId = UserPortals.UserId 
+where ( UserPortals.PortalId = @PortalId or @PortalId is null )
+order by Users.FirstName + ' ' + Users.LastName   
+
+GO
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

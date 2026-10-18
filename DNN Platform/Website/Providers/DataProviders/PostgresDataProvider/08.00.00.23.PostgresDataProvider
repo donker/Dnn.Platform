@@ -1,0 +1,55 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+-- DNN-7813: update PortalID, if moving cross portal:
+IF EXISTS (SELECT * FROM sys.procedures WHERE object_id = to_regclass(N'{databaseOwner}"UpdateFile"'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"UpdateFile"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateFile"
+    @FileId                 Int,
+    @VersionGuid            uuid,
+    @FileName               varchar(246),
+    @Extension              varchar(100),
+    @Size                   Int,
+    @Width                  Int,
+    @Height                 Int,
+    @ContentType            varchar(200),
+    @FolderID               Int,
+    @LastModifiedByUserID   Int,
+    @Hash                   VarChar(40),
+    @LastModificationTime   timestamp,
+    @Title                  varchar(256),
+    @EnablePublishPeriod    boolean,
+    @StartDate              timestamp,
+    @EndDate                timestamp,
+    @ContentItemID          Int
+AS
+BEGIN
+
+    DECLARE @PortalID int;
+    SELECT @PortalID = PortalID FROM {databaseOwner}"Folders" WHERE FolderID = @FolderID;
+    UPDATE {databaseOwner}"Files"
+     SET   FileName             = @FileName,
+           VersionGuid          = @VersionGuid,
+           Extension            = @Extension,
+           Size                 = @Size,
+           Width                = @Width,
+           Height               = @Height,
+           ContentType          = @ContentType,
+           FolderID             = @FolderID,
+           PortalID             = @PortalID,
+           LastModifiedByUserID = @LastModifiedByUserID,
+           LastModifiedOnDate   = NOW(),
+           SHA1Hash             = @Hash,
+           LastModificationTime = @LastModificationTime,
+           Title                = @Title,
+           EnablePublishPeriod  = @EnablePublishPeriod,
+           StartDate            = @StartDate,
+           EndDate              = @EndDate,
+           ContentItemID        = @ContentItemID
+     WHERE FileId = @FileId
+
+END

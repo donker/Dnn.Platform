@@ -1,0 +1,77 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"AddException"') AND type in (N'P', N'PC'))
+  DROP FUNCTION IF EXISTS {databaseOwner}AddException
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddException
+	@ExceptionHash varchar(100),
+	@Message varchar(500),
+	@StackTrace text,
+	@InnerMessage varchar(500),
+	@InnerStackTrace text,
+	@Source varchar(500)
+AS
+
+BEGIN TRY
+	IF NOT EXISTS (SELECT * FROM {databaseOwner}"Exceptions" WHERE ExceptionHash=@ExceptionHash)
+	INSERT INTO {databaseOwner}"Exceptions"
+		(ExceptionHash,
+		"Message",
+		StackTrace,
+		InnerMessage,
+		InnerStackTrace,
+		Source)
+	VALUES
+		(@ExceptionHash,
+		@Message,
+		@StackTrace,
+		@InnerMessage,
+		@InnerStackTrace,
+		@Source)
+END TRY
+BEGIN CATCH
+
+END CATCH
+GO
+
+/***** DNN-7694: update admin page value for admin modules *****/
+UPDATE {databaseOwner}"DesktopModules" SET AdminPage = 'GoogleAnalytics' WHERE FriendlyName = 'Google Analytics'
+GO
+
+/***** DNN-7761: update the date/timestamp control to new type. *****/
+UPDATE {databaseOwner}"Lists" SET Text = 'DotNetNuke.Web.UI.WebControls.PropertyEditorControls.DateEditControl, DotNetNuke.Web.Deprecated'
+	WHERE ListName = 'DataType' AND Value = 'Date'
+
+UPDATE {databaseOwner}"Lists" SET Text = 'DotNetNuke.Web.UI.WebControls.PropertyEditorControls.DateTimeEditControl, DotNetNuke.Web.Deprecated'
+	WHERE ListName = 'DataType' AND Value = 'timestamp'
+GO
+
+/* DNN-7565: return settings for host tabs. */
+/*********************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetTabSettings"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"GetTabSettings"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabSettings"
+    @PortalId Int
+AS
+	BEGIN
+		SELECT
+			TS.TabID,
+			TS.SettingName,
+			CASE WHEN Lower(TS.SettingValue) LIKE 'fileid=%'
+				 THEN {databaseOwner}FilePath(TS.SettingValue)
+				 ELSE TS.SettingValue END           
+				 AS SettingValue
+		FROM   {databaseOwner}"TabSettings" TS
+			INNER JOIN {databaseOwner}"Tabs" T ON t.TabID = TS.TabID
+		WHERE  (PortalId = @PortalId OR (PortalID IS NULL AND @PortalId IS NULL))
+		ORDER BY TS.TabID
+	END
+GO

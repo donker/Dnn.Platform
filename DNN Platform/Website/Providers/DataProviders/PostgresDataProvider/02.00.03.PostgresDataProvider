@@ -1,0 +1,288 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+insert into HostSettings (
+  SettingName,
+  SettingValue
+) 
+values (
+  'UseCustomErrorMessages',
+  'Y'
+)
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetModuleControlsByKey
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetModuleControlsByKey
+
+@ControlKey        varchar(20),
+@ModuleDefId       int
+
+as
+
+select ModuleDefinitions.*,
+       ControlTitle,
+       ControlSrc,
+       IconFile,
+       ControlType
+from   ModuleControls
+left outer join ModuleDefinitions on ModuleControls.ModuleDefId = ModuleDefinitions.ModuleDefId
+where  ((ControlKey is null and @ControlKey is null) or (ControlKey = @ControlKey))
+and    ((ModuleControls.ModuleDefId is null and @ModuleDefId is null) or (ModuleControls.ModuleDefId = @ModuleDefId))
+and    ControlType <> -2
+order by ViewOrder
+GO
+
+update ModuleControls set ControlKey = 'MENU', ControlType = -2 where ControlKey = '"MENU"'
+GO
+update ModuleControls set ControlKey = 'LOGIN', ControlType = -2 where ControlKey = '"LOGIN"'
+GO
+update ModuleControls set ControlKey = 'BANNER', ControlType = -2 where ControlKey = '"BANNER"'
+GO
+update ModuleControls set ControlKey = 'BREADCRUMB', ControlType = -2 where ControlKey = '"BREADCRUMB"'
+GO
+update ModuleControls set ControlKey = 'COPYRIGHT', ControlType = -2 where ControlKey = '"COPYRIGHT"'
+GO
+update ModuleControls set ControlKey = 'CURRENTDATE', ControlType = -2 where ControlKey = '"CURRENTDATE"'
+GO
+update ModuleControls set ControlKey = 'DOTNETNUKE', ControlType = -2 where ControlKey = '"DOTNETNUKE"'
+GO
+update ModuleControls set ControlKey = 'HELP', ControlType = -2 where ControlKey = '"HELP"'
+GO
+update ModuleControls set ControlKey = 'HOSTNAME', ControlType = -2 where ControlKey = '"HOSTNAME"'
+GO
+update ModuleControls set ControlKey = 'LINKS', ControlType = -2 where ControlKey = '"LINKS"'
+GO
+update ModuleControls set ControlKey = 'LOGO', ControlType = -2 where ControlKey = '"LOGO"'
+GO
+update ModuleControls set ControlKey = 'PRIVACY', ControlType = -2 where ControlKey = '"PRIVACY"'
+GO
+update ModuleControls set ControlKey = 'SIGNIN', ControlType = -2 where ControlKey = '"SIGNIN"'
+GO
+update ModuleControls set ControlKey = 'TERMS', ControlType = -2 where ControlKey = '"TERMS"'
+GO
+update ModuleControls set ControlKey = 'USER', ControlType = -2 where ControlKey = '"USER"'
+GO
+update ModuleControls set ControlKey = 'ACTIONS', ControlType = -2 where ControlKey = '"ACTIONS"'
+GO
+update ModuleControls set ControlKey = 'ICON', ControlType = -2 where ControlKey = '"ICON"'
+GO
+update ModuleControls set ControlKey = 'TITLE', ControlType = -2 where ControlKey = '"TITLE"'
+GO
+update ModuleControls set ControlKey = 'VISIBILITY', ControlType = -2 where ControlKey = '"VISIBILITY"'
+GO
+update ModuleControls set ControlKey = 'PRINTMODULE', ControlType = -2 where ControlKey = '"PRINTMODULE"'
+GO
+update ModuleControls set ControlKey = 'SOLPARTACTIONS', ControlType = -2 where ControlKey = '"SOLPARTACTIONS"'
+GO
+update ModuleControls set ControlKey = 'DROPDOWNACTIONS', ControlType = -2 where ControlKey = '"DROPDOWNACTIONS"'
+GO
+update ModuleControls set ControlKey = 'LINKACTIONS', ControlType = -2 where ControlKey = '"LINKACTIONS"'
+GO
+update ModuleControls set ControlKey = 'SOLPARTMENU', ControlType = -2 where ControlKey = '"SOLPARTMENU"'
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}AddSiteLog
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddSiteLog
+
+@timestamp                      timestamp, 
+@PortalId                      int,
+@UserId                        int                   = null,
+@Referrer                      varchar(255)         = null,
+@Url                           varchar(255)         = null,
+@UserAgent                     varchar(255)         = null,
+@UserHostAddress               varchar(255)         = null,
+@UserHostName                  varchar(255)         = null,
+@TabId                         int                   = null,
+@AffiliateId                   int                   = null
+
+as
+ 
+declare @SiteLogHistory int
+
+insert into SiteLog ( 
+  timestamp,
+  PortalId,
+  UserId,
+  Referrer,
+  Url,
+  UserAgent,
+  UserHostAddress,
+  UserHostName,
+  TabId,
+  AffiliateId
+)
+values (
+  @timestamp,
+  @PortalId,
+  @UserId,
+  @Referrer,
+  @Url,
+  @UserAgent,
+  @UserHostAddress,
+  @UserHostName,
+  @TabId,
+  @AffiliateId
+)
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteSiteLog
+
+@timestamp                      timestamp, 
+@PortalId                      int
+
+as
+
+delete
+from SiteLog
+where  PortalId = @PortalId
+and    timestamp < @timestamp
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetVendorClassifications
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetVendorClassifications
+
+@VendorId  int
+
+as
+
+select ClassificationId,
+       ClassificationName,
+       'IsAssociated' = case when exists ( select 1 from VendorClassification vc where vc.VendorId = @VendorId and vc.ClassificationId = Classification.ClassificationId ) then 1 else 0 end
+from Classification
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}UpdateClicks
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateClicks
+
+@TableName varchar(50),
+@KeyField  varchar(50),
+@ItemId    int,
+@UserId    int = null
+
+as
+
+declare @SQL varchar(200)
+
+select @SQL = 'update ' + @TableName + ' set Clicks = Clicks + 1 where ' + @KeyField + ' = ' + convert(varchar,@ItemId)
+
+EXEC sp_executesql @SQL
+
+insert into ClickLog (
+  TableName,
+  ItemId,
+  timestamp,
+  UserId
+)
+values (
+  @TableName,
+  @ItemId,
+  NOW(),
+  @UserId
+)
+GO
+
+update ModuleControls
+set    ControlTitle = 'File Upload'
+where  ControlKey = 'File Manager'
+and    ModuleDefId is null
+GO
+
+ALTER TABLE {databaseOwner}Roles ADD CONSTRAINT
+	IX_RoleName UNIQUE NONCLUSTERED 
+	(
+	PortalID,
+	RoleName
+	) ON "PRIMARY"
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}DeleteUserDefinedData
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteUserDefinedData
+
+@UserDefinedRowId    int, 
+@UserDefinedFieldId  int
+
+as
+
+delete 
+from UserDefinedData
+where  UserDefinedFieldId = @UserDefinedFieldId
+and    UserDefinedRowId = @UserDefinedRowId
+GO
+
+delete
+from   DesktopModules
+where  FriendlyName = 'Search'
+GO
+
+delete
+from   DesktopModules
+where  FriendlyName = 'Service Directory'
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetUserByUsername
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetUserByUsername
+
+@PortalId int,
+@Username varchar(100)
+
+as
+ 
+select Users.UserId,
+       Users.Username,
+       Users.Password,
+       Users.Email,
+       'FullName' = Users.FirstName + ' ' + Users.LastName,
+       Users.FirstName,
+       Users.LastName,
+       Users.Unit,
+       Users.Street,
+       Users.City,
+       Users.Region,
+       Users.PostalCode,
+       Users.Country,
+       Users.Telephone,
+       Users.IsSuperUser,
+       UserPortals.Authorized,
+       UserPortals.CreatedDate,
+       UserPortals.LastLoginDate
+from Users
+left outer join UserPortals on Users.UserId = UserPortals.UserId
+where  username = @Username
+and    (UserPortals.PortalId = @PortalId or Users.IsSuperUser = 1 or @PortalId is null)
+
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/
+
+
+
+

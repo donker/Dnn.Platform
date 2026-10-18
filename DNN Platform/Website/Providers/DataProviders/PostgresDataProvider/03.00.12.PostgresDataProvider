@@ -1,0 +1,460 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+update Banners
+set    GroupName = null
+where  GroupName = 'Site Banner'
+and    BannerTypeId = 1
+GO
+
+ALTER TABLE {databaseOwner}Banners ADD
+	Width int NOT NULL CONSTRAINT DF_Banners_Width DEFAULT 0,
+	Height int NOT NULL CONSTRAINT DF_Banners_Height DEFAULT 0
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}AddBanner
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddBanner
+
+@BannerName    varchar(100),
+@VendorId      int,
+@ImageFile     varchar(100),
+@URL           varchar(255),
+@Impressions   int,
+@CPM           double precision,
+@StartDate     timestamp,
+@EndDate       timestamp,
+@UserName      varchar(100),
+@BannerTypeId  int,
+@Description   varchar(2000),
+@GroupName     varchar(100),
+@Criteria      boolean,
+@Width         int,
+@Height        int
+
+as
+
+insert into Banners (
+    VendorId,
+    ImageFile,
+    BannerName,
+    URL,
+    Impressions,
+    CPM,
+    Views,
+    ClickThroughs,
+    StartDate,
+    EndDate,
+    CreatedByUser,
+    CreatedDate,
+    BannerTypeId,
+    Description,
+    GroupName,
+    Criteria,
+    Width,
+    Height
+)
+values (
+    @VendorId,
+    @ImageFile,
+    @BannerName,
+    @URL,
+    @Impressions,
+    @CPM,
+    0,
+    0,
+    @StartDate,
+    @EndDate,
+    @UserName,
+    NOW(),
+    @BannerTypeId,
+    @Description,
+    @GroupName,
+    @Criteria,
+    @Width,
+    @Height
+)
+
+select lastval()
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}FindBanners
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}FindBanners
+
+@PortalId     int,
+@BannerTypeId int,
+@GroupName    varchar(100)
+
+as
+
+select BannerId,
+       Banners.VendorId,
+       BannerName,
+       URL,
+       'ImageFile' = case when Files.FileName is null then Banners.ImageFile else Files.Folder + Files.FileName end,
+       Impressions,
+       CPM,
+       Banners.Views,
+       Banners.ClickThroughs,
+       StartDate,
+       EndDate,
+       BannerTypeId,
+       Description,
+       GroupName,
+       Criteria,
+       Banners.Width,
+       Banners.Height
+from Banners
+inner join Vendors on Banners.VendorId = Vendors.VendorId
+left outer join Files on Banners.ImageFile = 'fileid=' +
+convert(varchar,Files.FileID)
+where  (Banners.BannerTypeId = @BannerTypeId or @BannerTypeId is null)
+and    (Banners.GroupName = @GroupName or @GroupName is null)
+and    ((Vendors.PortalId = @PortalId) or (@PortalId is null and Vendors.PortalId is null))
+and    (Banners.StartDate is null Or NOW() >= Banners.StartDate )
+and    (  ( Criteria = 1 /* OR */
+           and (Banners.Impressions >= Banners.Views Or Banners.Impressions = 0)
+           and (NOW() <= Banners.EndDate or Banners.EndDate is null) )
+       or ( Criteria = 0 /* AND */
+           and (Banners.Impressions >= Banners.Views and Banners.Impressions <> 0)
+           or  (NOW() <= Banners.EndDate and Banners.EndDate is not null) )  )
+order by BannerId
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetBanner
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetBanner
+
+@BannerId int,
+@VendorId int,
+@PortalID int
+
+as
+
+select Banners.BannerId,
+       Banners.VendorId,
+       'ImageFile' = case when Files.FileName is null then Banners.ImageFile else Files.Folder + Files.FileName end,
+       Banners.BannerName,
+       Banners.Impressions,
+       Banners.CPM,
+       Banners.Views,
+       Banners.ClickThroughs,
+       Banners.StartDate,
+       Banners.EndDate,
+       'CreatedByUser' = Users.FirstName + ' ' + Users.LastName,
+       Banners.CreatedDate,
+       Banners.BannerTypeId,
+       Banners.Description,
+       Banners.GroupName,
+       Banners.Criteria,
+       Banners.URL,        
+       Banners.Width,
+       Banners.Height
+FROM   Banners 
+INNER JOIN Vendors ON Banners.VendorId = Vendors.VendorId 
+LEFT OUTER JOIN Users ON Banners.CreatedByUser = Users.UserID
+left outer join Files on Banners.ImageFile = 'FileId=' + convert(varchar,Files.FileID)
+where  Banners.BannerId = @BannerId
+and   Banners.vendorId = @VendorId
+AND (Vendors.PortalId = @PortalID or (Vendors.PortalId is null and @portalid is null))
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetBanners
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetBanners
+
+@VendorId int
+
+as
+
+select BannerId,
+       BannerName,
+       URL,
+       Impressions,
+       CPM,
+       Views,
+       ClickThroughs,
+       StartDate,
+       EndDate,
+       BannerTypeId,
+       Description,
+       GroupName,
+       Criteria,
+       Width,
+       Height
+from   Banners
+where  VendorId = @VendorId
+order  by CreatedDate desc
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}UpdateBanner
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateBanner
+
+@BannerId     int,
+@BannerName   varchar(100),
+@ImageFile    varchar(100),
+@URL          varchar(255),
+@Impressions  int,
+@CPM          double precision,
+@StartDate    timestamp,
+@EndDate      timestamp,
+@UserName     varchar(100),
+@BannerTypeId int,
+@Description  varchar(2000),
+@GroupName    varchar(100),
+@Criteria     boolean,
+@Width        int,
+@Height       int
+
+as
+
+update Banners
+set    ImageFile     = @ImageFile,
+       BannerName    = @BannerName,
+       URL           = @URL,
+       Impressions   = @Impressions,
+       CPM           = @CPM,
+       StartDate     = @StartDate,
+       EndDate       = @EndDate,
+       CreatedByUser = @UserName,
+       CreatedDate   = NOW(),
+       BannerTypeId  = @BannerTypeId,
+       Description   = @Description,
+       GroupName     = @GroupName,
+       Criteria      = @Criteria,
+       Width         = @Width,
+       Height        = @Height
+where  BannerId = @BannerId 
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetScheduleNextTask
+AS
+SELECT /* TOP 1 -> add LIMIT */ S.ScheduleID, S.TypeFullName, S.TimeLapse, S.TimeLapseMeasurement,  S.RetryTimeLapse, S.RetryTimeLapseMeasurement, S.ObjectDependencies, S.AttachToEvent, S.RetainHistoryNum, S.CatchUpEnabled, S.Enabled, SH.NextStart
+FROM Schedule S
+LEFT JOIN ScheduleHistory SH
+ON S.ScheduleID = SH.ScheduleID
+WHERE (SH.ScheduleHistoryID = (SELECT /* TOP 1 -> add LIMIT */ S1.ScheduleHistoryID FROM ScheduleHistory S1 WHERE S1.ScheduleID = S.ScheduleID ORDER BY S1.NextStart DESC)
+OR  SH.ScheduleHistoryID IS NULL) AND S.Enabled = 1
+GROUP BY S.ScheduleID, S.TypeFullName, S.TimeLapse, S.TimeLapseMeasurement,  S.RetryTimeLapse, S.RetryTimeLapseMeasurement, S.ObjectDependencies, S.AttachToEvent, S.RetainHistoryNum, S.CatchUpEnabled, S.Enabled, SH.NextStart
+ORDER BY SH.NextStart ASC
+GO
+
+
+DROP FUNCTION IF EXISTS {databaseOwner}AddSchedule
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddSchedule
+@TypeFullName varchar(200)
+,@TimeLapse int
+,@TimeLapseMeasurement varchar(2)
+,@RetryTimeLapse int
+,@RetryTimeLapseMeasurement varchar(2)
+,@RetainHistoryNum int
+,@AttachToEvent varchar(50)
+,@CatchUpEnabled boolean
+,@Enabled boolean
+,@ObjectDependencies varchar(300)
+AS
+INSERT INTO Schedule
+(TypeFullName
+,TimeLapse
+,TimeLapseMeasurement
+,RetryTimeLapse
+,RetryTimeLapseMeasurement
+,RetainHistoryNum
+,AttachToEvent
+,CatchUpEnabled
+,Enabled
+,ObjectDependencies
+)
+VALUES
+(@TypeFullName
+,@TimeLapse
+,@TimeLapseMeasurement
+,@RetryTimeLapse
+,@RetryTimeLapseMeasurement
+,@RetainHistoryNum
+,@AttachToEvent
+,@CatchUpEnabled
+,@Enabled
+,@ObjectDependencies
+)
+
+
+select lastval()
+GO
+
+Update 	{databaseOwner}Skins
+Set	SkinSrc = replace(SkinSrc, 'DNN - ', 'DNN-')
+GO
+
+Update 	{databaseOwner}Tabs
+Set	SkinSrc = replace(SkinSrc, 'DNN - ', 'DNN-'), 
+	ContainerSrc = replace(ContainerSrc, 'DNN - ', 'DNN-')
+GO
+
+Update 	{databaseOwner}TabModules
+Set	ContainerSrc = replace(ContainerSrc, 'DNN - ', 'DNN-')
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSearchModules
+
+@PortalID int
+
+as
+
+select M.ModuleID,
+       M.ModuleDefID,
+       M.ModuleTitle,
+       M.AllTabs,
+       M.IsDeleted,
+       M.InheritViewPermissions,
+       M.Header,
+       M.Footer,
+       M.StartDate,
+       M.EndDate,
+       M.PortalID,
+       TM.TabModuleId,
+       TM.TabId,
+       TM.PaneName,
+       TM.ModuleOrder,
+       TM.CacheTime,
+       TM.Alignment,
+       TM.Color,
+       TM.Border,
+       TM.Visibility,
+       TM.ContainerSrc,
+       TM.DisplayTitle,
+       TM.DisplayPrint,
+       TM.DisplaySyndicate,
+       'IconFile' = case when F.FileName is null then TM.IconFile else F.Folder + F.FileName end,
+       DM.*,
+       MC.ModuleControlId,
+       MC.ControlSrc,
+       MC.ControlType,
+       MC.ControlTitle,
+       MC.HelpURL
+from Modules M
+inner join TabModules TM on M.ModuleId = TM.ModuleId
+inner join Tabs T on TM.TabId = T.TabId
+inner join ModuleDefinitions MD on M.ModuleDefId = MD.ModuleDefId
+inner join DesktopModules DM on MD.DesktopModuleId = DM.DesktopModuleId
+inner join ModuleControls MC on MD.ModuleDefId = MC.ModuleDefId
+left outer join Files F on TM.IconFile = 'fileid=' + convert(varchar,F.FileID)
+where  M.IsDeleted = 0  
+	and T.IsDeleted = 0  
+	and ControlKey is null 
+	and DM.IsAdmin = 0
+	and (T.EndDate < NOW() or T.EndDate IS NULL) 
+	and (T.StartDate > NOW() or T.StartDate IS NULL) 
+	and (M.StartDate > NOW() or M.StartDate IS NULL) 
+	and (M.EndDate < NOW() or M.EndDate IS NULL) 
+	and (NOT (DM.BusinessControllerClass IS NULL))
+	and (T.PortalID = @PortalID OR (T.PortalID IS NULL AND @PortalID Is NULL))
+order by TM.ModuleOrder
+GO
+
+ALTER TABLE {databaseOwner}HostSettings ADD 
+	SettingIsSecure boolean NOT NULL CONSTRAINT DF_HostSettings_Secure DEFAULT 0
+GO
+
+Update {databaseOwner}HostSettings
+  Set SettingIsSecure = 1
+  Where SettingName in ('EncryptionKey',
+                        'ProcessorPassword',
+                        'ProcessorUserId',
+                        'ProxyPassword', 
+                        'ProxyUsername', 
+                        'SMTPPassword', 
+                        'SMTPUsername')
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetHostSettings
+as
+select SettingName,
+       SettingValue,
+       SettingIsSecure
+from HostSettings
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddHostSetting
+
+@SettingName   varchar(50),
+@SettingValue  varchar(256),
+@SettingIsSecure boolean
+
+as
+
+insert into HostSettings (
+  SettingName,
+  SettingValue,
+  SettingIsSecure
+) 
+values (
+  @SettingName,
+  @SettingValue,
+  @SettingIsSecure
+)
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateHostSetting
+
+@SettingName   varchar(50),
+@SettingValue  varchar(256),
+@SettingIsSecure boolean
+
+as
+
+update HostSettings
+set    SettingValue = @SettingValue, SettingIsSecure = @SettingIsSecure
+where  SettingName = @SettingName
+GO
+
+update HostSettings
+set    SettingValue = 'swf,' + SettingValue
+where  SettingName = 'FileExtensions'
+GO
+
+update  DesktopModules
+set     Version = '01.00.00'
+where   IsAdmin = 0
+and     Version is null
+GO
+
+/* -- fix orphaned modules: not deleted but without any tabmodule instance - caused by deleting a tab -- */
+update Modules
+set    IsDeleted = 1
+where  IsDeleted = 0
+and    PortalID is not null
+and    not exists ( select 1 from TabModules where Modules.ModuleID = TabModules.ModuleID )
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

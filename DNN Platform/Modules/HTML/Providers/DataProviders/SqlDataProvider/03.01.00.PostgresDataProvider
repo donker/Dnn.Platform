@@ -1,0 +1,114 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/** Create Table **/
+
+if not exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"HtmlText"') and 0 = 1)
+	BEGIN
+		CREATE TABLE {databaseOwner}"HtmlText"
+		(
+			"ModuleID" "int" NOT NULL,
+			"DesktopHtml" "text" NOT NULL,
+			"DesktopSummary" "text" NULL,
+			"CreatedByUser" "int" NULL,
+			"CreatedDate" "timestamp" NULL
+		)
+
+		ALTER TABLE {databaseOwner}"HtmlText" ADD CONSTRAINT "PK_HtmlText" PRIMARY KEY NONCLUSTERED  ("ModuleID")
+
+		ALTER TABLE {databaseOwner}"HtmlText" WITH NOCHECK ADD CONSTRAINT "FK_HtmlText_Modules" FOREIGN KEY ("ModuleID") REFERENCES {databaseOwner}"Modules" ("ModuleID") ON DELETE CASCADE
+	END
+GO
+
+
+/** Drop Existing Stored Procedures **/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"AddHtmlText"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}AddHtmlText
+GO
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetHtmlText"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}GetHtmlText
+GO
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"UpdateHtmlText"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}UpdateHtmlText
+GO
+
+
+/** Create Stored Procedures **/
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddHtmlText
+
+	@ModuleId       int,
+	@DesktopHtml    text,
+	@DesktopSummary text,
+	@UserID         int
+
+as
+
+insert into HtmlText (
+	ModuleId,
+	DesktopHtml,
+	DesktopSummary,
+	CreatedByUser,
+	CreatedDate
+) 
+values (
+	@ModuleId,
+	@DesktopHtml,
+	@DesktopSummary,
+	@UserID,
+	NOW()
+)
+
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetHtmlText
+
+	@ModuleId int
+
+as
+
+select *
+from HtmlText
+where  ModuleId = @ModuleId
+
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateHtmlText
+
+	@ModuleId       int,
+	@DesktopHtml    text,
+	@DesktopSummary text,
+	@UserID         int
+
+as
+
+update HtmlText
+set    DesktopHtml    = @DesktopHtml,
+       DesktopSummary = @DesktopSummary,
+       CreatedByUser  = @UserID,
+       CreatedDate    = NOW()
+where  ModuleId = @ModuleId
+
+GO
+
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

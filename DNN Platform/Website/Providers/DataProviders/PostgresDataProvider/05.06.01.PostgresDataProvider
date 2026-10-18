@@ -1,0 +1,207 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* DNNPRO-14369 - Schedule Status missing names in Name column  */
+/****************************************************************/
+
+ALTER TABLE {databaseOwner}Schedule 
+	ALTER COLUMN FriendlyName varchar(200) NULL
+GO
+
+UPDATE {databaseOwner}Schedule 
+	SET FriendlyName = LEFT(TypeFullName, 100) 
+	WHERE FriendlyName = '' OR FriendlyName IS NULL
+
+GO
+
+/* Add UpdateTabModuleVersionByModule */
+/**************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateTabModuleVersionByModule"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateTabModuleVersionByModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateTabModuleVersionByModule"
+    @ModuleID	int
+AS
+    UPDATE {databaseOwner}TabModules
+        SET    VersionGuid = gen_random_uuid()
+    WHERE  ModuleID = @ModuleID
+
+GO
+
+/* DNN-10645 - URLControl: Performance issue with many folders */
+/***************************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetFoldersByPermissions"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetFoldersByPermissions
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFoldersByPermissions"
+	@PortalID int,
+	@Permissions varchar(300),
+	@UserID int,
+	@FolderID int,
+	@FolderPath varchar(300)
+
+AS
+	DECLARE @IsSuperUser boolean
+	DECLARE @Admin boolean
+	DECLARE @Read INT
+	DECLARE @Write INT
+	DECLARE @Browse INT
+	DECLARE @Add INT
+
+	--Determine Admin or SuperUser
+	IF @UserId IN (SELECT UserId FROM UserRoles WHERE RoleId IN (SELECT RoleId FROM Roles WHERE PortalId = @PortalId AND RoleName = 'Administrators')) BEGIN SET @Admin = 1 END
+	SELECT @IsSuperUser = IsSuperUser FROM Users WHERE UserId = @UserId
+
+	--Retrieve Permission Ids
+	IF @Permissions LIKE 'READ' BEGIN SELECT /* TOP 1 -> add LIMIT */ @Read = PermissionID FROM Permission WHERE PermissionCode = 'SYSTEM_FOLDER' AND PermissionKey = 'READ' END
+	IF @Permissions LIKE 'WRITE' BEGIN SELECT /* TOP 1 -> add LIMIT */ @Write = PermissionID FROM Permission WHERE PermissionCode = 'SYSTEM_FOLDER' AND PermissionKey = 'WRITE' END
+	IF @Permissions LIKE 'BROWSE' BEGIN SELECT /* TOP 1 -> add LIMIT */ @Browse = PermissionID FROM Permission WHERE PermissionCode = 'SYSTEM_FOLDER' AND PermissionKey = 'BROWSE' END
+	IF @Permissions LIKE 'ADD' BEGIN SELECT /* TOP 1 -> add LIMIT */ @Add = PermissionID FROM Permission WHERE PermissionCode = 'SYSTEM_FOLDER' AND PermissionKey = 'ADD' END
+
+	SELECT DISTINCT F.*, FP.*, P.*
+	FROM {databaseOwner}Folders F
+		JOIN {databaseOwner}FolderPermission FP ON F.FolderId = FP.FolderID
+		JOIN {databaseOwner}Permission P ON FP.PermissionID = P.PermissionID
+		JOIN {databaseOwner}UserRoles UR ON UR.RoleID = FP.RoleID
+		JOIN {databaseOwner}Users U ON U.UserId = UR.UserId
+	WHERE ((F.PortalID = @PortalID) OR (F.PortalID IS NULL AND @PortalID IS NULL))
+		AND (F.FolderID = @FolderID OR @FolderID = -1)
+		AND (F.FolderPath = @FolderPath OR @FolderPath = '')
+		AND 
+			((P.PermissionKey = 'WRITE' OR @IsSuperUser=1 OR @Admin=1) OR
+				FP.PermissionID = CASE WHEN @Read > 0 THEN @Read END OR
+				FP.PermissionID = CASE WHEN @Write > 0 THEN @Write END OR
+				FP.PermissionID = CASE WHEN @Browse > 0 THEN @Browse END OR
+				FP.PermissionID = CASE WHEN @Add > 0 THEN @Add END)
+	  AND FP.AllowAccess = 1
+  
+	 ORDER BY F.FolderPath
+
+GO
+
+/* DNN-12957 - Re-Add Profile Property Type Checkbox */
+/*****************************************************/
+
+IF NOT EXISTS (SELECT value FROM {databaseOwner}Lists WHERE ListName ='DataType' AND Value = 'Checkbox')
+	BEGIN
+		INSERT INTO {databaseOwner}Lists (
+			ListName, 
+			Value, 
+			Text, 
+			DefinitionId, 
+			PortalId, 
+			SystemList
+			) 
+			VALUES (
+				'DataType', 
+				'Checkbox ', 
+				'DotNetNuke.UI.WebControls.CheckEditControl, DotNetNuke',
+				 -1,
+				 -1,
+				 1
+			)
+	END
+GO
+
+/* update Install/UnInstall controls to correct control types*/
+/*************************************************************/
+UPDATE {databaseOwner}"ModuleControls" 
+	SET ControlType = 3
+	WHERE ModuleDefID is NULL AND
+	ControlKey = 'Install' AND
+	ControlSrc = 'DesktopModules/Admin/Extensions/Install.ascx'
+GO
+
+UPDATE {databaseOwner}"ModuleControls" 
+	SET ControlType = 3
+	WHERE ModuleDefID is NULL AND
+	ControlKey = 'UnInstall' AND
+	ControlSrc = 'DesktopModules/Admin/Extensions/UnInstall.ascx'
+GO
+
+/* DNN-14688 - Host > Superuser Accounts > Add New exception  */
+/**************************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetAllUsers"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetAllUsers
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetAllUsers"
+	@PortalID  int,
+	@PageIndex int,
+	@PageSize  int
+
+AS
+	BEGIN
+		-- Set the page bounds
+		DECLARE 
+			@PageLowerBound INT, 
+			@PageUpperBound INT, 
+			@RowsToReturn int
+
+		exec {databaseOwner}"CalculatePagingInformation" @PageIndex, @PageSize, @RowsToReturn output, @PageLowerBound output, @PageUpperBound output
+
+		if @PortalID is null
+			begin
+				with "tmpUsers" as (
+					select U.*, row_number() over (order by U.UserName) AS rowid
+						FROM {databaseOwner}vw_Users u
+						where U.PortalID IS NULL AND U.IsDeleted = 0
+				)
+				select * from "tmpUsers"
+					where rowid > @PageLowerBound and rowid < @PageUpperBound
+					order by rowid
+			end 
+		else 
+			begin
+				with "tmpUsers" as (
+					select U.*, row_number() over (order by U.UserName) AS rowid
+						FROM {databaseOwner}vw_Users u
+						WHERE U.PortalID = @PortalID AND U.IsDeleted = 0
+				)
+				select * from "tmpUsers"
+					where rowid > @PageLowerBound and rowid < @PageUpperBound
+					order by rowid
+			end
+
+		set rowcount 0
+ 
+		if @PortalId is null
+			begin
+				SELECT COUNT(*) as TotalRecords
+					FROM   {databaseOwner}Users as U
+					WHERE U.IsDeleted = 0
+						AND NOT EXISTS (
+							select 1 from {databaseOwner}UserPortals UP where U.UserId = UP.UserId
+						)
+			end 
+		else 
+			begin
+				SELECT COUNT(*) as TotalRecords
+					FROM   {databaseOwner}Users U
+					INNER JOIN {databaseOwner}UserPortals UP ON U.UserId = UP.UserId
+						WHERE UP.PortalId = @PortalId
+							AND UP.IsDeleted = 0
+			end
+	END
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

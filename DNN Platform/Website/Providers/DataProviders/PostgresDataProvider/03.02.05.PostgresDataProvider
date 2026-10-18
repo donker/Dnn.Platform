@@ -1,0 +1,97 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* Add Get User Count Procedure */
+/********************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetUserCountByPortal"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetUserCountByPortal"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUserCountByPortal"
+
+	@PortalId int
+
+AS
+
+	SELECT COUNT(*) FROM vw_Users 
+		WHERE PortalID = @PortalID
+
+GO
+
+
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetList"') and 0 = 1)
+DROP FUNCTION IF EXISTS {databaseOwner}"GetList"
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetList
+	@ListName varchar(50),
+	@ParentKey varchar(150),
+	@DefinitionID int
+AS
+
+If @ParentKey = '' 
+Begin
+	Select DISTINCT 	
+	E."ListName",
+	E."Level",	
+	E."DefinitionID",
+	E."ParentID",	
+	(SELECT MAX("SortOrder") FROM Lists WHERE "ListName" = E."ListName") As "MaxSortOrder",
+	(SELECT COUNT(EntryID) FROM Lists WHERE "ListName" = E."ListName" AND ParentID = E."ParentID") As EntryCount,
+	COALESCE((SELECT "ListName" + '.' + "Value" + ':' FROM Lists WHERE "EntryID" = E."ParentID"), '') + E."ListName" As "Key",	
+	COALESCE((SELECT "ListName" + '.' + "Text" + ':' FROM Lists WHERE "EntryID" = E."ParentID"), '') + E."ListName" As "DisplayName",
+	COALESCE((SELECT "ListName" + '.' + "Value" FROM Lists WHERE "EntryID" = E."ParentID"), '') As "ParentKey",
+	COALESCE((SELECT "ListName" + '.' + "Text" FROM Lists WHERE "EntryID" = E."ParentID"), '') As "Parent",
+	COALESCE((SELECT "ListName" FROM Lists WHERE "EntryID" = E."ParentID"),'') As "ParentList"
+	From Lists E (nolock)
+	where  ("ListName" = @ListName or @ListName='')
+	and (DefinitionID = @DefinitionID or @DefinitionID = -1)
+	Order By E."Level","DisplayName"
+End
+Else
+Begin
+
+	DECLARE @ParentListName varchar(50)
+	DECLARE @ParentValue varchar(100)
+	SET @ParentListName = LEFT(@ParentKey, strpos( '.', @ParentKey) - 1)
+	SET @ParentValue = RIGHT(@ParentKey, LENGTH(@ParentKey) -  strpos( '.', @ParentKey))
+	Select DISTINCT 	
+	E."ListName",
+	E."Level",	
+	E."DefinitionID",
+	E."ParentID",	
+	(SELECT MAX("SortOrder") FROM Lists WHERE "ListName" = E."ListName") As "MaxSortOrder",
+	(SELECT COUNT(EntryID) FROM Lists WHERE "ListName" = E."ListName" AND ParentID = E."ParentID") As EntryCount,
+	COALESCE((SELECT "ListName" + '.' + "Value" + ':' FROM Lists WHERE "EntryID" = E."ParentID"), '') + E."ListName" As "Key",	
+	COALESCE((SELECT "ListName" + '.' + "Text" + ':' FROM Lists WHERE "EntryID" = E."ParentID"), '') + E."ListName" As "DisplayName",
+	COALESCE((SELECT "ListName" + '.' + "Value" FROM Lists WHERE "EntryID" = E."ParentID"), '') As "ParentKey",
+	COALESCE((SELECT "ListName" + '.' + "Text" FROM Lists WHERE "EntryID" = E."ParentID"), '') As "Parent",
+	COALESCE((SELECT "ListName" FROM Lists WHERE "EntryID" = E."ParentID"),'') As "ParentList"
+	
+	From Lists E (nolock)
+	where  "ListName" = @ListName And
+	"ParentID" = (SELECT "EntryID" From Lists Where "ListName" = @ParentListName And "Value" = @ParentValue)	
+	Order By E."Level", "DisplayName"
+
+End
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/
+

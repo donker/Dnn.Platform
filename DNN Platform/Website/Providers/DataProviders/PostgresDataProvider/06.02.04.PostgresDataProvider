@@ -1,0 +1,309 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/***** Fix bug 22350: correct sp GetUsersBasicSearch to exclude deleted users *****/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetUsersBasicSearch"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetUsersBasicSearch"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUsersBasicSearch" 
+(
+	@PortalID int,					-- portal
+	@PageSize int,					-- page size
+	@PageIndex int,					-- 0 based page index
+	@SortBy varchar(100),			-- sort field
+	@SortAscending boolean,				-- sort flag indicating whether sort is asc or desc
+	@PropertyName varchar(256),    -- property to filter by (username, diaplayname, email)
+	@PropertyValue varchar(256)	-- value of property
+)
+AS
+	-- Set up Top XX
+	DECLARE @topSql varchar(20)
+	SET @topSql = CONVERT(varchar(20), @PageSize)
+	
+	--Set up Count
+	DECLARE @minRowNumberSql varchar(20)
+	SET @minRowNumberSql =  CONVERT(varchar(20), ((@PageIndex * @PageSize) + 1))
+	
+	-- Set up Sort
+	DECLARE @sortSql varchar(1000)
+	SET @sortSql = {databaseOwner}GetSortSql(@SortBy, @SortAscending, 'UserID')
+
+	-- Setup Pivot Field List
+	DECLARE @pivotSql text
+	SELECT @pivotSql = {databaseOwner}GetProfileFieldSql(@PortalID, '')
+
+	-- Setup FieldName Field List for temporary table
+	DECLARE @fieldNames text
+	SELECT @fieldNames = {databaseOwner}GetProfileFieldSql(@PortalID, ' text')
+	
+	DECLARE @sql text
+	SELECT @sql=
+				'
+					DECLARE @pivotedUsers TABLE
+					(
+						RowNumber int,
+						UserID int,
+						PortalID int,
+						Username varchar(100),
+						Email varchar(256),
+						DisplayName varchar(128),
+						IsSuperUser boolean,
+						IsDeleted boolean,
+						AffiliateID int,
+						UpdatePassword boolean,
+						Authorised boolean,
+						' + @fieldNames + '
+					);
+
+					WITH TempUsers
+					AS
+					(
+						SELECT TOP ' + @topSql + ' * FROM (
+							SELECT 	
+								ROW_NUMBER() OVER(' + @sortSql + ') AS RowNumber,
+								U.UserID,
+								U.PortalID,
+								U.Username,
+								U.Email,
+								U.DisplayName,
+								U.IsSuperUser,
+								U.IsDeleted,
+								U.AffiliateID,
+								U.UpdatePassword,
+								U.Authorised
+								FROM {databaseOwner}vw_Users AS U
+							WHERE (U.PortalID = ' + CONVERT(varchar(20), @PortalID) + ' OR U.PortalID Is NULL )
+								AND ((U.' + @PropertyName + ' LIKE ''' + @PropertyValue + '%'')
+									OR (U.' + @PropertyName + ' LIKE ''% ' + @PropertyValue + '%''))
+								AND U.IsDeleted = 0
+						) AS U
+						WHERE RowNumber >= ' + @minRowNumberSql + ' 
+					),
+					TempUsersWithProfile
+					AS
+					(
+						SELECT 
+							U.UserID,
+							U.PortalID,
+							U.Username,
+							U.Email,
+							U.DisplayName,
+							U.IsSuperUser,
+							U.IsDeleted,
+							U.AffiliateID,
+							U.UpdatePassword,
+							U.Authorised,
+							P.PropertyName,
+							P.PropertyValue
+						FROM TempUsers U
+							INNER JOIN {databaseOwner}vw_Profile P ON P.UserID = U.UserID
+					)
+										
+					SELECT  * FROM TempUsersWithProfile
+					PIVOT 
+					(
+						MAX(PropertyValue) for PropertyName in (' + @pivotSql + ')
+					) as pivotTable
+					' + @sortSql
+	EXEC(@sql)
+
+GO
+
+/**************** Fix bug 22078: also remove start char(*) from tab path. ***************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"BuildTabLevelAndPath"') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"BuildTabLevelAndPath"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"BuildTabLevelAndPath"(@TabId INT, @IncludeChild boolean = 0)
+	AS
+	BEGIN
+		DECLARE @ParentId INT, @Level INT, @TabPath varchar(255), @TabName varchar(50)
+		SELECT @ParentId = ParentId, @TabName = TabName FROM {databaseOwner}"Tabs" WHERE TabID = @TabId
+		IF @ParentId > 0
+		BEGIN
+			SELECT 
+				@Level = "Level" + 1,
+				@TabPath = TabPath + '//' + {databaseOwner}"RemoveStringCharacters"(@TabName, '&? ./''-#:*')
+			 FROM {databaseOwner}"Tabs" WHERE TabID = @ParentId
+		END
+		ELSE
+		BEGIN
+			SELECT @Level = 0, @TabPath = '//' + {databaseOwner}"RemoveStringCharacters"(@TabName, '&? ./''-#:*')
+		END
+		
+		UPDATE {databaseOwner}"Tabs" SET "Level" = @Level, TabPath = @TabPath WHERE TabID = @TabId
+		
+		IF @IncludeChild = 1
+		BEGIN
+			DECLARE @ChildTabs TABLE(TabID INT)
+			DECLARE @ChildID INT
+			INSERT INTO @ChildTabs SELECT TabID FROM {databaseOwner}"Tabs" WHERE ParentId =  @TabId
+			WHILE EXISTS (SELECT /* TOP 1 -> add LIMIT */ TabID FROM @ChildTabs)
+				BEGIN
+					SET @ChildID = (SELECT /* TOP 1 -> add LIMIT */ TabID FROM @ChildTabs)
+					EXEC {databaseOwner}"BuildTabLevelAndPath" @ChildID, @IncludeChild
+					DELETE FROM @ChildTabs WHERE TabID = @ChildID
+				END
+		END
+	END
+
+GO
+
+/***** Fix bug 22130: update sp CoreMessaging_CreateMessageReply to add send user as a recipient. *****/
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"CoreMessaging_CreateMessageReply"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"CoreMessaging_CreateMessageReply"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"CoreMessaging_CreateMessageReply"
+    @ConversationID    INT,           -- parent message id
+	@PortalID			INT,			--portalID of message
+    @Body               text, -- message body
+    @SenderUserID       INT,           -- create / update user id
+    @From               varchar(200), -- message from
+	@CreateUpdateUserID INT            -- create / update user id
+AS
+    DECLARE @ReplyAllAllowed boolean
+    DECLARE @NewMessageID INT
+    DECLARE @OriginalSenderUserID INT
+    DECLARE @OriginalTo varchar(2000)
+    DECLARE @OriginalSubject varchar(400)
+
+	--Was Sender a Recipient in the Original Message.
+	SELECT @ReplyAllAllowed = "ReplyAllAllowed",
+	       @OriginalSenderUserID = "SenderUserID",
+		   @OriginalTo = "TO",
+		   @OriginalSubject = "Subject"
+	FROM {databaseOwner}CoreMessaging_Messages m
+	INNER JOIN {databaseOwner}CoreMessaging_MessageRecipients mr ON m.MessageID = mr.MessageID
+	AND m.MessageID = @ConversationID
+	AND mr.UserID = @SenderUserID
+
+	--Reply can only be create if Sender was Recipient of Orginial message
+	IF @ReplyAllAllowed IS NULL
+	BEGIN
+		SELECT -1
+		RETURN
+	END
+
+	--Create new message
+	INSERT INTO {databaseOwner}CoreMessaging_Messages(
+					"PortalID",
+  					"To",
+					"From",
+					"Subject",
+					"Body",
+					"ConversationID",
+					"ReplyAllAllowed",
+					"SenderUserID",
+                    "CreatedByUserID",
+                    "CreatedOnDate",
+                    "LastModifiedByUserID",
+                    "LastModifiedOnDate"
+                    )
+            VALUES  (
+					@PortalID,
+     			    @OriginalTo,
+					@From,
+				    @OriginalSubject,
+					@Body,
+					@ConversationID,
+					@ReplyAllAllowed,
+					@SenderUserID,
+                    @CreateUpdateUserID , -- CreatedBy - int
+                    timezone('utc', now()) , -- CreatedOn - timestamp
+                    @CreateUpdateUserID , -- LastModifiedBy - int
+                    NOW() -- LastModifiedOn - timestamp
+                    )
+
+	SELECT @NewMessageID = lastval()
+
+	IF (@ReplyAllAllowed = 0) --original message was sent to a Role, reply will be sent to the original sender only
+	BEGIN
+		INSERT INTO {databaseOwner}CoreMessaging_MessageRecipients
+		        ( "MessageID",
+		          "UserID",
+		          "Read",
+		          "Archived",
+		          CreatedByUserID,
+		          CreatedOnDate,
+		          LastModifiedByUserID,
+		          LastModifiedOnDate
+		        )
+		VALUES  ( @NewMessageID, -- MessageID - int
+		          @OriginalSenderUserID, -- UserID - int
+		          0, -- Read - boolean
+		          0, -- Archived - boolean
+		          @CreateUpdateUserID , -- CreatedByUserID - int
+		          NOW() , -- CreatedOnDate - timestamp
+		          @CreateUpdateUserID , -- LastModifiedByUserID - int
+		          NOW()  -- LastModifiedOnDate - timestamp
+		        )
+        
+        IF @OriginalSenderUserID <> @SenderUserID
+        BEGIN
+            INSERT INTO {databaseOwner}CoreMessaging_MessageRecipients
+		            ( "MessageID",
+		              "UserID",
+		              "Read",
+		              "Archived",
+		              CreatedByUserID,
+		              CreatedOnDate,
+		              LastModifiedByUserID,
+		              LastModifiedOnDate
+		            )
+		    VALUES  ( @NewMessageID, -- MessageID - int
+		              @SenderUserID, -- UserID - int
+		              1, -- Read - boolean
+		              0, -- Archived - boolean
+		              @CreateUpdateUserID , -- CreatedByUserID - int
+		              NOW() , -- CreatedOnDate - timestamp
+		              @CreateUpdateUserID , -- LastModifiedByUserID - int
+		              NOW()  -- LastModifiedOnDate - timestamp
+		            )
+        END
+	END
+	ELSE --Reply should be sent to all the original Recipients
+	BEGIN
+		INSERT INTO {databaseOwner}CoreMessaging_MessageRecipients(
+			"MessageID",
+			"UserID",
+			"Read",
+			"Archived",
+            "CreatedByUserID",
+            "CreatedOnDate",
+            "LastModifiedByUserID",
+            "LastModifiedOnDate"
+            )
+			SELECT
+			  @NewMessageID,
+			  UserID,
+			  0,
+			  0,
+              @CreateUpdateUserID , -- CreatedBy - int
+              NOW() , -- CreatedOn - timestamp
+              @CreateUpdateUserID , -- LastModifiedBy - int
+              NOW() -- LastModifiedOn - timestamp
+           FROM {databaseOwner}CoreMessaging_MessageRecipients
+           WHERE MessageID = @ConversationID
+	END
+
+	SELECT  @NewMessageID
+GO
+
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

@@ -1,0 +1,111 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/* DNN-7475 - Remove Vendors */
+/*****************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddAffiliate"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}AddAffiliate
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddBanner"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}AddBanner
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddVendor"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}AddVendor
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddVendorClassification"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}AddVendorClassification
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"DeleteAffiliate"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}DeleteAffiliate
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"DeleteBanner"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}DeleteBanner
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"DeleteVendor"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}DeleteVendor
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"DeleteVendorClassification"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}DeleteVendorClassification
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"FindBanners"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}FindBanners
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"FindBanners"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}FindBanners
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetAffiliate"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetAffiliate
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetBanner"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetBanner
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetVendor"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetVendor
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetAffiliates"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetAffiliates
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetBannerGroups"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetBannerGroups
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetBanners"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetBanners
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetVendors"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetVendors
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetVendorClassifications"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetVendorClassifications
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetVendorsByEmail"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetVendorsByEmail
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetVendorsByName"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetVendorsByName
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateAffiliate"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateAffiliate
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateAffiliateStats"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateAffiliateStats
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateBanner"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateBanner
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateBannerClickThrough"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateBannerClickThrough
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateBannerViews"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateBannerViews
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateVendor"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateVendor
+GO

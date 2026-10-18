@@ -1,0 +1,29 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/* DNN-7163 */
+IF to_regclass(N'{databaseOwner}"GetInstalledModules"', N'P') IS NOT NULL
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetInstalledModules"
+GO
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetInstalledModules"
+AS
+BEGIN
+	SELECT		
+		DM.DesktopModuleID, 
+		DM.ModuleName,
+		DM.FriendlyName,
+		DM.Version,
+		--Left Joined nulls will not add to the count
+		COUNT(MDEF.DesktopModuleID) as Instances
+	FROM {databaseOwner}"DesktopModules" AS DM
+		--Paren's Will enforce inner join first before left outer joining
+		LEFT JOIN ({databaseOwner}"ModuleDefinitions" MDEF 
+				INNER JOIN {databaseOwner}"Modules" MODS ON MDEF.ModuleDefID = MODS.ModuleDefID)
+	ON dm.DesktopModuleID = MDEF.DesktopModuleID 
+	WHERE (IsAdmin = 0)
+	GROUP BY DM.DesktopModuleID, DM.ModuleName, DM.FriendlyName, DM.Version
+	ORDER BY DM."FriendlyName" ASC
+END
+GO

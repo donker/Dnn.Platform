@@ -1,0 +1,27 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateUserLastIpAddress"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"UpdateUserLastIpAddress"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateUserLastIpAddress" 
+	@UserID         int,
+	@LastIPAddress	varchar(50)
+AS
+	UPDATE {databaseOwner}"Users" 
+	SET	LastIPAddress = @LastIPAddress
+	WHERE  UserId = @UserID
+GO

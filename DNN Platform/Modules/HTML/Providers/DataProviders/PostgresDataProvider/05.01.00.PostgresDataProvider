@@ -1,0 +1,616 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+IF NOT EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}Workflow') and 0 = 1)
+	BEGIN
+		CREATE TABLE {databaseOwner}Workflow
+			(
+			WorkflowID int NOT NULL IDENTITY (1, 1),
+				PortalID int NULL,
+				WorkflowName varchar(50) NOT NULL,
+				"Description" varchar(2000) NULL,
+				IsDeleted boolean NOT NULL
+			)  
+
+		ALTER TABLE {databaseOwner}Workflow ADD CONSTRAINT
+			PK_Workflow PRIMARY KEY CLUSTERED 
+			(
+			WorkflowID
+			) 
+
+		CREATE UNIQUE NONCLUSTERED INDEX IX_Workflow ON {databaseOwner}Workflow
+			(
+			PortalID,
+			WorkflowName
+			) 
+
+		CREATE TABLE {databaseOwner}WorkflowStates
+			(
+			StateID int NOT NULL IDENTITY (1, 1),
+				WorkflowID int NOT NULL,
+				StateName varchar(50) NOT NULL,
+				"Order" int NOT NULL,
+				IsActive boolean NOT NULL,
+				Notify boolean NOT NULL
+			)  
+
+		ALTER TABLE {databaseOwner}WorkflowStates ADD CONSTRAINT
+			PK_WorkflowStates PRIMARY KEY CLUSTERED 
+			(
+			StateID
+			) 
+
+		CREATE UNIQUE NONCLUSTERED INDEX IX_WorkflowStates ON {databaseOwner}WorkflowStates
+			(
+			WorkflowID,
+			StateName
+			) 
+
+		ALTER TABLE {databaseOwner}WorkflowStates WITH NOCHECK ADD CONSTRAINT
+			FK_WorkflowStates_Workflow FOREIGN KEY
+			(
+			WorkflowID
+			) REFERENCES {databaseOwner}Workflow
+			(
+			WorkflowID
+			) ON UPDATE  NO ACTION 
+			 ON DELETE  CASCADE 			 
+	END
+GO
+
+IF NOT EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}HtmlTextLog') and 0 = 1)
+	BEGIN
+		ALTER TABLE {databaseOwner}HtmlText
+			DROP CONSTRAINT PK_HtmlText
+	END
+GO
+
+IF NOT EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}HtmlTextLog') and 0 = 1)
+	BEGIN
+		ALTER TABLE {databaseOwner}HtmlText ADD
+			ItemID int NOT NULL IDENTITY (1, 1),
+			Content text NULL,
+				Version int NULL,
+				StateID int NULL,
+				IsPublished boolean NULL,
+				CreatedByUserID int NULL,
+				CreatedOnDate timestamp NULL,
+			LastModifiedByUserID int NULL,
+			LastModifiedOnDate timestamp NULL
+
+		ALTER TABLE {databaseOwner}HtmlText ADD CONSTRAINT
+			PK_HtmlText PRIMARY KEY CLUSTERED 
+			(
+			ItemID
+			) 
+	END
+GO
+
+IF NOT EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}HtmlTextLog') and 0 = 1)
+	BEGIN
+		update {databaseOwner}HtmlText
+		set    Content = DesktopHtml,
+			   Version = 1,
+			   IsPublished = 1,
+			   CreatedByUserID = CreatedByUser,
+			   CreatedOnDate = CreatedDate, 
+			   LastModifiedByUserID = CreatedByUser,
+			   LastModifiedOnDate = CreatedDate
+
+		ALTER TABLE {databaseOwner}HtmlText
+			DROP COLUMN DesktopHtml, DesktopSummary, CreatedByUser, CreatedDate
+
+		CREATE TABLE {databaseOwner}HtmlTextLog
+			(
+			HtmlTextLogID int NOT NULL IDENTITY (1, 1),
+				ItemID int NOT NULL,
+				StateID int NOT NULL,
+				Comment varchar(4000),
+				Approved boolean NOT NULL,
+				CreatedByUserID int NOT NULL,
+				CreatedOnDate timestamp NOT NULL
+			)  
+
+		ALTER TABLE {databaseOwner}HtmlTextLog ADD CONSTRAINT
+			PK_HtmlTextLog PRIMARY KEY CLUSTERED 
+			(
+			HtmlTextLogID
+			) 
+
+		CREATE TABLE {databaseOwner}HtmlTextUsers
+			(
+			HtmlTextUserID int NOT NULL IDENTITY (1, 1),
+				ItemID int NOT NULL,
+				StateID int NOT NULL,
+				ModuleID int NOT NULL,
+				TabID int NOT NULL,
+				UserID int NOT NULL,
+				CreatedOnDate timestamp NOT NULL
+			)  
+
+		ALTER TABLE {databaseOwner}HtmlTextUsers ADD CONSTRAINT
+			PK_HtmlTextUsers PRIMARY KEY CLUSTERED 
+			(
+			HtmlTextUserID
+			) 
+
+		ALTER TABLE {databaseOwner}HtmlText WITH NOCHECK ADD CONSTRAINT
+			FK_HtmlText_WorkflowStates FOREIGN KEY
+			(
+			StateID
+			) REFERENCES {databaseOwner}WorkflowStates
+			(
+			StateID
+			) ON UPDATE  NO ACTION 
+			 ON DELETE  NO ACTION 			 
+
+		ALTER TABLE {databaseOwner}HtmlTextLog WITH NOCHECK ADD CONSTRAINT
+			FK_HtmlTextLog_HtmlText FOREIGN KEY
+			(
+			ItemID
+			) REFERENCES {databaseOwner}HtmlText
+			(
+			ItemID
+			) ON UPDATE  NO ACTION 
+			 ON DELETE  CASCADE 			 
+
+		ALTER TABLE {databaseOwner}HtmlTextLog WITH NOCHECK ADD CONSTRAINT
+			FK_HtmlTextLog_WorkflowStates FOREIGN KEY
+			(
+				StateID
+			) REFERENCES {databaseOwner}WorkflowStates
+			(
+			StateID
+			) ON UPDATE  NO ACTION 
+			 ON DELETE  NO ACTION 			 
+
+		ALTER TABLE {databaseOwner}HtmlTextUsers WITH NOCHECK ADD CONSTRAINT
+			FK_HtmlTextUsers_HtmlText FOREIGN KEY
+			(
+			ItemID
+			) REFERENCES {databaseOwner}HtmlText
+			(
+			ItemID
+			) ON UPDATE  NO ACTION 
+			 ON DELETE  CASCADE 			 
+	END
+GO
+
+IF NOT EXISTS ( select 1 from {databaseOwner}Workflow )
+	BEGIN
+		declare @WorkflowID int
+		declare @StateID int
+
+		insert into {databaseOwner}Workflow (
+		  PortalID,
+		  WorkflowName,
+		  "Description",
+		  IsDeleted
+		)
+		values (
+		  NULL,
+		  'Direct Publish',
+		  'Allows an author to directly publish content to the site',
+		  0
+		)
+
+		select @WorkflowID = lastval()
+
+		insert into {databaseOwner}WorkflowStates (
+		  WorkflowID,
+		  StateName,
+		  "Order",
+		  IsActive,
+		  Notify
+		)
+		values (
+		  @WorkflowID,
+		  'Published',
+		  1,
+		  1,
+		  0
+		)
+
+		select @StateID = lastval()
+
+		update {databaseOwner}HtmlText
+		set    StateID = @StateID
+
+		insert into {databaseOwner}Workflow (
+		  PortalID,
+		  WorkflowName,
+		  "Description",
+		  IsDeleted
+		)
+		values (
+		  NULL,
+		  'Content Staging',
+		  'Allows an author to manage content in a staging area before publishing it to the site',
+		  0
+		)
+
+		select @WorkflowID = lastval()
+
+		insert into {databaseOwner}WorkflowStates (
+		  WorkflowID,
+		  StateName,
+		  "Order",
+		  IsActive,
+		  Notify
+		)
+		values (
+		  @WorkflowID,
+		  'Draft',
+		  1,
+		  1,
+		  0
+		)
+
+		insert into {databaseOwner}WorkflowStates (
+		  WorkflowID,
+		  StateName,
+		  "Order",
+		  IsActive,
+		  Notify
+		)
+		values (
+		  @WorkflowID,
+		  'Published',
+		  3,
+		  1,
+		  0
+		)
+	END
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}GetWorkflows') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetWorkflows
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetWorkflows
+	@PortalID int
+as
+	select *
+	from   {databaseOwner}Workflow
+	where (PortalID = @PortalID or PortalID is null)
+	order by WorkflowName
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}GetWorkflowStates') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetWorkflowStates
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetWorkflowStates
+	@WorkflowID int
+
+as
+
+select *
+from   {databaseOwner}WorkflowStates
+inner join {databaseOwner}Workflow on {databaseOwner}WorkflowStates.WorkflowID = {databaseOwner}Workflow.WorkflowID
+where {databaseOwner}WorkflowStates.WorkflowID = @WorkflowID
+order by "Order"
+
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}AddHtmlText') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}AddHtmlText
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddHtmlText
+
+@ModuleID        int,
+@Content         text,
+@StateID         int,
+@IsPublished     boolean,
+@UserID          int,
+@History         int
+
+as
+
+declare @Version int
+
+select @Version = max(Version) from {databaseOwner}HtmlText where ModuleID = @ModuleID
+
+if @Version is null
+  select @Version = 1
+else
+  select @Version = @Version + 1
+
+insert into {databaseOwner}HtmlText (
+  ModuleID,
+  Content,
+  Version,
+  StateID,
+  IsPublished,
+  CreatedByUserID,
+  CreatedOnDate,
+  LastModifiedByUserID,
+  LastModifiedOnDate
+) 
+values (
+  @ModuleID,
+  @Content,
+  @Version,
+  @StateID,
+  @IsPublished,
+  @UserID,
+  NOW(),
+  @UserID,
+  NOW()
+)
+
+if @History > 0
+begin
+  delete
+  from   {databaseOwner}HtmlText
+  where  ModuleID = @ModuleID
+  and    Version <= (@Version - @History)
+end
+
+select lastval()
+
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}UpdateHtmlText') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateHtmlText
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateHtmlText
+
+@ItemID          int,
+@Content         text,
+@StateID         int,
+@IsPublished     boolean,
+@UserID          int
+
+as
+
+update {databaseOwner}HtmlText
+set    Content              = @Content,
+       StateID              = @StateID,
+       IsPublished          = @IsPublished,
+       LastModifiedByUserID = @UserID,
+       LastModifiedOnDate   = NOW()
+where  ItemID = @ItemID
+
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}DeleteHtmlText') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}DeleteHtmlText
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteHtmlText
+
+@ModuleID int,
+@ItemID int
+
+as
+
+delete
+from   {databaseOwner}HtmlText
+where  ModuleID = @ModuleID
+and ItemID = @ItemID
+
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}GetHtmlText') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetHtmlText
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetHtmlText
+
+@ModuleID int,
+@ItemID int
+
+as
+
+select {databaseOwner}HtmlText.*,
+       {databaseOwner}WorkflowStates.*,
+       {databaseOwner}Workflow.WorkflowName,
+       {databaseOwner}Users.DisplayName,
+       {databaseOwner}Modules.PortalID
+from   {databaseOwner}HtmlText
+inner join {databaseOwner}Modules on {databaseOwner}Modules.ModuleID = {databaseOwner}HtmlText.ModuleID
+inner join {databaseOwner}WorkflowStates on {databaseOwner}WorkflowStates.StateID = {databaseOwner}HtmlText.StateID
+inner join {databaseOwner}Workflow on {databaseOwner}WorkflowStates.WorkflowID = {databaseOwner}Workflow.WorkflowID
+left outer join {databaseOwner}Users on {databaseOwner}HtmlText.LastModifiedByUserID = {databaseOwner}Users.UserID
+where  {databaseOwner}HtmlText.ModuleID = @ModuleID
+and ItemID = @ItemID
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}GetTopHtmlText') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetTopHtmlText
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetTopHtmlText
+
+@ModuleID    int,
+@IsPublished boolean
+
+as
+
+SELECT /* TOP 1 -> add LIMIT */ {databaseOwner}HtmlText.*,
+       {databaseOwner}WorkflowStates.*,
+       {databaseOwner}Workflow.WorkflowName,
+       {databaseOwner}Users.DisplayName,
+       {databaseOwner}Modules.PortalID
+from   {databaseOwner}HtmlText
+inner join {databaseOwner}Modules on {databaseOwner}Modules.ModuleID = {databaseOwner}HtmlText.ModuleID
+inner join {databaseOwner}WorkflowStates on {databaseOwner}WorkflowStates.StateID = {databaseOwner}HtmlText.StateID
+inner join {databaseOwner}Workflow on {databaseOwner}WorkflowStates.WorkflowID = {databaseOwner}Workflow.WorkflowID
+left outer join {databaseOwner}Users on {databaseOwner}HtmlText.LastModifiedByUserID = {databaseOwner}Users.UserID
+where  {databaseOwner}HtmlText.ModuleID = @ModuleID
+and    (IsPublished = @IsPublished or @IsPublished = 0)
+order by {databaseOwner}HtmlText.LastModifiedOnDate desc
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}GetAllHtmlText') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetAllHtmlText
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetAllHtmlText
+
+@ModuleID int
+
+as
+
+select {databaseOwner}HtmlText.*,
+       {databaseOwner}WorkflowStates.*,
+       {databaseOwner}Workflow.WorkflowName,
+       {databaseOwner}Users.DisplayName,
+       {databaseOwner}Modules.PortalID
+from   {databaseOwner}HtmlText
+inner join {databaseOwner}Modules on {databaseOwner}Modules.ModuleID = {databaseOwner}HtmlText.ModuleID
+inner join {databaseOwner}WorkflowStates on {databaseOwner}WorkflowStates.StateID = {databaseOwner}HtmlText.StateID
+inner join {databaseOwner}Workflow on {databaseOwner}WorkflowStates.WorkflowID = {databaseOwner}Workflow.WorkflowID
+left outer join {databaseOwner}Users on {databaseOwner}HtmlText.LastModifiedByUserID = {databaseOwner}Users.UserID
+where  {databaseOwner}HtmlText.ModuleID = @ModuleID
+order by {databaseOwner}HtmlText.LastModifiedOnDate desc
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}AddHtmlTextLog') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}AddHtmlTextLog
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddHtmlTextLog
+
+@ItemID          int,
+@StateID         int,
+@Comment         varchar(4000),
+@Approved        boolean,
+@UserID          int
+
+as
+
+insert into {databaseOwner}HtmlTextLog (
+  ItemID,
+  StateID,
+  Comment,
+  Approved,
+  CreatedByUserID,
+  CreatedOnDate
+)
+values (
+  @ItemID,
+  @StateID,
+  @Comment,
+  @Approved,
+  @UserID,
+  NOW()
+)
+
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}GetHtmlTextLog') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetHtmlTextLog
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetHtmlTextLog
+
+@ItemID int
+
+as
+
+select HtmlTextLog.ItemID,
+       HtmlTextLog.StateID,
+       WorkflowStates.StateName,
+       HtmlTextLog.Comment,
+       HtmlTextLog.Approved,
+       HtmlTextLog.CreatedByUserID,
+       Users.DisplayName,
+       HtmlTextLog.CreatedOnDate
+from {databaseOwner}HtmlTextLog
+inner join {databaseOwner}WorkflowStates on {databaseOwner}HtmlTextLog.StateID = {databaseOwner}WorkflowStates.StateID
+left outer join {databaseOwner}Users on {databaseOwner}HtmlTextLog.CreatedByUserID = {databaseOwner}Users.UserID
+where ItemID = @ItemID
+order by HtmlTextLog.CreatedOnDate desc
+
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}AddHtmlTextUser') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}AddHtmlTextUser
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddHtmlTextUser
+
+@ItemID          int,
+@StateID         int,
+@ModuleID        int,
+@TabID           int,
+@UserID          int
+
+as
+
+insert into {databaseOwner}HtmlTextUsers (
+  ItemID,
+  StateID,
+  ModuleID,
+  TabID,
+  UserID,
+  CreatedOnDate
+)
+values (
+  @ItemID,
+  @StateID,
+  @ModuleID,
+  @TabID,
+  @UserID,
+  NOW()
+)
+
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}GetHtmlTextUser') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetHtmlTextUser
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetHtmlTextUser
+
+@UserID int
+
+as
+
+select HtmlTextUsers.*,
+       WorkflowStates.StateName
+from   {databaseOwner}HtmlTextUsers
+inner join {databaseOwner}WorkflowStates on {databaseOwner}HtmlTextUsers.StateID = {databaseOwner}WorkflowStates.StateID
+where  HtmlTextUsers.UserID = @UserID
+order by HtmlTextUsers.CreatedOnDate asc
+
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}DeleteHtmlTextUsers') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}DeleteHtmlTextUsers
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteHtmlTextUsers
+
+as
+
+delete
+from   HtmlTextUsers
+where  HtmlTextUserID in 
+  ( select HtmlTextUserID
+    from   HtmlTextUsers
+    inner join {databaseOwner}HtmlText on {databaseOwner}HtmlTextUsers.ItemID = {databaseOwner}HtmlText.ItemID
+    where HtmlTextUsers.ItemID = HtmlText.ItemID
+    and HtmlTextUsers.StateID <> HtmlText.StateID )
+
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

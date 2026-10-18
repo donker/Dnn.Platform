@@ -1,0 +1,55 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****            SqlDataProvider - 05.01.01            *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/** Drop stored procedures, tables, etc. **/
+
+IF to_regclass(N'{databaseOwner}"JsonWebTokens_GetById"', N'P') IS NOT NULL
+	DROP FUNCTION IF EXISTS {databaseOwner}"JsonWebTokens_GetById"
+GO
+
+IF to_regclass(N'{databaseOwner}"JsonWebTokens_GetUserTokens"', N'P') IS NOT NULL
+	DROP FUNCTION IF EXISTS {databaseOwner}"JsonWebTokens_GetUserTokens"
+GO
+
+IF to_regclass(N'{databaseOwner}"JsonWebTokens_Add"', N'P') IS NOT NULL
+	DROP FUNCTION IF EXISTS {databaseOwner}"JsonWebTokens_Add"
+GO
+
+IF to_regclass(N'{databaseOwner}"JsonWebTokens_Update"', N'P') IS NOT NULL
+	DROP FUNCTION IF EXISTS {databaseOwner}"JsonWebTokens_Update"
+GO
+
+IF to_regclass(N'{databaseOwner}"JsonWebTokens_DeleteById"', N'P') IS NOT NULL
+	DROP FUNCTION IF EXISTS {databaseOwner}"JsonWebTokens_DeleteById"
+GO
+
+IF to_regclass(N'{databaseOwner}"JsonWebTokens_DeleteByUser"', N'P') IS NOT NULL
+	DROP FUNCTION IF EXISTS {databaseOwner}"JsonWebTokens_DeleteByUser"
+GO
+
+IF to_regclass(N'{databaseOwner}"JsonWebTokens_DeleteExpired"', N'P') IS NOT NULL
+	DROP FUNCTION IF EXISTS {databaseOwner}"JsonWebTokens_DeleteExpired"
+GO
+
+IF to_regclass(N'{databaseOwner}JsonWebTokens', N'U') IS NOT NULL
+	DROP TABLE {databaseOwner}"JsonWebTokens"
+GO
+
+DELETE FROM {databaseOwner}Schedule WHERE TypeFullName = 'Dnn.AuthServices.Jwt.Components.Schedule.PurgeExpiredTokensTask, Dnn.AuthServices.Jwt'
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

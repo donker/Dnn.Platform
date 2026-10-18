@@ -1,0 +1,107 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/* DNN-8059 - OAuth 2 Removal */
+/* Remove SProcs */
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"ClientRepositoryGetById"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"ClientRepositoryGetById"
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"ResourceRepositoryFindWithSupportedScopes"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"ResourceRepositoryFindWithSupportedScopes"
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"AuthorizationRepositoryFindCurrent"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"AuthorizationRepositoryFindCurrent"
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"StoreNonce"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"StoreNonce"
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"StoreKey"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"StoreKey"
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"SCKRGetKey"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"SCKRGetKey"
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"SCKRGetKeys"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"SCKRGetKeys"
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"SCKRRemoveKey"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"SCKRRemoveKey"
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"UserRepositoryGetById"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"UserRepositoryGetById"
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"OAuthUserInsert"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"OAuthUserInsert"
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"OAuthAuthorizationInsert"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"OAuthAuthorizationInsert"
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"ClientInsert"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"ClientInsert"
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"ClientDelete"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"ClientDelete"
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetOAuthSettings"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetOAuthSettings"
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"InsertOAuthSettings"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"InsertOAuthSettings"
+GO
+
+/* Remove Tables */
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"OAuthSettings"') AND type in (N'U'))
+	DROP TABLE {databaseOwner}"OAuthSettings"
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"OAuthNonces"') AND type in (N'U'))
+	DROP TABLE {databaseOwner}"OAuthNonces"
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"OAuthSymmetricCryptoKeys"') AND type in (N'U'))
+	DROP TABLE {databaseOwner}"OAuthSymmetricCryptoKeys"
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"OAuthAuthorizations"') AND type in (N'U'))
+	DROP TABLE {databaseOwner}"OAuthAuthorizations"
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"OAuthClientScopes"') AND type in (N'U'))
+	DROP TABLE {databaseOwner}"OAuthClientScopes"
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"OAuthResourceScopes"') AND type in (N'U'))
+	DROP TABLE {databaseOwner}"OAuthResourceScopes"
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"OAuthResources"') AND type in (N'U'))
+	DROP TABLE {databaseOwner}"OAuthResources"
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"OAuthScopes"') AND type in (N'U'))
+	DROP TABLE {databaseOwner}"OAuthScopes"
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"OAuthClients"') AND type in (N'U'))
+	DROP TABLE {databaseOwner}"OAuthClients"
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"OAuthUsers"') AND type in (N'U'))
+	DROP TABLE {databaseOwner}"OAuthUsers"
+GO

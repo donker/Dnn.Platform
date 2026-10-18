@@ -1,0 +1,1265 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* Fix Supported Features column in DesktopModules */
+/***************************************************/
+
+UPDATE {databaseOwner}DesktopModules
+SET SupportedFeatures = 0
+WHERE (SupportedFeatures = -1) or (SupportedFeatures is Null)
+GO
+
+/* Add new LogOff control to ModuleControls */
+/********************************************/
+
+IF (SELECT COUNT(*) FROM {databaseOwner}ModuleControls WHERE ModuleDefID IS NULL AND ControlKey = 'Logoff') = 0
+	BEGIN
+		INSERT INTO {databaseOwner}ModuleControls
+			( ControlKey, ControlTitle, ControlSrc, ControlType )
+			VALUES ( 'Logoff', 'Account Logout', 'Admin/Authentication/Logoff.ascx', -1 )
+	END
+GO
+
+/* Update ControlSrc for Authentication ModuleControl */
+/******************************************************/
+
+UPDATE {databaseOwner}ModuleControls
+	SET ControlSrc = 'Admin/Authentication/Authentication.ascx'
+	WHERE ControlSrc = 'Admin/Security/AuthenticationSettings.ascx'
+GO
+
+/* Update ControlSrc for SignIn ModuleControl */
+/******************************************************/
+
+UPDATE {databaseOwner}ModuleControls
+	SET ControlSrc = 'Admin/Authentication/Login.ascx'
+	WHERE ControlSrc = 'Admin/Security/Signin.ascx'
+GO
+
+/* Update FriendlyName for Authentication Module */
+/************************************************/
+
+UPDATE {databaseOwner}ModuleDefinitions
+	SET FriendlyName = 'Authentication'
+	WHERE FriendlyName = 'Windows Authentication'
+GO
+
+/* Update WindowsAuth Settings to use the Authentication Module instead of Site Settings */
+/*****************************************************************************************/
+
+BEGIN
+	CREATE TABLE #AuthModules
+	(
+		ModuleID int,
+		PortalID int,
+		AuthModuleID int
+	)
+
+	-- Insert into our temp table
+    INSERT INTO #AuthModules (ModuleID, PortalID, AuthModuleID )
+		SELECT     
+			m.ModuleID,
+			m.PortalID,
+			(SELECT ModuleID 
+				FROM {databaseOwner}Modules MI
+				INNER JOIN {databaseOwner}ModuleDefinitions MDef ON MI.ModuleDefID = MDef.ModuleDefID
+				WHERE (MI.PortalID = m.PortalID) AND (MDef.FriendlyName = 'Authentication')) 
+			AS AuthModuleID
+		FROM {databaseOwner}Modules m 
+			INNER JOIN {databaseOwner}ModuleDefinitions md ON m.ModuleDefID = md.ModuleDefID
+		WHERE (md.FriendlyName = N'Site Settings') 
+
+	UPDATE {databaseOwner}ModuleSettings
+		SET ModuleID = a.AuthModuleID
+	FROM {databaseOwner}ModuleSettings s
+		INNER JOIN #AuthModules a ON a.ModuleID = s.ModuleID
+	WHERE (s.SettingName IN ('ProviderTypeName', 'RootDomain', 'SynchronizePassword', 'SynchronizeRole', 'UserName', 'WindowsAuthentication', 'AuthenticationType', 'EmailDomain'))
+
+	-- Drop temp table
+	DROP TABLE #AuthModules
+
+END
+
+GO
+
+/* Update WindowsAuth Settings to use a prefix so alternate systems can coexist */
+/********************************************************************************/
+
+UPDATE {databaseOwner}ModuleSettings
+	SET SettingName = 'AD_' + SettingName
+FROM {databaseOwner}ModuleSettings s
+	INNER JOIN Modules m ON s.ModuleID = m.ModuleID
+WHERE (m.ModuleTitle = 'Authentication')
+
+GO
+
+/* Update UseCaptcha Settings to use the Authentication Module instead of User Accounts */
+/****************************************************************************************/
+
+BEGIN
+	CREATE TABLE #AuthModules
+	(
+		ModuleID int,
+		PortalID int,
+		AuthModuleID int
+	)
+
+	-- Insert into our temp table
+    INSERT INTO #AuthModules (ModuleID, PortalID, AuthModuleID )
+		SELECT     
+			m.ModuleID,
+			m.PortalID,
+			(SELECT ModuleID 
+				FROM {databaseOwner}Modules MI
+					INNER JOIN {databaseOwner}ModuleDefinitions MDef ON MI.ModuleDefID = Mdef.ModuleDefID
+				WHERE (MI.PortalID = m.PortalID) AND (MDef.FriendlyName = 'Authentication')) 
+			AS AuthModuleID
+		FROM {databaseOwner}Modules AS m 
+			INNER JOIN {databaseOwner}ModuleDefinitions md ON m.ModuleDefID = md.ModuleDefID
+		WHERE (md.FriendlyName = N'User Accounts') 
+			AND PortalID IS NOT NULL
+
+	UPDATE {databaseOwner}ModuleSettings
+		SET ModuleID = a.AuthModuleID,
+			SettingName = 'DNN_UseCaptcha'
+	FROM {databaseOwner}ModuleSettings s
+		LEFT JOIN #AuthModules a ON a.ModuleID = s.ModuleID
+	WHERE SettingName = 'Security_CaptchaLogin'
+		AND a.PortalID IS NOT NULL
+
+	-- Drop temp table
+	DROP TABLE #AuthModules
+
+END
+
+GO
+
+/* Create Authentication Table */
+/*******************************/
+
+IF NOT EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"Authentication"') AND 0 = 1)
+	BEGIN
+		CREATE TABLE {databaseOwner}"Authentication"
+			(
+				"AuthenticationID" "int" IDENTITY(1,1) NOT NULL,
+				"PackageID" "int" NOT NULL DEFAULT ((-1)),
+				"AuthenticationType" "nvarchar"(100) NOT NULL,
+				"IsEnabled" "boolean" NOT NULL CONSTRAINT "DF_Authentication_IsEnabled"  DEFAULT ((0)),
+				"SettingsControlSrc" "nvarchar"(250) NOT NULL,
+				"LoginControlSrc" "nvarchar"(250) NOT NULL,
+				"LogoffControlSrc" "nvarchar"(250) NOT NULL,
+				CONSTRAINT "PK_Authentication" PRIMARY KEY CLUSTERED ("AuthenticationID" ASC )
+			)
+
+		/* Insert Row for the core (DNN) Authentication Type */
+		INSERT INTO {databaseOwner}Authentication
+			( AuthenticationType, IsEnabled, SettingsControlSrc, LoginControlSrc,  LogoffControlSrc )
+			VALUES ( 'DNN', 1, 'DesktopModules/AuthenticationServices/DNN//Settings.ascx', 'DesktopModules/AuthenticationServices/DNN//Login.ascx', '' )
+	END
+GO
+
+/* Create UserAuthentication Table */
+/***********************************/
+
+IF NOT EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UserAuthentication"') AND 0 = 1)
+	BEGIN
+		CREATE TABLE {databaseOwner}"UserAuthentication"(
+			"UserAuthenticationID" "int" IDENTITY(1,1) NOT NULL,
+			"UserID" "int" NOT NULL,
+			"AuthenticationType" "nvarchar"(100) NOT NULL,
+			"AuthenticationToken" "nvarchar"(1000) NOT NULL,
+		 CONSTRAINT "PK_UserAuthentication" PRIMARY KEY CLUSTERED ( "UserAuthenticationID" ASC )
+		)
+
+		CREATE UNIQUE NONCLUSTERED INDEX "IX_UserAuthentication" ON {databaseOwner}"UserAuthentication" ( "UserID" ASC, "AuthenticationType" ASC )
+
+		ALTER TABLE {databaseOwner}"UserAuthentication"  WITH CHECK 
+			ADD CONSTRAINT "FK_UserAuthentication_Users" FOREIGN KEY("UserID") REFERENCES {databaseOwner}"Users" ("UserID") ON DELETE CASCADE
+	END
+GO
+
+/* Create AddAuthentication Procedure */
+/**************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddAuthentication"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddAuthentication
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddAuthentication
+	@PackageID				int,
+	@AuthenticationType     varchar(100),
+	@IsEnabled				boolean,
+	@SettingsControlSrc     varchar(250),
+	@LoginControlSrc		varchar(250),
+	@LogoffControlSrc		varchar(250)
+AS
+	INSERT INTO Authentication (
+		PackageID,
+		AuthenticationType,
+		IsEnabled,
+		SettingsControlSrc,
+		LoginControlSrc,
+		LogoffControlSrc
+	)
+	VALUES (
+		@PackageID,
+		@AuthenticationType,
+		@IsEnabled,
+		@SettingsControlSrc,
+		@LoginControlSrc,
+		@LogoffControlSrc
+	)
+
+	SELECT lastval()
+GO
+
+/* Create DeleteAuthentication Procedure */
+/*****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"DeleteAuthentication"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}DeleteAuthentication
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteAuthentication
+	@AuthenticationID int
+AS
+	DELETE 
+		FROM   Authentication
+		WHERE AuthenticationID = @AuthenticationID
+GO
+
+/* Create GetAuthenticationService Procedure */
+/*********************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetAuthenticationService"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetAuthenticationService
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetAuthenticationService
+
+	@AuthenticationID int
+
+AS
+	SELECT *
+		FROM   {databaseOwner}Authentication
+		WHERE AuthenticationID = @AuthenticationID
+GO
+
+/* Create GetAuthenticationServiceByPackageID Procedure */
+/********************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetAuthenticationServiceByPackageID"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetAuthenticationServiceByPackageID
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetAuthenticationServiceByPackageID
+
+	@PackageID int
+
+AS
+	SELECT *
+		FROM  {databaseOwner}Authentication
+		WHERE PackageID = @PackageID
+GO
+
+/* Create GetAuthenticationServiceByType Procedure */
+/***************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetAuthenticationServiceByType"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetAuthenticationServiceByType
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetAuthenticationServiceByType
+
+	@AuthenticationType varchar(100)
+
+AS
+	SELECT *
+		FROM  {databaseOwner}Authentication
+		WHERE AuthenticationType = @AuthenticationType
+GO
+
+/* Create GetAuthenticationServices Procedure */
+/*****************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetAuthenticationServices"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetAuthenticationServices
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetAuthenticationServices
+AS
+	SELECT *
+		FROM   {databaseOwner}Authentication
+GO
+
+/* Create GetEnabledAuthenticationServices Procedure */
+/*****************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetEnabledAuthenticationServices"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetEnabledAuthenticationServices
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetEnabledAuthenticationServices
+AS
+	SELECT *
+		FROM   {databaseOwner}Authentication
+		WHERE  IsEnabled = 1
+GO
+
+
+/* Create UpdateAuthentication Procedure */
+/*****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateAuthentication"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateAuthentication
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateAuthentication
+	@AuthenticationID       int,
+	@PackageID				int,
+	@AuthenticationType     varchar(100),
+	@IsEnabled				boolean,
+	@SettingsControlSrc     varchar(250),
+	@LoginControlSrc		varchar(250),
+	@LogoffControlSrc		varchar(250)
+AS
+	UPDATE {databaseOwner}Authentication
+	SET    PackageID = @PackageID,
+		   AuthenticationType = @AuthenticationType,
+		   IsEnabled = @IsEnabled,
+		   SettingsControlSrc = @SettingsControlSrc,
+		   LoginControlSrc = @LoginControlSrc,
+		   LogoffControlSrc = @LogoffControlSrc
+	WHERE  AuthenticationID = @AuthenticationID
+
+GO
+
+/* Create GetUserByAuthToken Procedure */
+/*****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetUserByAuthToken"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetUserByAuthToken
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetUserByAuthToken
+
+	@PortalId	int,
+	@UserToken	varchar(1000),
+	@AuthType	varchar(100)
+
+AS
+	SELECT u.* 
+		FROM {databaseOwner}vw_Users u
+			INNER JOIN {databaseOwner}UserAuthentication ua ON u.UserID = ua.UserID
+	WHERE  ua.AuthenticationToken = @UserToken
+		AND ua.AuthenticationType = @AuthType
+		AND    (PortalId = @PortalId OR IsSuperUser = 1 OR @PortalId is null)
+GO
+
+/* Create AddUserAuthentication Procedure */
+/******************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddUserAuthentication"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddUserAuthentication
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddUserAuthentication
+	@UserID					int,
+	@AuthenticationType     varchar(100),
+	@AuthenticationToken    varchar(1000)
+
+AS
+	INSERT INTO {databaseOwner}UserAuthentication (
+		UserID,
+		AuthenticationType,
+		AuthenticationToken
+	)
+	values (
+		@UserID,
+		@AuthenticationType,
+		@AuthenticationToken
+	)
+
+	SELECT lastval()
+GO
+
+/******************************************/
+/* enlarge permission key field			  */
+/******************************************/
+
+ALTER TABLE {databaseOwner}Permission
+	ALTER COLUMN PermissionKey varchar(50) not null
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddPermission"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddPermission
+GO
+CREATE OR REPLACE FUNCTION {databaseOwner}AddPermission
+	@ModuleDefID int,
+	@PermissionCode varchar(50),
+	@PermissionKey varchar(50),
+	@PermissionName varchar(50)
+AS
+
+INSERT INTO {databaseOwner}Permission (
+	"ModuleDefID",
+	"PermissionCode",
+	"PermissionKey",
+	"PermissionName"
+) VALUES (
+	@ModuleDefID,
+	@PermissionCode,
+	@PermissionKey,
+	@PermissionName
+)
+
+select lastval()
+
+GO
+
+
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdatePermission"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdatePermission
+GO
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdatePermission
+	@PermissionID int, 
+	@PermissionCode varchar(50),
+	@ModuleDefID int, 
+	@PermissionKey varchar(50), 
+	@PermissionName varchar(50) 
+AS
+
+UPDATE {databaseOwner}Permission SET
+	"ModuleDefID" = @ModuleDefID,
+	"PermissionCode" = @PermissionCode,
+	"PermissionKey" = @PermissionKey,
+	"PermissionName" = @PermissionName
+WHERE
+	"PermissionID" = @PermissionID
+GO
+
+
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPermissionByCodeAndKey"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPermissionByCodeAndKey
+GO
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPermissionByCodeAndKey
+	@PermissionCode varchar(50),
+	@PermissionKey varchar(50)
+AS
+
+SELECT
+	P."PermissionID",
+	P."PermissionCode",
+	P."ModuleDefID",
+	P."PermissionKey",
+	P."PermissionName"
+FROM
+	{databaseOwner}Permission P
+WHERE
+	(P.PermissionCode = @PermissionCode or @PermissionCode IS NULL)
+	AND
+	(P.PermissionKey = @PermissionKey or @PermissionKey IS NULL)
+
+GO
+
+/*************************************************/
+/* remove orphans records from permissions table */
+/*************************************************/
+DELETE FROM {databaseOwner}Permission
+WHERE 
+	moduledefid <> -1 AND
+	moduledefid not in (SELECT moduledefid 
+						FROM {databaseOwner}Moduledefinitions)
+GO
+
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"DeleteDesktopModule"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}DeleteDesktopModule
+GO
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteDesktopModule
+	@DesktopModuleId int
+AS
+-- delete custom permissions
+DELETE FROM {databaseOwner}Permission
+WHERE moduledefid in 
+	(SELECT moduledefid 
+	FROM {databaseOwner}ModuleDefinitions
+	WHERE desktopmoduleid = @DesktopModuleId)
+	
+DELETE FROM {databaseOwner}DesktopModules 
+WHERE DesktopModuleId = @DesktopModuleId
+
+GO
+
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"DeleteModuleDefinition"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}DeleteModuleDefinition
+GO
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteModuleDefinition
+	@ModuleDefId int
+AS
+
+-- delete custom permissions
+DELETE FROM {databaseOwner}Permission
+WHERE moduledefid = @ModuleDefId
+	
+DELETE FROM {databaseOwner}ModuleDefinitions
+WHERE  ModuleDefId = @ModuleDefId
+
+GO
+
+/* Create Packages Table */
+/*************************/
+
+IF NOT EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"Packages"') AND 0 = 1)
+	BEGIN
+		CREATE TABLE {databaseOwner}"Packages"(
+			"PackageID"		"int" IDENTITY(1,1) NOT NULL,
+			"Name"			"nvarchar"(50) NOT NULL,
+			"FriendlyName"	"nvarchar"(250) NOT NULL,
+			"Description"	"nvarchar"(2000) NOT NULL,
+			"PackageType"	"nvarchar"(50) NOT NULL,
+			"Version"		"nvarchar"(50) NOT NULL,
+			"License"		"text" NOT NULL,
+			"Manifest"		"text" NOT NULL,
+		 CONSTRAINT "PK_Packages" PRIMARY KEY CLUSTERED ("PackageID" ASC)
+		)
+
+		CREATE UNIQUE NONCLUSTERED INDEX "IX_Packages" ON {databaseOwner}"Packages" ("Name" ASC)
+	END
+GO
+
+/* Create AddPackage Procedure */
+/*******************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddPackage"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddPackage
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddPackage
+	@Name			varchar(50),
+	@FriendlyName	varchar(250),
+	@Description	varchar(2000),
+	@PackageType	varchar(50),
+	@Version		varchar(50),
+	@License		text,
+	@Manifest		text
+AS
+	INSERT INTO {databaseOwner}Packages (
+		"Name",
+		FriendlyName,
+		Description,
+		PackageType,
+		Version,
+		License,
+		Manifest
+	)
+	VALUES (
+		@Name,
+		@FriendlyName,
+		@Description,
+		@PackageType,
+		@Version,
+		@License,
+		@Manifest
+	)
+	SELECT lastval()
+GO
+
+/* Create UpdatePackage Procedure */
+/**********************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdatePackage"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdatePackage
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdatePackage
+	@Name			varchar(50),
+	@FriendlyName	varchar(250),
+	@Description	varchar(2000),
+	@PackageType	varchar(50),
+	@Version		varchar(50),
+	@License		text,
+	@Manifest		text
+AS
+	UPDATE {databaseOwner}Packages
+		SET	FriendlyName = @FriendlyName,
+			Description = @Description,
+			PackageType = @PackageType,
+			Version = @Version,
+			License = @License,
+			Manifest = @Manifest
+		WHERE  "Name" = @Name
+GO
+
+/* Create DeletePackage Procedure */
+/**********************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"DeletePackage"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}DeletePackage
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeletePackage
+	@PackageID		int
+AS
+	DELETE 
+		FROM   {databaseOwner}Packages
+		WHERE  "PackageID" = @PackageID
+GO
+
+/* Create GetPackageByName Procedure */
+/*************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPackageByName"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPackageByName
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPackageByName
+	@Name		varchar(250)
+AS
+	SELECT *
+		FROM   {databaseOwner}Packages
+		WHERE  "Name" = @Name
+GO
+
+/* Create GetPackagesByType Procedure */
+/**************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPackagesByType"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPackagesByType
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPackagesByType
+	@PackageType		varchar(50)
+AS
+	SELECT *
+		FROM   {databaseOwner}Packages
+		WHERE  PackageType = @PackageType
+GO
+
+/* Create GetPackages Procedure */
+/********************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPackages"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPackages
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPackages
+AS
+	SELECT *
+		FROM   {databaseOwner}Packages
+GO
+
+/* Create GetPackage Procedure */
+/*******************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPackage"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPackage
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPackage
+	@PackageID		int
+AS
+	SELECT *
+		FROM   {databaseOwner}Packages
+		WHERE  PackageID = @PackageID
+GO
+
+
+/* Add new Install/UnInstall controls to ModuleControls */
+/********************************************************/
+
+IF (SELECT COUNT(*) FROM {databaseOwner}ModuleControls WHERE ModuleDefID IS NULL AND ControlKey = 'Install') = 0
+	BEGIN
+		INSERT INTO {databaseOwner}ModuleControls
+			( ControlKey, ControlTitle, ControlSrc, ControlType )
+			VALUES ( 'Install', 'Package Installer', 'Admin/Packages/Install.ascx', -1 )
+	END
+GO
+
+IF (SELECT COUNT(*) FROM {databaseOwner}ModuleControls WHERE ModuleDefID IS NULL AND ControlKey = 'UnInstall') = 0
+	BEGIN
+		INSERT INTO {databaseOwner}ModuleControls
+			( ControlKey, ControlTitle, ControlSrc, ControlType )
+			VALUES ( 'UnInstall', 'Package UnInstaller', 'Admin/Packages/UnInstall.ascx', -1 )
+	END
+GO
+/* Create Assemblies Table */
+/***************************/
+
+IF NOT EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"Assemblies"') AND 0 = 1)
+	BEGIN
+		CREATE TABLE {databaseOwner}"Assemblies"(
+			"AssemblyID"	"int" IDENTITY(1,1) NOT NULL,
+			"PackageID"		"int" NOT NULL,
+			"AssemblyName"	"nvarchar"(250) NOT NULL,
+			"Version"		"nvarchar"(20) NOT NULL,
+		 CONSTRAINT "PK_PackageAssemblies" PRIMARY KEY CLUSTERED ("AssemblyID" ASC)
+		)
+
+		ALTER TABLE {databaseOwner}"Assemblies" 
+			ADD CONSTRAINT "FK_PackageAssemblies_PackageAssemblies" FOREIGN KEY("PackageID") REFERENCES {databaseOwner}"Packages" ("PackageID")	
+	END
+GO
+
+/* Create RegisterAssembly Procedure */
+/*************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"RegisterAssembly"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}RegisterAssembly
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}RegisterAssembly
+	@PackageID      int,
+	@AssemblyName   varchar(250),
+	@Version		varchar(20)
+As
+	DECLARE @AssemblyID int
+	DECLARE @CurrentVersion varchar(20)
+	/*	@ReturnCode Values
+		0 - Assembly Does not Exist
+		1 - Older Version of Assembly Exists
+		2 - Assembly Already Registered
+	*/
+	DECLARE @ReturnCode int
+
+	-- First check if this assembly is registered to this package
+	SET @AssemblyID = (SELECT AssemblyID 
+							FROM {databaseOwner}Assemblies
+							WHERE PackageID = @PAckageID
+								AND AssemblyName = @AssemblyName)
+
+	IF @AssemblyID IS NULL
+		BEGIN
+			-- AssemblyID is null (not registered) 
+			-- but assembly may be registerd by other packages so check for Max unstalled version
+			SET @CurrentVersion  = (SELECT Max(Version )
+										FROM {databaseOwner}Assemblies
+										WHERE AssemblyName = @AssemblyName)
+
+			IF @CurrentVersion IS NULL
+				-- Assembly Not Regsitered -  Set ReturnCode = 0, so assembly is copied
+				SET @ReturnCode = 0
+			ELSE
+				IF @Version > @CurrentVersion
+					-- Newer version - Set ReturnCode = 1, so assembly is copied
+					SET @ReturnCode = 1
+				ELSE
+					-- Older or Same Version - Set ReturnCode = 2, so assembly is not copied
+					SET @ReturnCode = 2
+			
+			-- Add an assembly regsitration for this package
+			INSERT INTO {databaseOwner}Assemblies (
+				PackageID,
+				AssemblyName,
+				Version
+			)
+			VALUES (
+				@PackageID,
+				@AssemblyName,
+				@Version
+			)
+		END
+	ELSE
+		BEGIN
+			-- AssemblyID is not null - Assembly is registered - test for version
+			SET @CurrentVersion  = (SELECT Version 
+										FROM {databaseOwner}Assemblies
+										WHERE AssemblyID = @AssemblyID)
+			
+			IF @Version > @CurrentVersion
+				BEGIN
+					-- Newer version - Update Assembly registration
+					UPDATE {databaseOwner}Assemblies
+					SET    Version = @Version
+					WHERE  AssemblyID = @AssemblyID
+
+					-- Set ReturnCode = 1, so assembly is copied
+					SET @ReturnCode = 1
+				END
+			ELSE
+				-- Older or Same Version - Set ReturnCode = 2, so assembly is not copied
+				SET @ReturnCode = 2
+		END
+
+	SELECT @ReturnCode
+GO
+
+/* Create UnRegisterAssembly Procedure */
+/**************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UnRegisterAssembly"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UnRegisterAssembly
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UnRegisterAssembly
+	@PackageID     int,
+	@AssemblyName   varchar(250)
+AS
+	DECLARE @ReturnCode boolean
+	SET @ReturnCode = 1 -- 1 = Can Delete Assembly, 0 = Cannot Delete Assembly
+
+	-- First remove the Assembly Reference for this Package
+	DELETE FROM {databaseOwner}Assemblies
+		WHERE PackageID = @PackageID
+			AND AssemblyName = @AssemblyName
+
+	-- Next check if any other Package is using this assembly
+	SET @PackageID = (SELECT /* TOP 1 -> add LIMIT */ PackageID 
+							FROM {databaseOwner}Assemblies
+							WHERE AssemblyName = @AssemblyName)
+
+	IF @PackageID IS NOT NULL
+		-- Set ReturnCode = 0, so assembly is not deleted
+		SET @ReturnCode = 0
+
+	SELECT @ReturnCode
+GO
+
+/* Update ModuleControls for SKIN Objects */
+/******************************************/
+
+update {databaseOwner}ModuleControls set ControlTitle = 'SKIN' where ControlSrc = 'Admin/Skins/SolPartMenu.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'SKIN' where ControlSrc = 'Admin/Skins/Login.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'SKIN' where ControlSrc = 'Admin/Skins/Banner.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'SKIN' where ControlSrc = 'Admin/Skins/BreadCrumb.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'SKIN' where ControlSrc = 'Admin/Skins/Copyright.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'SKIN' where ControlSrc = 'Admin/Skins/CurrentDate.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'SKIN' where ControlSrc = 'Admin/Skins/DotNetNuke.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'SKIN' where ControlSrc = 'Admin/Skins/Help.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'SKIN' where ControlSrc = 'Admin/Skins/HostName.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'SKIN' where ControlSrc = 'Admin/Skins/Links.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'SKIN' where ControlSrc = 'Admin/Skins/Logo.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'SKIN' where ControlSrc = 'Admin/Skins/Privacy.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'SKIN' where ControlSrc = 'Admin/Authentication/Login.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'SKIN' where ControlSrc = 'Admin/Skins/Terms.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'SKIN' where ControlSrc = 'Admin/Skins/User.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'SKIN' where ControlSrc = 'Admin/Skins/TreeViewMenu.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'SKIN' where ControlSrc = 'Admin/Skins/Search.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'SKIN' where ControlSrc = 'Admin/Skins/Language.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'SKIN' where ControlSrc = 'Admin/Skins/Nav.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'CONTAINER' where ControlSrc = 'Admin/Containers/SolPartActions.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'CONTAINER' where ControlSrc = 'Admin/Containers/Icon.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'CONTAINER' where ControlSrc = 'Admin/Containers/Title.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'CONTAINER' where ControlSrc = 'Admin/Containers/Visibility.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'CONTAINER' where ControlSrc = 'Admin/Containers/PrintModule.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'CONTAINER' where ControlSrc = 'Admin/Containers/SolPartActions.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'CONTAINER' where ControlSrc = 'Admin/Containers/DropDownActions.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'CONTAINER' where ControlSrc = 'Admin/Containers/LinkActions.ascx'
+GO
+update {databaseOwner}ModuleControls set ControlTitle = 'CONTAINER' where ControlSrc = 'Admin/Containers/ActionButton.ascx'
+GO
+
+/* Remove Unsuported Payment Processors */
+/****************************************/
+
+DELETE FROM {databaseOwner}Lists
+	WHERE ListName = 'Processor'
+		AND Value <> 'PayPal'
+
+/* Update AddPropertyDefinition Procedure */
+/******************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddPropertyDefinition"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddPropertyDefinition
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddPropertyDefinition
+	@PortalId int,
+	@ModuleDefId int,
+	@DataType int,
+	@DefaultValue text,
+	@PropertyCategory varchar(50),
+	@PropertyName varchar(50),
+	@Required boolean,
+	@ValidationExpression varchar(2000),
+	@ViewOrder int,
+	@Visible boolean,
+    @Length int
+
+AS
+	DECLARE @PropertyDefinitionId int
+
+	SELECT @PropertyDefinitionId = PropertyDefinitionId
+		FROM   {databaseOwner}ProfilePropertyDefinition
+		WHERE  (PortalId = @PortalId OR (PortalId IS NULL AND @PortalId IS NULL))
+			AND PropertyName = @PropertyName
+
+	IF @PropertyDefinitionId is null
+		BEGIN
+			INSERT INTO {databaseOwner}ProfilePropertyDefinition	(
+					PortalId,
+					ModuleDefId,
+					Deleted,
+					DataType,
+					DefaultValue,
+					PropertyCategory,
+					PropertyName,
+					Required,
+					ValidationExpression,
+					ViewOrder,
+					Visible,
+					Length
+				)
+				VALUES	(
+					@PortalId,
+					@ModuleDefId,
+					0,
+					@DataType,
+					@DefaultValue,
+					@PropertyCategory,
+					@PropertyName,
+					@Required,
+					@ValidationExpression,
+					@ViewOrder,
+					@Visible,
+					@Length
+				)
+
+			SELECT @PropertyDefinitionId = lastval()
+		END
+	ELSE
+		BEGIN
+			UPDATE {databaseOwner}ProfilePropertyDefinition 
+				SET DataType = @DataType,
+					ModuleDefId = @ModuleDefId,
+					DefaultValue = @DefaultValue,
+					PropertyCategory = @PropertyCategory,
+					Required = @Required,
+					ValidationExpression = @ValidationExpression,
+					ViewOrder = @ViewOrder,
+					Deleted = 0,
+					Visible = @Visible,
+					Length = @Length
+				WHERE PropertyDefinitionId = @PropertyDefinitionId
+		END
+		
+	SELECT @PropertyDefinitionId
+GO
+
+/* Update Displayprint fro SQL Module */
+/**************************************/
+
+UPDATE {databaseOwner}TabModules
+	SET DisplayPrint = 0
+FROM         {databaseOwner}TabModules TM 
+	INNER JOIN {databaseOwner}Modules M ON TM.ModuleID = M.ModuleID
+WHERE     (M.ModuleTitle = N'SQL') AND (M.PortalID IS NULL)
+
+GO
+
+/* Update GetServices Procedure */
+/********************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetServices"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetServices
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetServices
+	@PortalId  int,
+	@UserId    int = null
+
+	AS
+	SELECT R.RoleId,
+		   R.PortalId,
+		   R.RoleGroupId,
+		   R.RoleName,
+		   R.Description,
+		   'ServiceFee' = case when convert(int,R.ServiceFee) <> 0 then R.ServiceFee else null end,
+		   'BillingPeriod' = case when convert(int,R.ServiceFee) <> 0 then R.BillingPeriod else null end,
+		   'BillingFrequency' = case when convert(int,R.ServiceFee) <> 0 then R.BillingFrequency else '' end,
+		   'TrialFee' = case when R.TrialFrequency <> 'N' then R.TrialFee else null end,
+		   'TrialPeriod' = case when R.TrialFrequency <> 'N' then R.TrialPeriod else null end,
+		   'TrialFrequency' = case when R.TrialFrequency <> 'N' then R.TrialFrequency else '' end,
+		   'ExpiryDate' = ( select ExpiryDate from {databaseOwner}UserRoles where {databaseOwner}UserRoles.RoleId = R.RoleId and {databaseOwner}UserRoles.UserId = @UserId ),
+		   'Subscribed' = ( select UserRoleId from {databaseOwner}UserRoles where {databaseOwner}UserRoles.RoleId = R.RoleId and {databaseOwner}UserRoles.UserId = @UserId )
+	from {databaseOwner}Roles R
+	where  R.PortalId = @PortalId
+	and    R.IsPublic = 1
+GO
+
+/* Update GetUserRoles Procedure */
+/********************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetUserRoles"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetUserRoles
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetUserRoles  
+@PortalId  int,
+@UserId    int
+
+AS
+
+SELECT     
+    R.*,
+    UR.UserRoleID, 
+    U.UserID, 
+    U.DisplayName, 
+    U.Email, 
+    UR.EffectiveDate, 
+    UR.ExpiryDate, 
+    UR.IsTrialUsed
+FROM {databaseOwner}UserRoles UR
+    INNER JOIN {databaseOwner}Users U ON UR.UserID = U.UserID 
+    INNER JOIN {databaseOwner}Roles R ON UR.RoleID = R.RoleID 
+WHERE
+    U.UserID = @UserId AND R.PortalID = @PortalId 
+    
+GO
+
+declare @ModuleDefID int
+
+select @ModuleDefID = ModuleDefID
+from   {databaseOwner}ModuleDefinitions
+where  FriendlyName = 'Module Definitions'
+IF NOT EXISTS (SELECT ModuleControlID FROM {databaseOwner}ModuleControls WHERE ModuleDefID = @ModuleDefID AND ControlKey = N'Import')
+BEGIN
+insert into {databaseOwner}ModuleControls ( ModuleDefID, ControlKey, ControlTitle, ControlSrc, IconFile, ControlType, ViewOrder, HelpUrl, SupportsPartialRendering )
+values ( @ModuleDefID, 'Import', 'Import Module Definition', 'Admin/ModuleDefinitions/ImportModuleDefinition.ascx', NULL, 3, NULL, NULL, 0 )
+END
+GO
+
+/* Create PackageTypes Table */
+/*****************************/
+
+IF NOT EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"PackageTypes"') AND 0 = 1)
+	BEGIN
+		CREATE TABLE {databaseOwner}"PackageTypes"
+			(
+				"PackageType" "nvarchar"(100) NOT NULL,
+				"Description" "nvarchar"(500) NOT NULL,
+				"SecurityAccessLevel" "int" NOT NULL,
+				CONSTRAINT "PK_PackageTypes_1" PRIMARY KEY CLUSTERED ( "PackageType" ASC )			
+			)
+
+		/* Add Auth_System Package Type */
+		INSERT INTO {databaseOwner}PackageTypes
+			( PackageType, Description, SecurityAccessLevel )
+			VALUES ( 'Auth_System', 'Authentication System', 3 )
+	END
+GO
+
+/* Add GetPackageType Procedure */
+/********************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPackageType"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPackageType
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPackageType  
+	@PackageType		varchar(50)
+AS
+	SELECT *
+		FROM   {databaseOwner}PackageTypes
+		WHERE  PackageType = @PackageType
+    
+GO
+
+/* Update AddPropertyDefinition Procedure */
+/******************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddPropertyDefinition"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddPropertyDefinition
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddPropertyDefinition
+	@PortalId int,
+	@ModuleDefId int,
+	@DataType int,
+	@DefaultValue text,
+	@PropertyCategory varchar(50),
+	@PropertyName varchar(50),
+	@Required boolean,
+	@ValidationExpression varchar(2000),
+	@ViewOrder int,
+	@Visible boolean,
+    @Length int
+
+AS
+	DECLARE @PropertyDefinitionId int
+
+	SELECT @PropertyDefinitionId = PropertyDefinitionId
+		FROM   {databaseOwner}ProfilePropertyDefinition
+		WHERE  (PortalId = @PortalId OR (PortalId IS NULL AND @PortalId IS NULL))
+			AND PropertyName = @PropertyName
+			
+	IF @vieworder=-1
+		BEGIN
+			SELECT         @vieworder = MAX(ViewOrder) + 1 
+			FROM           {databaseOwner}ProfilePropertyDefinition
+		END
+
+	IF @PropertyDefinitionId is null
+		BEGIN
+			INSERT INTO {databaseOwner}ProfilePropertyDefinition	(
+					PortalId,
+					ModuleDefId,
+					Deleted,
+					DataType,
+					DefaultValue,
+					PropertyCategory,
+					PropertyName,
+					Required,
+					ValidationExpression,
+					ViewOrder,
+					Visible,
+					Length
+				)
+				VALUES	(
+					@PortalId,
+					@ModuleDefId,
+					0,
+					@DataType,
+					@DefaultValue,
+					@PropertyCategory,
+					@PropertyName,
+					@Required,
+					@ValidationExpression,
+					@ViewOrder,
+					@Visible,
+					@Length
+				)
+
+			SELECT @PropertyDefinitionId = lastval()
+		END
+	ELSE
+		BEGIN
+			UPDATE {databaseOwner}ProfilePropertyDefinition 
+				SET DataType = @DataType,
+					ModuleDefId = @ModuleDefId,
+					DefaultValue = @DefaultValue,
+					PropertyCategory = @PropertyCategory,
+					Required = @Required,
+					ValidationExpression = @ValidationExpression,
+					ViewOrder = @ViewOrder,
+					Deleted = 0,
+					Visible = @Visible,
+					Length = @Length
+				WHERE PropertyDefinitionId = @PropertyDefinitionId
+		END
+		
+	SELECT @PropertyDefinitionId
+GO
+
+/* add indexes to TabPermissions table for foreign keys */
+IF NOT EXISTS (SELECT * FROM dbo.sysindexes WHERE name = N'IX_TabPermission_Permission')
+CREATE NONCLUSTERED INDEX IX_TabPermission_Permission ON {databaseOwner}TabPermission
+ (
+ PermissionID
+ ) ON "PRIMARY"
+GO
+IF NOT EXISTS (SELECT * FROM dbo.sysindexes WHERE name = N'IX_TabPermission_Tabs')
+CREATE NONCLUSTERED INDEX IX_TabPermission_Tabs ON {databaseOwner}TabPermission
+ (
+ TabID
+ ) ON "PRIMARY"
+GO
+IF NOT EXISTS (SELECT * FROM dbo.sysindexes WHERE name = N'IX_TabPermission_Users')
+CREATE NONCLUSTERED INDEX IX_TabPermission_Users ON {databaseOwner}TabPermission
+ (
+ UserID
+ ) ON "PRIMARY"
+GO
+IF NOT EXISTS (SELECT * FROM dbo.sysindexes WHERE name = N'IX_TabPermission_Roles')
+CREATE NONCLUSTERED INDEX IX_TabPermission_Roles ON {databaseOwner}TabPermission
+ (
+ RoleID
+ ) ON "PRIMARY"
+GO
+
+/* add indexes to ModulePermissions table for foreign keys */
+IF NOT EXISTS (SELECT * FROM dbo.sysindexes WHERE name = N'IX_ModulePermission_Permission')
+CREATE NONCLUSTERED INDEX IX_ModulePermission_Permission ON {databaseOwner}ModulePermission
+ (
+ PermissionID
+ ) ON "PRIMARY"
+GO
+IF NOT EXISTS (SELECT * FROM dbo.sysindexes WHERE name = N'IX_ModulePermission_Modules')
+CREATE NONCLUSTERED INDEX IX_ModulePermission_Modules ON {databaseOwner}ModulePermission
+ (
+ ModuleID
+ ) ON "PRIMARY"
+GO
+IF NOT EXISTS (SELECT * FROM dbo.sysindexes WHERE name = N'IX_ModulePermission_Users')
+CREATE NONCLUSTERED INDEX IX_ModulePermission_Users ON {databaseOwner}ModulePermission
+ (
+ UserID
+ ) ON "PRIMARY"
+GO
+IF NOT EXISTS (SELECT * FROM dbo.sysindexes WHERE name = N'IX_ModulePermission_Roles')
+CREATE NONCLUSTERED INDEX IX_ModulePermission_Roles ON {databaseOwner}ModulePermission
+ (
+ RoleID
+ ) ON "PRIMARY"
+GO
+
+/* add indexes to FolderPermissions table for foreign keys */
+IF NOT EXISTS (SELECT * FROM dbo.sysindexes WHERE name = N'IX_FolderPermission_Permission')
+CREATE NONCLUSTERED INDEX IX_FolderPermission_Permission ON {databaseOwner}FolderPermission
+ (
+ PermissionID
+ ) ON "PRIMARY"
+GO
+IF NOT EXISTS (SELECT * FROM dbo.sysindexes WHERE name = N'IX_FolderPermission_Modules')
+CREATE NONCLUSTERED INDEX IX_FolderPermission_Modules ON {databaseOwner}FolderPermission
+ (
+ FolderID
+ ) ON "PRIMARY"
+GO
+IF NOT EXISTS (SELECT * FROM dbo.sysindexes WHERE name = N'IX_FolderPermission_Users')
+CREATE NONCLUSTERED INDEX IX_FolderPermission_Users ON {databaseOwner}FolderPermission
+ (
+ UserID
+ ) ON "PRIMARY"
+GO
+IF NOT EXISTS (SELECT * FROM dbo.sysindexes WHERE name = N'IX_FolderPermission_Roles')
+CREATE NONCLUSTERED INDEX IX_FolderPermission_Roles ON {databaseOwner}FolderPermission
+ (
+ RoleID
+ ) ON "PRIMARY"
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

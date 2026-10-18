@@ -1,0 +1,230 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+
+/* add unique constraint to Folders table */
+IF NOT EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"IX_FolderPath"') and 0 = 1)
+BEGIN
+  declare @PortalID int
+  declare @FolderPath varchar(300)
+  declare @LastFolderPath varchar(300)
+  declare @FolderID int
+  declare @MinFolderID int
+
+  select @PortalID = min(PortalID)
+  from {databaseOwner}Portals
+  while @PortalID is not null
+  begin  
+    /* check for duplicate FolderPaths */
+    select @FolderPath = null
+    select @FolderPath = FolderPath 
+    from {databaseOwner}Folders 
+    where PortalID = @PortalID 
+    group by FolderPath 
+    having COUNT(*) > 1
+  
+    /* if duplicates exist */
+    while @FolderPath is not null
+    begin
+      /* iterate through the duplicates */
+      select @FolderID = min(FolderID)
+      from {databaseOwner}Folders
+      where PortalID = @PortalID
+      and FolderPath = @FolderPath
+
+      /* save min FolderID */
+      select @MinFolderID = @FolderID
+
+      while @FolderID is not null
+      begin
+        if @FolderID <> @MinFolderID
+        begin
+          /* reassign FolderId to min FolderID for duplicate folders */
+          update {databaseOwner}Files
+          set FolderID = @MinFolderID
+          where FolderID = @FolderID
+
+          /* remove duplicate folder */
+          delete
+          from {databaseOwner}Folders
+          where FolderID = @FolderID
+        end
+
+        select @FolderID = min(FolderID)
+        from {databaseOwner}Folders
+        where PortalID = @PortalID
+        and FolderPath = @FolderPath
+        and FolderID > @FolderID
+      end
+
+      /* save last FolderPath */
+      select @LastFolderPath = @FolderPath
+
+      /* check for duplicate FolderPaths */
+      select @FolderPath = null
+      select @FolderPath = FolderPath 
+      from {databaseOwner}Folders 
+      where PortalID = @PortalID 
+      and FolderPath <> @LastFolderPath
+      group by FolderPath 
+      having COUNT(*) > 1
+    end
+  
+    select @PortalID = min(PortalID)
+    from {databaseOwner}Portals
+    where PortalID > @PortalID
+  end
+
+  /* add unique constraint */
+  ALTER TABLE {databaseOwner}Folders ADD CONSTRAINT
+    IX_FolderPath UNIQUE NONCLUSTERED 
+    (
+      PortalID,
+      FolderPath
+    ) ON "PRIMARY"
+END
+GO
+
+/* correct any File folderpaths which do not match the value in the Folders table */
+update {databaseOwner}Files
+set    Folder = FolderPath
+from   {databaseOwner}Folders
+where  {databaseOwner}Files.FolderID = {databaseOwner}Folders.FolderID
+and    Folder <> FolderPath  
+GO
+
+/* add unique constraint to Files table */
+IF NOT EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"IX_FileName"') and 0 = 1)
+BEGIN
+  declare @FolderID int
+  declare @FileName varchar(100)
+  declare @LastFileName varchar(100)
+  declare @FileID int
+  declare @MinFileID int
+
+  select @FolderID = min(FolderID)
+  from {databaseOwner}Folders
+  while @FolderID is not null
+  begin  
+    /* check for duplicate Filenames */
+    select @FileName = null
+    select @FileName = FileName
+    from {databaseOwner}Files 
+    where FolderID = @FolderID 
+    group by FileName 
+    having COUNT(*) > 1
+  
+    /* if duplicates exist */
+    while @FileName is not null
+    begin
+      /* iterate through the duplicates */
+      select @FileID = min(FileID)
+      from {databaseOwner}Files
+      where FolderID = @FolderID
+      and FileName = @FileName
+
+      /* save min FileID */
+      select @MinFileID = @FileID
+
+      while @FileID is not null
+      begin
+        if @FileID <> @MinFileID
+        begin
+          /* remove duplicate file */
+          delete
+          from {databaseOwner}Files
+          where FileID = @FileID
+        end
+
+        select @FileID = min(FileID)
+        from {databaseOwner}Files
+        where FolderID = @FolderID
+        and FileName = @FileName
+        and FileID > @FileID
+      end
+
+      /* save last FileName */
+      select @LastFileName = @FileName
+
+      /* check for duplicate Filenames */
+      select @FileName = null
+      select @FileName = FileName
+      from {databaseOwner}Files 
+      where FolderID = @FolderID
+      and FileName <> @LastFileName 
+      group by FileName 
+      having COUNT(*) > 1
+    end
+
+    select @FolderID = min(FolderID)
+    from {databaseOwner}Folders
+    where FolderID > @FolderID
+  end
+		
+  ALTER TABLE {databaseOwner}Files ADD CONSTRAINT
+    IX_FileName UNIQUE NONCLUSTERED 
+    (
+      FolderID,
+      FileName
+    ) ON "PRIMARY"
+END
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddModuleControl"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddModuleControl
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddModuleControl
+	
+	@ModuleDefID                int,
+	@ControlKey                 varchar(50),
+	@ControlTitle               varchar(50),
+	@ControlSrc                 varchar(256),
+	@IconFile                   varchar(100),
+	@ControlType                int,
+	@ViewOrder                  int,
+	@HelpUrl                    varchar(200),
+	@SupportsPartialRendering   boolean
+
+AS
+	INSERT INTO {databaseOwner}ModuleControls (
+	  ModuleDefID,
+	  ControlKey,
+	  ControlTitle,
+	  ControlSrc,
+	  IconFile,
+	  ControlType,
+	  ViewOrder,
+	  HelpUrl,
+          SupportsPartialRendering
+	)
+	VALUES (
+	  @ModuleDefID,
+	  @ControlKey,
+	  @ControlTitle,
+	  @ControlSrc,
+	  @IconFile,
+	  @ControlType,
+	  @ViewOrder,
+	  @HelpUrl,
+          @SupportsPartialRendering
+	)
+
+	SELECT lastval()
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

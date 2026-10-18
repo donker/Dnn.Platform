@@ -1,0 +1,60 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+update {databaseOwner}"Tabs" set IsSecure = 1
+    where PortalID is NULL
+        or TabID in (select AdminTabId from {databaseOwner}"Portals")
+        or ParentId in (select AdminTabId from {databaseOwner}"Portals")
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetUserRoles
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetUserRoles
+
+@PortalId  int,
+@UserId    int
+
+AS
+
+SELECT     
+	UR.UserRoleID,
+        R.RoleID, 
+	U.UserID, 
+	U.DisplayName, 
+	U.Email, 
+	UR.EffectiveDate, 
+        UR.ExpiryDate, 
+	UR.IsTrialUsed
+FROM {databaseOwner}UserRoles UR
+	INNER JOIN {databaseOwner}Users U ON UR.UserID = U.UserID 
+	INNER JOIN {databaseOwner}Roles R ON UR.RoleID = R.RoleID 
+WHERE
+	U.UserID = @UserId AND R.PortalID = @PortalId
+
+GO
+
+update {databaseOwner}HostSettings
+set    SettingValue = 'template,' + SettingValue
+where  SettingName = 'FileExtensions'
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/
+
+
+
+

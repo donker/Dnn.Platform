@@ -1,0 +1,184 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* -- code to assign read access to existing portals Root folder -- */
+declare @permid as int
+select @permid = permissionid 
+from {databaseOwner}permission 
+where permissionkey='READ' and permissioncode='SYSTEM_FOLDER'
+
+INSERT INTO {databaseOwner}folderpermission (folderid,permissionid,roleid,allowaccess)
+SELECT folderid,@permid,-1,1
+FROM {databaseOwner}folders
+WHERE FolderPath = '' AND
+folderid not in (
+	SELECT {databaseOwner}folders.folderid
+	FROM {databaseOwner}Folders 
+	INNER JOIN {databaseOwner}FolderPermission ON {databaseOwner}Folders.FolderID = {databaseOwner}FolderPermission.FolderID
+	WHERE {databaseOwner}Folders.FolderPath = '' AND {databaseOwner}FolderPermission.RoleID = - 1
+)
+GO
+
+/* -- code to remove blank profiles -- */
+DELETE FROM Profile
+WHERE ProfileData LIKE '' OR ProfileData Is Null
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetAllProfiles
+AS
+SELECT * FROM Profile
+
+GO
+
+/* -- CREATE OR REPLACE FUNCTION to Retrive Url if it is a file (DNN-611)-- */
+CREATE OR REPLACE FUNCTION {databaseOwner}GetTab
+
+@TabId    int
+
+as
+
+select TabID, 
+TabOrder, 
+Tabs.PortalID, 
+TabName, 
+IsVisible, 
+ParentId, 
+"Level", 
+DisableLink, 
+Title, 
+Description, 
+KeyWords, 
+IsDeleted, 
+'Url'= case when F2.FileName is null then Tabs.Url else F2.Folder + F2.FileName end, 
+SkinSrc, 
+ContainerSrc, 
+TabPath, 
+StartDate, 
+EndDate,
+'IconFile' = case when Files.FileName is null then Tabs.IconFile else Files.Folder + Files.FileName end,
+'HasChildren' = case when exists (select 1 from Tabs T2 where T2.ParentId = Tabs.TabId) then 'true' else 'false' end
+from   Tabs
+left outer join Files on Tabs.IconFile = 'fileid=' + convert(varchar,Files.FileID)
+left outer join Files F2 on Tabs.Url = 'fileid=' + convert(varchar,F2.FileID)
+where  TabId = @TabId
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}AddBanner
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddBanner
+
+@BannerName    varchar(100),
+@VendorId      int,
+@ImageFile     varchar(100),
+@URL           varchar(255),
+@Impressions   int,
+@CPM           double precision,
+@StartDate     timestamp,
+@EndDate       timestamp,
+@UserName      varchar(100),
+@BannerTypeId  int,
+@Description   varchar(2000),
+@GroupName     varchar(100),
+@Criteria      boolean
+
+as
+
+insert into Banners (
+    VendorId,
+    ImageFile,
+    BannerName,
+    URL,
+    Impressions,
+    CPM,
+    Views,
+    ClickThroughs,
+    StartDate,
+    EndDate,
+    CreatedByUser,
+    CreatedDate,
+    BannerTypeId,
+    Description,
+    GroupName,
+    Criteria
+)
+values (
+    @VendorId,
+    @ImageFile,
+    @BannerName,
+    @URL,
+    @Impressions,
+    @CPM,
+    0,
+    0,
+    @StartDate,
+    @EndDate,
+    @UserName,
+    NOW(),
+    @BannerTypeId,
+    @Description,
+    @GroupName,
+    @Criteria
+)
+
+select lastval()
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}UpdateBanner
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateBanner
+
+@BannerId     int,
+@BannerName   varchar(100),
+@ImageFile    varchar(100),
+@URL          varchar(255),
+@Impressions  int,
+@CPM          double precision,
+@StartDate    timestamp,
+@EndDate      timestamp,
+@UserName     varchar(100),
+@BannerTypeId int,
+@Description  varchar(2000),
+@GroupName    varchar(100),
+@Criteria     boolean
+
+as
+
+update dnn_Banners
+set    ImageFile     = @ImageFile,
+       BannerName    = @BannerName,
+       URL           = @URL,
+       Impressions   = @Impressions,
+       CPM           = @CPM,
+       StartDate     = @StartDate,
+       EndDate       = @EndDate,
+       CreatedByUser = @UserName,
+       CreatedDate   = NOW(),
+       BannerTypeId  = @BannerTypeId,
+       Description   = @Description,
+       GroupName     = @GroupName,
+       Criteria      = @Criteria
+where  BannerId = @BannerId 
+
+
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

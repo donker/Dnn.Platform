@@ -1,0 +1,53 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+update HostSettings set SettingValue = '1' where SettingName = 'SiteLogBuffer' and SettingValue = '100'
+GO
+
+update ModuleControls set ControlTitle = 'Terms Of Use' where ControlKey = 'Terms'
+GO
+
+update ModuleControls set ControlTitle = 'Privacy Statement' where ControlKey = 'Privacy'
+GO
+
+delete from ModuleControls where ControlSrc = 'Admin/Skins/ErrorControl.ascx'
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetUserRole
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetUserRole
+
+@PortalId int, 
+@UserId int, 
+@RoleId int
+
+as
+
+select UserRoles.*
+from   UserRoles, UserPortals
+where  UserPortals.PortalId = @PortalId
+and    UserPortals.UserId = @UserId
+and    UserRoles.RoleId = @RoleId
+and    UserRoles.UserId = @UserId
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/
+
+
+
+

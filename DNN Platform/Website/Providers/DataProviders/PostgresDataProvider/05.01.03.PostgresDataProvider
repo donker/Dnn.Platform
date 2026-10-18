@@ -1,0 +1,163 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* Update GetRoleGroupByName Stored Procedure */
+/**********************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetRoleGroupByName"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetRoleGroupByName
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetRoleGroupByName
+	@PortalID		int,
+	@RoleGroupName	varchar(50)
+AS
+	SELECT *
+		FROM {databaseOwner}RoleGroups
+		WHERE  PortalId = @PortalID 
+			AND RoleGroupName = @RoleGroupName
+GO
+
+
+/* Update DeletePortalInfo */
+/***************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"DeletePortalInfo"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}DeletePortalInfo
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeletePortalInfo
+	@PortalID int
+
+AS
+	/* Delete all the Portal Modules */
+	DELETE
+	FROM {databaseOwner}Modules
+	WHERE PortalId = @PortalID
+
+	/* Delete all the Portal Skins */
+	DELETE
+	FROM {databaseOwner}Packages
+	WHERE  PortalId = @PortalID
+
+	/* Delete Portal */
+	DELETE
+	FROM {databaseOwner}Portals
+	WHERE  PortalId = @PortalID
+GO
+
+/* Update UpdatePortalAliasOnInstall */
+/*************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdatePortalAliasOnInstall"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdatePortalAliasOnInstall
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdatePortalAliasOnInstall
+	@PortalAlias			varchar(200),
+	@LastModifiedByUserID	int
+AS
+	UPDATE {databaseOwner}PortalAlias 
+		SET HTTPAlias = @PortalAlias,
+			LastModifiedByUserID = @LastModifiedByUserID,
+			LastModifiedOnDate = NOW()
+	WHERE  HTTPAlias = '_default'
+GO
+
+/* Update GetSkinPackage */
+/*************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetSkinPackage"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetSkinPackage
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSkinPackage
+	@PortalID   int,
+	@SkinName   varchar(50),
+	@SkinType   varchar(50)
+
+AS
+	SELECT *
+		FROM  {databaseOwner}SkinPackages
+		WHERE (PortalID = @PortalID OR @PortalID IS NULL Or PortalID IS Null)
+			AND SkinName = @SkinName
+			AND SkinType = @SkinType
+GO
+
+/* Update GetPackageByName */
+/***************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPackageByName"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPackageByName
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPackageByName
+    @PortalID   int,
+	@Name		varchar(128)
+AS
+	SELECT *
+		FROM   {databaseOwner}Packages
+		WHERE  "Name" = @Name 
+			AND (PortalID = @PortalID OR @PortalID IS NULL Or PortalID IS Null)
+GO
+
+/* Update UpdateServerActivity */
+/*******************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateServerActivity"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateServerActivity
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateServerActivity
+    @ServerName			varchar(50),
+    @IISAppName			varchar(200),
+    @CreatedDate		timestamp,
+    @LastActivityDate	timestamp 
+AS
+
+	DECLARE @ServerID int
+	SET @ServerID = (SELECT ServerID FROM {databaseOwner}WebServers WHERE ServerName = @ServerName AND IISAppName = @IISAppName)
+
+	IF @ServerID IS NULL
+		BEGIN
+			-- Insert
+			INSERT INTO {databaseOwner}WebServers (
+				ServerName,
+				IISAppName,
+				CreatedDate,
+				LastActivityDate,
+				"Enabled"
+			)
+			VALUES (
+				@ServerName,
+				@IISAppName,
+				@CreatedDate,
+				@LastActivityDate,
+				0
+			)
+		END
+	ELSE
+		BEGIN
+			-- Update
+			UPDATE {databaseOwner}WebServers 
+				SET 
+					LastActivityDate = @LastActivityDate
+				WHERE  ServerName = @ServerName AND IISAppName = @IISAppName
+		END
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

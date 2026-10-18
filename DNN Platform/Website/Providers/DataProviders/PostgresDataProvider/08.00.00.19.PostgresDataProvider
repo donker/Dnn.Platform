@@ -1,0 +1,102 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/* DNN-7161 String Split */
+IF to_regclass(N'{databaseOwner}"SplitStrings_CTE"', N'TF') IS NOT NULL
+	DROP FUNCTION {databaseOwner}"SplitStrings_CTE"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"SplitStrings_CTE"
+(
+   @List       text,
+   @Delimiter  varchar(255)
+)
+RETURNS @Items TABLE (Item varchar(4000))
+WITH SCHEMABINDING
+AS
+BEGIN
+   DECLARE @StringLength INT = LENGTH(@List) + 1, @DelimiterLength INT = LENGTH(@Delimiter);
+ 
+   WITH a AS
+   (
+       SELECT
+           "start" = 1,
+           "end"   = COALESCE(NULLIF(strpos(@Delimiter, 
+                       @List, 1), 0), @StringLength),
+           "value" = SUBSTRING(@List, 1, 
+                     COALESCE(NULLIF(strpos(@Delimiter, 
+                       @List, 1), 0), @StringLength) - 1)
+       UNION ALL
+       SELECT
+           "start" = CONVERT(INT, "end") + @DelimiterLength,
+           "end"   = COALESCE(NULLIF(strpos(@Delimiter, 
+                       @List, "end" + @DelimiterLength), 0), @StringLength),
+           "value" = SUBSTRING(@List, "end" + @DelimiterLength, 
+                     COALESCE(NULLIF(strpos(@Delimiter, 
+                       @List, "end" + @DelimiterLength), 0), @StringLength)-"end"-@DelimiterLength)
+       FROM a
+       WHERE "end" < @StringLength
+   )
+   INSERT @Items SELECT "value"
+   FROM a
+   WHERE LENGTH("value") > 0
+   OPTION (MAXRECURSION 0);
+ 
+   RETURN;
+END
+GO
+
+IF to_regclass(N'{databaseOwner}"CoreMessaging_CreateMessageRecipientsForRole"', N'P') IS NOT NULL
+	DROP FUNCTION IF EXISTS {databaseOwner}"CoreMessaging_CreateMessageRecipientsForRole"
+GO
+CREATE OR REPLACE FUNCTION {databaseOwner}"CoreMessaging_CreateMessageRecipientsForRole"
+    @MessageID int,         -- message id
+    @RoleIDs text, -- comma separated list of RoleIds
+	@CreateUpdateUserID INT -- create / update user id
+AS
+BEGIN    
+
+    INSERT INTO {databaseOwner}"CoreMessaging_MessageRecipients"(
+			"MessageID",
+			"UserID",
+			"Read",
+			"Archived",
+            "CreatedByUserID",
+            "CreatedOnDate",
+            "LastModifiedByUserID",
+            "LastModifiedOnDate"
+            )
+			SELECT distinct 
+			  @MessageID,
+			  UserID,
+			  0,
+			  0,
+              @CreateUpdateUserID , -- CreatedBy - int
+              NOW(), -- CreatedOn - timestamp
+              @CreateUpdateUserID , -- LastModifiedBy - int
+              NOW() -- LastModifiedOn - timestamp
+           FROM {databaseOwner}"vw_UserRoles" ur
+			INNER JOIN {databaseOwner}"SplitStrings_CTE"(@RoleIDs,',') m on ur.RoleID = m.Item
+END
+GO
+
+IF to_regclass(N'{databaseOwner}"GetDefaultLanguageByModule"', N'P') IS NOT NULL
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetDefaultLanguageByModule"
+GO
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetDefaultLanguageByModule"
+(
+	@ModuleList varchar(4000)
+)
+AS
+BEGIN
+
+SELECT DISTINCT m.ModuleID, p.DefaultLanguage
+FROM            {databaseOwner}"Modules"  m
+INNER JOIN      {databaseOwner}"Portals" p ON p.PortalID = m.PortalID
+Inner Join		{databaseOwner}"SplitStrings_CTE"(@ModuleList,',') ML ON M.ModuleID = ML.item
+ORDER BY        m.ModuleID	
+		
+END
+GO

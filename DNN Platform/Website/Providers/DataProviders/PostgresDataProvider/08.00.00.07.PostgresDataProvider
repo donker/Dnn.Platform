@@ -1,0 +1,44 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+
+/* DNN-7477 - Remove Dashboard */
+/*******************************/
+
+IF (EXISTS (SELECT name FROM sysobjects WHERE (name = N'Dashboard_AddControl') AND (type = 'P')))
+    DROP FUNCTION IF EXISTS {databaseOwner}Dashboard_AddControl
+GO
+
+IF (EXISTS (SELECT name FROM sysobjects WHERE (name = N'Dashboard_DeleteControl') AND (type = 'P')))
+    DROP FUNCTION IF EXISTS {databaseOwner}Dashboard_DeleteControl
+GO
+
+IF (EXISTS (SELECT name FROM sysobjects WHERE (name = N'Dashboard_GetControls') AND (type = 'P')))
+	DROP FUNCTION IF EXISTS {databaseOwner}"Dashboard_GetControls"
+GO
+
+IF (EXISTS (SELECT name FROM sysobjects WHERE (name = N'Dashboard_GetDashboardControlByPackageId') AND (type = 'P')))
+    DROP FUNCTION IF EXISTS {databaseOwner}Dashboard_GetDashboardControlByPackageId
+GO
+
+IF (EXISTS (SELECT name FROM sysobjects WHERE (name = N'Dashboard_GetDashboardControlByPackageId') AND (type = 'P')))
+  DROP FUNCTION IF EXISTS {databaseOwner}Dashboard_GetDashboardControlByPackageId
+GO
+
+IF (EXISTS (SELECT name FROM sysobjects WHERE (name = N'Dashboard_GetDbBackups') AND (type = 'P')))
+	DROP FUNCTION IF EXISTS {databaseOwner}Dashboard_GetDbBackups
+GO
+
+IF (EXISTS (SELECT name FROM sys.objects WHERE (name = N'Dashboard_GetDbFileInfo') AND (type = 'P')))
+	DROP FUNCTION IF EXISTS {databaseOwner}Dashboard_GetDbFileInfo
+GO
+
+IF (EXISTS (SELECT name FROM sys.objects WHERE (name = N'Dashboard_GetDbInfo') AND (type = 'P')))
+	DROP FUNCTION IF EXISTS {databaseOwner}"Dashboard_GetDbInfo"
+GO
+
+IF (EXISTS (SELECT name FROM sys.objects WHERE (name = N'Dashboard_UpdateControl') AND (type = 'P')))
+    DROP FUNCTION IF EXISTS {databaseOwner}Dashboard_UpdateControl
+GO

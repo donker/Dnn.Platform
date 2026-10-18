@@ -1,0 +1,56 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              Upgrade Script 1.0.3                *****/
+/************************************************************/
+
+DROP FUNCTION IF EXISTS GetFiles
+GO
+
+CREATE OR REPLACE FUNCTION GetFiles
+
+@PortalId   int
+
+as
+
+if @PortalId is null
+begin
+  select FileId,
+         PortalId,
+         FileName,
+         Extension,
+         Size,
+         Width,
+         Height,
+         ContentType
+  from   Files
+  where  PortalId is null
+  order by FileName
+end
+else
+begin
+  select FileId,
+         PortalId,
+         FileName,
+         Extension,
+         Size,
+         Width,
+         Height,
+         ContentType
+  from   Files
+  where  PortalId = @PortalId
+  order by FileName
+end
+
+return 1
+
+GO
+
+/************************************************************/
+/*****              Upgrade Script 1.0.3                *****/
+/************************************************************/
+
+

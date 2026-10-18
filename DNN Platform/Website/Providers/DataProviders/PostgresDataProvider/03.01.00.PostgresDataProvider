@@ -1,0 +1,1081 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+ALTER TABLE {databaseOwner}DesktopModules
+	ADD "FolderName" varchar(128) NULL,
+		"ModuleName" varchar(128) NULL,
+		"SupportedFeatures" int NOT NULL CONSTRAINT DF_DesktopModules_SupportedFeatures DEFAULT 0
+GO
+
+UPDATE {databaseOwner}DesktopModules
+	SET "FolderName" = FriendlyName,
+		"ModuleName" = FriendlyName
+GO
+
+ALTER TABLE {databaseOwner}DesktopModules
+	ALTER COLUMN "FolderName" varchar(128) NOT NULL
+GO
+
+ALTER TABLE {databaseOwner}DesktopModules
+	ALTER COLUMN "ModuleName" varchar(128) NOT NULL
+GO
+
+ALTER TABLE {databaseOwner}DesktopModules 
+	ADD CONSTRAINT IX_DesktopModules_ModuleName UNIQUE NONCLUSTERED (ModuleName) ON "PRIMARY"
+GO
+
+ALTER TABLE {databaseOwner}DesktopModules
+	DROP CONSTRAINT IX_DesktopModules
+GO
+
+CREATE NONCLUSTERED INDEX IX_DesktopModules_FriendlyName ON {databaseOwner}DesktopModules (FriendlyName) ON "PRIMARY"
+GO
+
+UPDATE {databaseOwner}DesktopModules
+	SET "ModuleName" = 'DNN_Announcements',
+		"Version" = '03.01.00',
+		"SupportedFeatures" = 3
+	WHERE "ModuleName" = 'Announcements'
+GO
+
+UPDATE {databaseOwner}DesktopModules
+	SET "FolderName" = 'Forum',
+		"ModuleName" = 'DNN_Blog',
+		"SupportedFeatures" = 3
+	WHERE "ModuleName" = 'Blog'
+GO
+
+UPDATE {databaseOwner}DesktopModules
+	SET "ModuleName" = 'DNN_Contacts',
+		"Version" = '03.01.00',
+		"SupportedFeatures" = 3
+	WHERE "ModuleName" = 'Contacts'
+GO
+
+UPDATE {databaseOwner}DesktopModules
+	SET "ModuleName" = 'DNN_Discussions',
+		"Version" = '03.01.00',
+		"SupportedFeatures" = 2
+	WHERE "ModuleName" = 'Discussions'
+GO
+
+UPDATE {databaseOwner}DesktopModules
+	SET "ModuleName" = 'DNN_Documents',
+		"Version" = '03.01.00',
+		"SupportedFeatures" = 3
+	WHERE "ModuleName" = 'Documents'
+GO
+
+UPDATE {databaseOwner}DesktopModules
+	SET "ModuleName" = 'DNN_Events',
+		"Version" = '03.01.00',
+		"SupportedFeatures" = 3
+	WHERE "ModuleName" = 'Events'
+GO
+
+UPDATE {databaseOwner}DesktopModules
+	SET "ModuleName" = 'DNN_FAQs',
+		"Version" = '03.01.00',
+		"SupportedFeatures" = 3
+	WHERE "ModuleName" = 'FAQs'
+GO
+
+UPDATE {databaseOwner}DesktopModules
+	SET "ModuleName" = 'DNN_Feedback',
+		"Version" = '03.01.00'
+	WHERE "ModuleName" = 'Feedback'
+GO
+
+UPDATE {databaseOwner}DesktopModules
+	SET "ModuleName" = 'DNN_Forum',
+		"SupportedFeatures" = 3
+	WHERE "ModuleName" = 'Forum'
+GO
+
+UPDATE {databaseOwner}DesktopModules
+	SET "ModuleName" = 'DNN_Gallery'
+	WHERE "ModuleName" = 'Gallery'
+GO
+
+UPDATE {databaseOwner}DesktopModules
+	SET "ModuleName" = 'DNN_IFrame',
+		"Version" = '03.01.00'
+	WHERE "ModuleName" = 'IFrame'
+GO
+
+UPDATE {databaseOwner}DesktopModules
+	SET "FolderName" = 'Images',
+		"ModuleName" = 'DNN_Image',
+		"Version" = '03.01.00',
+		"SupportedFeatures" = 3
+	WHERE "ModuleName" = 'bytea'
+GO
+
+UPDATE {databaseOwner}DesktopModules
+	SET "ModuleName" = 'DNN_Links',
+		"Version" = '03.01.00',
+		"SupportedFeatures" = 3
+	WHERE "ModuleName" = 'Links'
+GO
+
+UPDATE {databaseOwner}DesktopModules
+	SET "FolderName" = 'News',
+		"ModuleName" = 'DNN_NewsFeeds',
+		"Version" = '03.01.00'
+	WHERE "ModuleName" = 'News Feeds (RSS)'
+GO
+
+UPDATE {databaseOwner}DesktopModules
+	SET "FolderName" = 'HTML',
+		"ModuleName" = 'DNN_HTML',
+		"Version" = '03.01.00',
+		"SupportedFeatures" = 3
+	WHERE "ModuleName" = 'Text/HTML'
+GO
+
+UPDATE {databaseOwner}DesktopModules
+	SET "ModuleName" = 'DNN_Survey',
+		"Version" = '03.01.00'
+	WHERE "ModuleName" = 'Survey'
+GO
+
+UPDATE {databaseOwner}DesktopModules
+	SET "FolderName" = 'UserDefinedTable',
+		"ModuleName" = 'DNN_UserDefinedTable',
+		"Version" = '03.01.00',
+		"SupportedFeatures" = 2
+	WHERE "ModuleName" = 'User Defined Table'
+GO
+
+UPDATE {databaseOwner}DesktopModules
+	SET "ModuleName" = 'DNN_UsersOnline',
+		"Version" = '03.01.00'
+	WHERE "ModuleName" = 'UsersOnline'
+GO
+
+UPDATE {databaseOwner}DesktopModules
+	SET "FolderName" = 'XML',
+		"ModuleName" = 'DNN_XML',
+		"Version" = '03.01.00'
+	WHERE "ModuleName" = 'XML/XSL'
+GO
+
+UPDATE {databaseOwner}ModuleControls
+	SET "HelpUrl" = N'http://www.dotnetnuke.com/default.aspx?tabid=787'
+FROM	{databaseOwner}DesktopModules 
+	INNER JOIN {databaseOwner}ModuleDefinitions ON {databaseOwner}DesktopModules.DesktopModuleID = {databaseOwner}ModuleDefinitions.DesktopModuleID
+	INNER JOIN {databaseOwner}ModuleControls ON {databaseOwner}ModuleDefinitions.ModuleDefID = {databaseOwner}ModuleControls.ModuleDefID
+WHERE	({databaseOwner}DesktopModules.ModuleName = N'DNN_Announcements') 
+	OR	({databaseOwner}DesktopModules.ModuleName = N'DNN_Contacts') 
+	OR	({databaseOwner}DesktopModules.ModuleName = N'DNN_Discussions')
+	OR	({databaseOwner}DesktopModules.ModuleName = N'DNN_Documents')
+	OR	({databaseOwner}DesktopModules.ModuleName = N'DNN_Events')
+	OR	({databaseOwner}DesktopModules.ModuleName = N'DNN_FAQs')
+	OR	({databaseOwner}DesktopModules.ModuleName = N'DNN_Feedback')
+	OR	({databaseOwner}DesktopModules.ModuleName = N'DNN_IFrame')
+	OR	({databaseOwner}DesktopModules.ModuleName = N'DNN_Image')
+	OR	({databaseOwner}DesktopModules.ModuleName = N'DNN_Links')
+	OR	({databaseOwner}DesktopModules.ModuleName = N'DNN_NewsFeeds')
+	OR	({databaseOwner}DesktopModules.ModuleName = N'DNN_HTML')
+	OR	({databaseOwner}DesktopModules.ModuleName = N'DNN_Survey')
+	OR	({databaseOwner}DesktopModules.ModuleName = N'DNN_UserDefinedTable')
+	OR	({databaseOwner}DesktopModules.ModuleName = N'DNN_UsersOnline')
+	OR	({databaseOwner}DesktopModules.ModuleName = N'DNN_XML')
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}AddDesktopModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddDesktopModule
+    
+	@ModuleName			varchar(128),
+	@FolderName			varchar(128),
+	@FriendlyName		varchar(128),
+	@Description		varchar(2000),
+	@Version			varchar(8),
+	@IsPremium			boolean,
+	@IsAdmin			boolean,
+	@BusinessController varchar(200),
+	@SupportedFeatures	int
+
+as
+
+insert into DesktopModules (
+	ModuleName,
+	FolderName,
+	FriendlyName,
+	Description,
+	Version,
+	IsPremium,
+	IsAdmin,
+	BusinessControllerClass,
+	SupportedFeatures
+)
+values (
+	@ModuleName,
+	@FolderName,
+	@FriendlyName,
+	@Description,
+	@Version,
+	@IsPremium,
+	@IsAdmin,
+	@BusinessController,
+	@SupportedFeatures
+)
+
+select lastval()
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}UpdateDesktopModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateDesktopModule
+
+	@DesktopModuleId	int,    
+	@ModuleName			varchar(128),
+	@FolderName			varchar(128),
+	@FriendlyName		varchar(128),
+	@Description		varchar(2000),
+	@Version			varchar(8),
+	@IsPremium			boolean,
+	@IsAdmin			boolean,
+	@BusinessController varchar(200),
+	@SupportedFeatures	int
+
+as
+
+update DesktopModules
+set    
+	ModuleName    = @ModuleName,
+	FolderName    = @FolderName,
+	FriendlyName    = @FriendlyName,
+	Description     = @Description,
+	Version         = @Version,
+	IsPremium       = @IsPremium,
+	IsAdmin         = @IsAdmin,
+	BusinessControllerClass = @BusinessController,
+	SupportedFeatures    = @SupportedFeatures
+where  DesktopModuleId = @DesktopModuleId
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetDesktopModuleByName
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetDesktopModuleByFriendlyName
+
+	@FriendlyName    varchar(128)
+
+as
+
+select *
+from   DesktopModules
+where  FriendlyName = @FriendlyName
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetDesktopModuleByModuleName
+
+	@ModuleName    varchar(128)
+
+as
+
+select *
+from   DesktopModules
+where  ModuleName = @ModuleName
+
+GO
+
+ALTER TABLE {databaseOwner}ModuleDefinitions ADD
+	DefaultCacheTime int NOT NULL CONSTRAINT DF_ModuleDefinitions_DefaultCacheTime DEFAULT 0
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}AddModuleDefinition
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddModuleDefinition
+
+	@DesktopModuleId int,    
+	@FriendlyName    varchar(128),
+	@DefaultCacheTime int
+
+as
+
+insert into ModuleDefinitions (
+  DesktopModuleId,
+  FriendlyName,
+  DefaultCacheTime
+)
+values (
+  @DesktopModuleId,
+  @FriendlyName,
+  @DefaultCacheTime
+)
+
+select lastval()
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateModuleDefinition
+
+	@ModuleDefId int,    
+	@FriendlyName    varchar(128),
+	@DefaultCacheTime int
+
+as
+
+update ModuleDefinitions 
+	SET FriendlyName = @FriendlyName,
+		DefaultCacheTime = @DefaultCacheTime
+	WHERE ModuleDefId = @ModuleDefId
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetSearchModules
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSearchModules
+
+@PortalID int
+
+as
+
+select M.ModuleID,
+       M.ModuleDefID,
+       M.ModuleTitle,
+       M.AllTabs,
+       M.IsDeleted,
+       M.InheritViewPermissions,
+       M.Header,
+       M.Footer,
+       M.StartDate,
+       M.EndDate,
+       M.PortalID,
+       TM.TabModuleId,
+       TM.TabId,
+       TM.PaneName,
+       TM.ModuleOrder,
+       TM.CacheTime,
+       TM.Alignment,
+       TM.Color,
+       TM.Border,
+       TM.Visibility,
+       TM.ContainerSrc,
+       TM.DisplayTitle,
+       TM.DisplayPrint,
+       TM.DisplaySyndicate,
+       'IconFile' = case when F.FileName is null then TM.IconFile else F.Folder + F.FileName end,
+       DM.*,
+       MC.ModuleControlId,
+       MC.ControlSrc,
+       MC.ControlType,
+       MC.ControlTitle,
+       MC.HelpURL
+from Modules M
+inner join TabModules TM on M.ModuleId = TM.ModuleId
+inner join Tabs T on TM.TabId = T.TabId
+inner join ModuleDefinitions MD on M.ModuleDefId = MD.ModuleDefId
+inner join DesktopModules DM on MD.DesktopModuleId = DM.DesktopModuleId
+inner join ModuleControls MC on MD.ModuleDefId = MC.ModuleDefId
+left outer join Files F on TM.IconFile = 'fileid=' + convert(varchar,F.FileID)
+where  M.IsDeleted = 0  
+	and T.IsDeleted = 0  
+	and ControlKey is null 
+	and DM.IsAdmin = 0
+	and (DM.SupportedFeatures & 2 = 2)
+	and (T.EndDate < NOW() or T.EndDate IS NULL) 
+	and (T.StartDate > NOW() or T.StartDate IS NULL) 
+	and (M.StartDate > NOW() or M.StartDate IS NULL) 
+	and (M.EndDate < NOW() or M.EndDate IS NULL) 
+	and (NOT (DM.BusinessControllerClass IS NULL))
+	and (T.PortalID = @PortalID OR (T.PortalID IS NULL AND @PortalID Is NULL))
+order by TM.ModuleOrder
+
+GO
+
+insert into HostSettings (
+  SettingName,
+  SettingValue,
+  SettingIsSecure
+)
+values (
+  'ModuleCaching',
+  'M',
+  0
+)
+
+GO
+
+/* -- remove orphan modules: not deleted but without any tabmodule instance -- */
+DELETE {databaseOwner}modules
+FROM {databaseOwner}modules
+LEFT OUTER JOIN {databaseOwner}TabModules ON 
+	{databaseOwner}Modules.ModuleID = {databaseOwner}TabModules.ModuleID
+WHERE ({databaseOwner}Modules.PortalID IS NOT NULL AND 
+	{databaseOwner}Modules.IsDeleted = 0 AND 
+	{databaseOwner}TabModules.TabModuleID IS NULL)
+
+GO
+
+
+ALTER TABLE {databaseOwner}Schedule
+	ADD "Servers" varchar(150) NULL
+	
+GO
+
+ALTER TABLE {databaseOwner}ScheduleHistory
+	ADD "Server" varchar(150) NULL
+
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}GetSchedule
+GO
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSchedule
+	@Server varchar(150)
+AS
+SELECT S.ScheduleID, S.TypeFullName, S.TimeLapse, S.TimeLapseMeasurement,  S.RetryTimeLapse, S.RetryTimeLapseMeasurement, S.ObjectDependencies, S.AttachToEvent, S.RetainHistoryNum, S.CatchUpEnabled, S.Enabled, SH.NextStart, S.Servers
+FROM Schedule S
+LEFT JOIN ScheduleHistory SH
+ON S.ScheduleID = SH.ScheduleID
+WHERE (SH.ScheduleHistoryID = (SELECT /* TOP 1 -> add LIMIT */ S1.ScheduleHistoryID FROM ScheduleHistory S1 WHERE S1.ScheduleID = S.ScheduleID ORDER BY S1.NextStart DESC)
+OR  SH.ScheduleHistoryID IS NULL)
+AND (@Server IS NULL or S.Servers LIKE ',%' + @Server + '%,' or S.Servers IS NULL)
+GROUP BY S.ScheduleID, S.TypeFullName, S.TimeLapse, S.TimeLapseMeasurement,  S.RetryTimeLapse, S.RetryTimeLapseMeasurement, S.ObjectDependencies, S.AttachToEvent, S.RetainHistoryNum, S.CatchUpEnabled, S.Enabled, SH.NextStart, S.Servers
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetScheduleByEvent
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetScheduleByEvent
+@EventName varchar(50),
+@Server varchar(150)
+AS
+SELECT S.ScheduleID, S.TypeFullName, S.TimeLapse, S.TimeLapseMeasurement,  S.RetryTimeLapse, S.RetryTimeLapseMeasurement, S.ObjectDependencies, S.AttachToEvent, S.RetainHistoryNum, S.CatchUpEnabled, S.Enabled
+FROM {databaseOwner}Schedule S
+WHERE S.AttachToEvent = @EventName
+AND (S.Servers LIKE ',%' + @Server + '%,' or S.Servers IS NULL)
+GROUP BY S.ScheduleID, S.TypeFullName, S.TimeLapse, S.TimeLapseMeasurement,  S.RetryTimeLapse, S.RetryTimeLapseMeasurement, S.ObjectDependencies, S.AttachToEvent, S.RetainHistoryNum, S.CatchUpEnabled, S.Enabled
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}UpdateSchedule
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateSchedule
+@ScheduleID int
+,@TypeFullName varchar(200)
+,@TimeLapse int
+,@TimeLapseMeasurement varchar(2)
+,@RetryTimeLapse int
+,@RetryTimeLapseMeasurement varchar(2)
+,@RetainHistoryNum int
+,@AttachToEvent varchar(50)
+,@CatchUpEnabled boolean
+,@Enabled boolean
+,@ObjectDependencies varchar(300)
+,@Servers varchar(150)
+AS
+UPDATE {databaseOwner}Schedule
+SET TypeFullName = @TypeFullName
+,TimeLapse = @TimeLapse
+,TimeLapseMeasurement = @TimeLapseMeasurement
+,RetryTimeLapse = @RetryTimeLapse
+,RetryTimeLapseMeasurement = @RetryTimeLapseMeasurement
+,RetainHistoryNum = @RetainHistoryNum
+,AttachToEvent = @AttachToEvent
+,CatchUpEnabled = @CatchUpEnabled
+,Enabled = @Enabled
+,ObjectDependencies = @ObjectDependencies
+,Servers = @Servers
+WHERE ScheduleID = @ScheduleID
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}AddSchedule
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddSchedule
+@TypeFullName varchar(200)
+,@TimeLapse int
+,@TimeLapseMeasurement varchar(2)
+,@RetryTimeLapse int
+,@RetryTimeLapseMeasurement varchar(2)
+,@RetainHistoryNum int
+,@AttachToEvent varchar(50)
+,@CatchUpEnabled boolean
+,@Enabled boolean
+,@ObjectDependencies varchar(300)
+,@Servers varchar(150)
+AS
+INSERT INTO Schedule
+(TypeFullName
+,TimeLapse
+,TimeLapseMeasurement
+,RetryTimeLapse
+,RetryTimeLapseMeasurement
+,RetainHistoryNum
+,AttachToEvent
+,CatchUpEnabled
+,Enabled
+,ObjectDependencies
+,Servers
+)
+VALUES
+(@TypeFullName
+,@TimeLapse
+,@TimeLapseMeasurement
+,@RetryTimeLapse
+,@RetryTimeLapseMeasurement
+,@RetainHistoryNum
+,@AttachToEvent
+,@CatchUpEnabled
+,@Enabled
+,@ObjectDependencies
+,@Servers
+)
+
+
+select lastval()
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetScheduleNextTask
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetScheduleNextTask
+	@Server varchar(150)
+AS
+SELECT /* TOP 1 -> add LIMIT */ S.ScheduleID, S.TypeFullName, S.TimeLapse, S.TimeLapseMeasurement,  S.RetryTimeLapse, S.RetryTimeLapseMeasurement, S.ObjectDependencies, S.AttachToEvent, S.RetainHistoryNum, S.CatchUpEnabled, S.Enabled, SH.NextStart
+FROM Schedule S
+LEFT JOIN ScheduleHistory SH
+ON S.ScheduleID = SH.ScheduleID
+WHERE ((SH.ScheduleHistoryID = (SELECT /* TOP 1 -> add LIMIT */ S1.ScheduleHistoryID FROM ScheduleHistory S1 WHERE S1.ScheduleID = S.ScheduleID ORDER BY S1.NextStart DESC)
+OR  SH.ScheduleHistoryID IS NULL) AND S.Enabled = 1)
+AND (S.Servers LIKE ',%' + @Server + '%,' or S.Servers IS NULL)
+GROUP BY S.ScheduleID, S.TypeFullName, S.TimeLapse, S.TimeLapseMeasurement,  S.RetryTimeLapse, S.RetryTimeLapseMeasurement, S.ObjectDependencies, S.AttachToEvent, S.RetainHistoryNum, S.CatchUpEnabled, S.Enabled, SH.NextStart
+ORDER BY SH.NextStart ASC
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetScheduleByTypeFullName
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetScheduleByTypeFullName
+@TypeFullName varchar(200)
+AS
+SELECT S.ScheduleID, S.TypeFullName, S.TimeLapse, S.TimeLapseMeasurement,  S.RetryTimeLapse, S.RetryTimeLapseMeasurement, S.ObjectDependencies, S.AttachToEvent, S.RetainHistoryNum, S.CatchUpEnabled, S.Enabled, S.Servers
+FROM Schedule S
+WHERE S.TypeFullName = @TypeFullName
+GROUP BY S.ScheduleID, S.TypeFullName, S.TimeLapse, S.TimeLapseMeasurement,  S.RetryTimeLapse, S.RetryTimeLapseMeasurement, S.ObjectDependencies, S.AttachToEvent, S.RetainHistoryNum, S.CatchUpEnabled, S.Enabled, S.Servers
+GO
+
+
+DROP FUNCTION IF EXISTS {databaseOwner}AddScheduleHistory
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddScheduleHistory
+@ScheduleID int,
+@StartDate timestamp,
+@Server varchar(150)
+AS
+INSERT INTO {databaseOwner}ScheduleHistory
+(ScheduleID,
+StartDate,
+Server)
+VALUES
+(@ScheduleID,
+@StartDate,
+@Server)
+
+select lastval()
+GO
+
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetScheduleHistory
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetScheduleHistory
+@ScheduleID int
+AS
+SELECT S.ScheduleID, S.TypeFullName, SH.StartDate, SH.EndDate, SH.Succeeded, SH.LogNotes, SH.NextStart, SH.Server
+FROM {databaseOwner}Schedule S
+INNER JOIN {databaseOwner}ScheduleHistory SH
+ON S.ScheduleID = SH.ScheduleID
+WHERE S.ScheduleID = @ScheduleID or @ScheduleID = -1
+GO
+
+
+
+CREATE TABLE {databaseOwner}EventLog (
+	"LogGUID" "varchar" (36) NOT NULL ,
+	"LogTypeKey" "nvarchar" (35) NOT NULL ,
+	"LogConfigID" "int" NULL ,
+	"LogUserID" "int" NULL ,
+	"LogUserName" "nvarchar" (50) NULL ,
+	"LogPortalID" "int" NULL ,
+	"LogPortalName" "nvarchar" (100) NULL ,
+	"LogCreateDate" "timestamp" NOT NULL ,
+	"LogServerName" "nvarchar" (50) NOT NULL ,
+	"LogProperties" "text" NOT NULL ,
+	"LogNotificationPending" "boolean" NULL 
+) ON "PRIMARY" TEXTIMAGE_ON "PRIMARY"
+GO
+
+CREATE TABLE {databaseOwner}EventLogConfig (
+	"ID" "int" IDENTITY (1, 1) NOT NULL ,
+	"LogTypeKey" "nvarchar" (35) NULL ,
+	"LogTypePortalID" "int" NULL ,
+	"LoggingIsActive" "boolean" NOT NULL ,
+	"KeepMostRecent" "int" NOT NULL ,
+	"EmailNotificationIsActive" "boolean" NOT NULL ,
+	"NotificationThreshold" "int" NULL ,
+	"NotificationThresholdTime" "int" NULL ,
+	"NotificationThresholdTimeType" "int" NULL ,
+	"MailFromAddress" "nvarchar" (50) NOT NULL ,
+	"MailToAddress" "nvarchar" (50) NOT NULL 
+) ON "PRIMARY"
+GO
+
+CREATE TABLE {databaseOwner}EventLogTypes (
+	"LogTypeKey" "nvarchar" (35) NOT NULL ,
+	"LogTypeFriendlyName" "nvarchar" (50) NOT NULL ,
+	"LogTypeDescription" "nvarchar" (128) NOT NULL ,
+	"LogTypeOwner" "nvarchar" (100) NOT NULL ,
+	"LogTypeCSSClass" "nvarchar" (40) NOT NULL 
+) ON "PRIMARY"
+GO
+
+ALTER TABLE {databaseOwner}EventLog WITH NOCHECK ADD 
+	CONSTRAINT "PK_EventLogMaster" PRIMARY KEY  CLUSTERED 
+	(
+		"LogGUID"
+	)  ON "PRIMARY" 
+GO
+
+ALTER TABLE {databaseOwner}EventLogConfig WITH NOCHECK ADD 
+	CONSTRAINT "PK_EventLogConfig" PRIMARY KEY  CLUSTERED 
+	(
+		"ID"
+	)  ON "PRIMARY" 
+GO
+
+ALTER TABLE {databaseOwner}EventLogTypes WITH NOCHECK ADD 
+	CONSTRAINT "PK_EventLogTypes" PRIMARY KEY  CLUSTERED 
+	(
+		"LogTypeKey"
+	)  ON "PRIMARY" 
+GO
+
+ CREATE  UNIQUE  INDEX "LogTypeKey_LogTypePortalID" ON {databaseOwner}EventLogConfig("LogTypeKey", "LogTypePortalID") ON "PRIMARY"
+GO
+
+ALTER TABLE {databaseOwner}EventLog ADD 
+	CONSTRAINT "FK_EventLog_EventLogConfig" FOREIGN KEY 
+	(
+		"LogConfigID"
+	) REFERENCES {databaseOwner}EventLogConfig (
+		"ID"
+	)
+GO
+
+ALTER TABLE {databaseOwner}EventLogConfig ADD 
+	CONSTRAINT "FK_EventLogConfig_EventLogTypes" FOREIGN KEY 
+	(
+		"LogTypeKey"
+	) REFERENCES {databaseOwner}EventLogTypes (
+		"LogTypeKey"
+	)
+GO
+
+ALTER TABLE {databaseOwner}EventLog ADD CONSTRAINT
+	FK_EventLog_EventLogTypes FOREIGN KEY
+	(
+	LogTypeKey
+	) REFERENCES {databaseOwner}EventLogTypes
+	(
+	LogTypeKey
+	)
+GO
+
+
+
+
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddEventLog
+	@LogGUID varchar(36),
+	@LogTypeKey varchar(35),
+	@LogUserID int,
+	@LogUserName varchar(50),
+	@LogPortalID int,
+	@LogPortalName varchar(100),
+	@LogCreateDate timestamp,
+	@LogServerName varchar(50),
+	@LogProperties text,
+	@LogConfigID int
+AS
+INSERT INTO {databaseOwner}EventLog
+	(LogGUID,
+	LogTypeKey,
+	LogUserID,
+	LogUserName,
+	LogPortalID,
+	LogPortalName,
+	LogCreateDate,
+	LogServerName,
+	LogProperties,
+	LogConfigID)
+VALUES
+	(@LogGUID,
+	@LogTypeKey,
+	@LogUserID,
+	@LogUserName,
+	@LogPortalID,
+	@LogPortalName,
+	@LogCreateDate,
+	@LogServerName,
+	@LogProperties,
+	@LogConfigID)
+
+DECLARE @NotificationActive boolean
+DECLARE @NotificationThreshold boolean
+DECLARE @ThresholdQueue int
+DECLARE @NotificationThresholdTime int
+DECLARE @NotificationThresholdTimeType int
+DECLARE @MinDateTime timestamp
+DECLARE @CurrentDateTime timestamp
+
+SET @CurrentDateTime = NOW()
+
+
+SELECT /* TOP 1 -> add LIMIT */ @NotificationActive = EmailNotificationIsActive,
+	@NotificationThreshold = NotificationThreshold,
+	@NotificationThresholdTime = NotificationThresholdTime,
+	@NotificationThresholdTimeType = @NotificationThresholdTimeType,
+	@MinDateTime = 
+		CASE
+			 --seconds
+			WHEN NotificationThresholdTimeType=1 THEN DateAdd(second, NotificationThresholdTime * -1, @CurrentDateTime)
+			--minutes
+			WHEN NotificationThresholdTimeType=2  THEN DateAdd(minute, NotificationThresholdTime * -1, @CurrentDateTime)
+			--hours
+			WHEN NotificationThresholdTimeType=3  THEN DateAdd(Hour, NotificationThresholdTime * -1, @CurrentDateTime)
+			--days
+			WHEN NotificationThresholdTimeType=4  THEN DateAdd(Day, NotificationThresholdTime * -1, @CurrentDateTime)
+		END
+FROM {databaseOwner}EventLogConfig
+WHERE ID = @LogConfigID
+
+IF @NotificationActive=1
+BEGIN
+	
+	SELECT @ThresholdQueue = COUNT(*)
+	FROM {databaseOwner}EventLog
+	INNER JOIN {databaseOwner}EventLogConfig
+	ON {databaseOwner}EventLog.LogConfigID = {databaseOwner}EventLogConfig.ID
+	WHERE LogCreateDate > @MinDateTime
+DO $ BEGIN RAISE NOTICE %; END $; -- 'MinDateTime=' + convert(varchar(20), @MinDateTime)
+DO $ BEGIN RAISE NOTICE %; END $; -- 'ThresholdQueue=' + convert(varchar(20), @ThresholdQueue)
+DO $ BEGIN RAISE NOTICE %; END $; -- 'NotificationThreshold=' + convert(varchar(20), @NotificationThreshold)
+
+	IF @ThresholdQueue > @NotificationThreshold
+	BEGIN
+		UPDATE {databaseOwner}EventLog
+		SET LogNotificationPending = 1 
+		WHERE LogConfigID = @LogConfigID
+		AND LogNotificationPending IS NULL		
+		AND LogCreateDate > @MinDateTime
+	END
+END
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddEventLogConfig
+	@LogTypeKey varchar(35),
+	@LogTypePortalID int,
+	@LoggingIsActive boolean,
+	@KeepMostRecent int,
+	@EmailNotificationIsActive boolean,
+	@NotificationThreshold int,
+	@NotificationThresholdTime int,
+	@NotificationThresholdTimeType int,
+	@MailFromAddress varchar(50),
+	@MailToAddress varchar(50)
+AS
+INSERT INTO {databaseOwner}EventLogConfig
+	(LogTypeKey,
+	LogTypePortalID,
+	LoggingIsActive,
+	KeepMostRecent,
+	EmailNotificationIsActive,
+	NotificationThreshold,
+	NotificationThresholdTime,
+	NotificationThresholdTimeType,
+	MailFromAddress,
+	MailToAddress)
+VALUES
+	(@LogTypeKey,
+	@LogTypePortalID,
+	@LoggingIsActive,
+	@KeepMostRecent,
+	@EmailNotificationIsActive,
+	@NotificationThreshold,
+	@NotificationThresholdTime,
+	@NotificationThresholdTimeType,
+	@MailFromAddress,
+	@MailToAddress)
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteEventLog
+	@LogGUID varchar(36)
+AS
+DELETE FROM {databaseOwner}EventLog
+WHERE LogGUID = @LogGUID or @LogGUID IS NULL
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteEventLogConfig
+	@ID int
+AS
+DELETE FROM {databaseOwner}EventLogConfig
+WHERE ID = @ID
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetEventLog
+	@PortalID int,
+	@LogTypeKey varchar(35)
+AS
+SELECT {databaseOwner}EventLog.*
+FROM {databaseOwner}EventLog
+INNER JOIN {databaseOwner}EventLogConfig
+ON {databaseOwner}EventLog.LogConfigID = {databaseOwner}EventLogConfig.ID
+WHERE (LogPortalID = @PortalID or @PortalID IS NULL)
+AND ({databaseOwner}EventLog.LogTypeKey = @LogTypeKey or @LogTypeKey IS NULL)
+ORDER BY LogCreateDate DESC
+
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetEventLogByLogGUID
+	@LogGUID varchar(36)
+AS
+SELECT *
+FROM {databaseOwner}EventLog
+WHERE (LogGUID = @LogGUID)
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetEventLogConfig
+	@ID int
+AS
+SELECT *
+FROM {databaseOwner}EventLogConfig
+WHERE (ID = @ID or @ID IS NULL)
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetEventLogType
+AS
+SELECT *
+FROM {databaseOwner}EventLogTypes
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateEventLogConfig
+	@ID int,
+	@LogTypeKey varchar(35),
+	@LogTypePortalID int,
+	@LoggingIsActive boolean,
+	@KeepMostRecent int,
+	@EmailNotificationIsActive boolean,
+	@NotificationThreshold int,
+	@NotificationThresholdTime int,
+	@NotificationThresholdTimeType int,
+	@MailFromAddress varchar(50),
+	@MailToAddress varchar(50)
+AS
+UPDATE {databaseOwner}EventLogConfig
+SET 	LogTypeKey = @LogTypeKey,
+	LogTypePortalID = @LogTypePortalID,
+	LoggingIsActive = @LoggingIsActive,
+	KeepMostRecent = @KeepMostRecent,
+	EmailNotificationIsActive = @EmailNotificationIsActive,
+	NotificationThreshold = @NotificationThreshold,
+	NotificationThresholdTime = @NotificationThresholdTime,
+	NotificationThresholdTimeType = @NotificationThresholdTimeType,
+	MailFromAddress = @MailFromAddress,
+	MailToAddress = @MailToAddress
+WHERE	ID = @ID
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}PurgeEventLog
+AS
+DELETE FROM {databaseOwner}EventLog
+FROM {databaseOwner}EventLogConfig elc
+WHERE 
+    (
+    SELECT COUNT(*)
+    FROM {databaseOwner}EventLog el
+    WHERE el.LogConfigID = elc.ID
+	and {databaseOwner}EventLog.LogTypeKey = el.LogTypeKey
+	and el.LogCreateDate >= {databaseOwner}EventLog.LogCreateDate
+    ) > elc.KeepMostRecent
+AND elc.KeepMostRecent<>-1
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddEventLogType
+	@LogTypeKey varchar(35),
+	@LogTypeFriendlyName varchar(50),
+	@LogTypeDescription varchar(128),
+	@LogTypeOwner varchar(100),
+	@LogTypeCSSClass varchar(40)
+AS
+	INSERT INTO {databaseOwner}EventLogTypes
+	(LogTypeKey,
+	LogTypeFriendlyName,
+	LogTypeDescription,
+	LogTypeOwner,
+	LogTypeCSSClass)
+VALUES
+	(@LogTypeKey,
+	@LogTypeFriendlyName,
+	@LogTypeDescription,
+	@LogTypeOwner,
+	@LogTypeCSSClass)	
+	
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateEventLogType
+	@LogTypeKey varchar(35),
+	@LogTypeFriendlyName varchar(50),
+	@LogTypeDescription varchar(128),
+	@LogTypeOwner varchar(100),
+	@LogTypeCSSClass varchar(40)
+AS
+UPDATE {databaseOwner}EventLogTypes
+	SET LogTypeFriendlyName = @LogTypeFriendlyName,
+	LogTypeDescription = @LogTypeDescription,
+	LogTypeOwner = @LogTypeOwner,
+	LogTypeCSSClass = @LogTypeCSSClass
+WHERE	LogTypeKey = @LogTypeKey
+	
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteEventLogType
+	@LogTypeKey varchar(35)
+AS
+DELETE FROM {databaseOwner}EventLogTypes
+WHERE	LogTypeKey = @LogTypeKey
+	
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetEventLogPendingNotifConfig
+AS
+
+SELECT 	COUNT(*) as PendingNotifs,
+	elc.ID,
+	elc.LogTypeKey, 
+	elc.LogTypePortalID, 
+	elc.LoggingIsActive,
+	elc.KeepMostRecent,
+	elc.EmailNotificationIsActive,
+	elc.NotificationThreshold,
+	elc.NotificationThresholdTime,
+	elc.NotificationThresholdTimeType,
+	elc.MailToAddress, 
+	elc.MailFromAddress
+FROM {databaseOwner}EventLogConfig elc
+INNER JOIN {databaseOwner}EventLog
+ON {databaseOwner}EventLog.LogConfigID = elc.ID
+WHERE {databaseOwner}EventLog.LogNotificationPending = 1
+GROUP BY elc.ID,
+	elc.LogTypeKey, 
+	elc.LogTypePortalID, 
+	elc.LoggingIsActive,
+	elc.KeepMostRecent,
+	elc.EmailNotificationIsActive,
+	elc.NotificationThreshold,
+	elc.NotificationThresholdTime,
+	elc.NotificationThresholdTimeType,
+	elc.MailToAddress, 
+	elc.MailFromAddress
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetEventLogPendingNotif
+	@LogConfigID int
+AS
+SELECT *
+FROM {databaseOwner}EventLog
+WHERE LogNotificationPending = 1
+AND LogConfigID = @LogConfigID
+
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateEventLogPendingNotif
+	@LogConfigID int
+AS
+UPDATE {databaseOwner}EventLog
+SET LogNotificationPending = 0
+WHERE LogNotificationPending = 1
+AND LogConfigID = @LogConfigID
+
+GO
+
+INSERT INTO {databaseOwner}HostSettings
+	VALUES (N'EnableModuleOnLineHelp',N'Y', 0)
+GO
+
+INSERT INTO {databaseOwner}HostSettings
+	VALUES (N'HelpURL',N'http://www.dotnetnuke.com/default.aspx?tabid=787', 0)
+GO
+
+ALTER TABLE {databaseOwner}Vendors ADD
+	Keywords2 text NULL
+GO
+
+update {databaseOwner}Vendors
+set Keywords2 = Keywords
+GO
+
+ALTER TABLE {databaseOwner}Vendors
+	DROP COLUMN Keywords
+GO
+
+ALTER TABLE {databaseOwner}Vendors ADD
+	Keywords text NULL
+GO
+
+update {databaseOwner}Vendors
+set Keywords = Keywords2
+GO
+
+ALTER TABLE {databaseOwner}Vendors
+	DROP COLUMN Keywords2
+GO
+
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

@@ -1,0 +1,69 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+
+IF EXISTS (SELECT * FROM sys.Procedures WHERE object_id = to_regclass(N'{databaseOwner}"CoreMessaging_GetNextMessagesForDigestDispatch"'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"CoreMessaging_GetNextMessagesForDigestDispatch";
+GO
+
+IF EXISTS (SELECT * FROM sys.Procedures WHERE object_id = to_regclass(N'"dbo"."CoreMessaging_GetNextMessagesForDigestDispatch"'))
+    DROP FUNCTION IF EXISTS "dbo"."CoreMessaging_GetNextMessagesForDigestDispatch";
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"CoreMessaging_GetNextMessagesForDigestDispatch"
+    @Frequency         INT,
+    @SchedulerInstance uuid,
+    @BatchSize         INT
+AS 
+BEGIN
+    UPDATE R
+     SET   "EmailSchedulerInstance" = @SchedulerInstance,
+           "LastModifiedOnDate"     = NOW()
+     FROM  {databaseOwner}"CoreMessaging_MessageRecipients" R
+     JOIN  (SELECT TOP (@BatchSize)
+                   UserID
+             FROM  {databaseOwner}"vw_MessagesForDispatch" 
+             WHERE "EmailSchedulerInstance" IS NULL
+             AND   "EmailFrequency" = @Frequency
+             GROUP BY UserID
+             ORDER BY UserID) D ON R.UserID = D.UserID 
+
+    SELECT M."PortalID",
+           M."NotificationTypeID",
+           M."To",
+           M."From",
+           M."Subject",
+           M."Body",
+           M."SenderUserID",
+           M."ExpirationDate",
+           M."Context",
+           R."RecipientID",
+           R."MessageID",
+           R."UserID"
+     FROM  {databaseOwner}"CoreMessaging_MessageRecipients" R
+     JOIN  {databaseOwner}"CoreMessaging_Messages"          M ON R.MessageID = M.MessageID
+     WHERE "EmailSent" = 0 -- Filter these 4 columms to use proper index
+       AND "Read"      = 0
+       AND "Archived"  = 0
+       AND "EmailSchedulerInstance" = @SchedulerInstance
+     ORDER BY --"PortalID",
+              "UserID",
+              "RecipientID" DESC
+END; -- Procedure
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

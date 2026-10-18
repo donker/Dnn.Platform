@@ -1,0 +1,46 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* fix security issue with vendor management */
+update {databaseOwner}ModuleControls
+set    ControlType = 1
+where  ControlSrc = 'Admin/Vendors/EditVendors.ascx'
+GO
+
+/* remove orphaned users which will appear as SuperUsers in Host / SuperUsers Accounts */
+delete
+from   {databaseOwner}Users
+where  UserID in ( select {databaseOwner}Users.UserID
+  from   {databaseOwner}Users
+  left outer join {databaseOwner}UserPortals on {databaseOwner}Users.UserID = {databaseOwner}UserPortals.UserID
+  where  IsSuperUser = 0
+  and {databaseOwner}UserPortals.PortalID is null )
+GO
+
+/* remove any double slashes which may have been created by upgrades */
+update {databaseOwner}Folders
+set    FolderPath = REPLACE(FolderPath, '//', '/')
+GO
+
+/* make site wizard visible in admin menu */
+update {databaseOwner}Tabs
+set    IsVisible = 1
+where  TabName = 'Site Wizard'
+and    TabOrder > 10000
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

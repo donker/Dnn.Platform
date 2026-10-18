@@ -1,0 +1,368 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* Fix Source for User Accounts Module */
+/***************************************/
+
+UPDATE {databaseOwner}ModuleControls
+	SET ControlSrc = 'Admin/Users/ManageUsers.ascx'
+	WHERE ControlTitle = 'User Account'
+		AND ControlSrc = 'Admin/Security/Register.ascx'
+GO
+
+/* Update Folder Permissions */
+/*****************************/
+
+DECLARE @ReadPermissionID	int
+DECLARE @WritePermissionID	int
+DECLARE @AdminRoleID		int
+DECLARE @PortalID			int
+
+/* get the PermissionID for READ permissions on the SYSTEM_FOLDER */
+SELECT @ReadPermissionID = PermissionID
+FROM   {databaseOwner}Permission
+WHERE  PermissionCode = 'SYSTEM_FOLDER' AND PermissionKey = 'READ'
+
+/* get the PermissionID for WRITE permissions on the SYSTEM_FOLDER */
+SELECT @WritePermissionID = PermissionID
+FROM   {databaseOwner}Permission
+WHERE  PermissionCode = 'SYSTEM_FOLDER' AND PermissionKey = 'WRITE'
+
+--Iterate through each portal
+SELECT @PortalID = min(PortalID)
+FROM   {databaseOwner}Portals
+WHILE @PortalID is not null
+BEGIN
+
+	/* get the Administrator Role ID */
+	SELECT @AdminRoleID = AdministratorRoleID
+		FROM {databaseOwner}Portals
+		WHERE PortalID = @PortalID	
+
+	/* remove any records which already exist to avoid a duplicate key error on the insert */
+	DELETE
+		FROM   {databaseOwner}FolderPermission
+		WHERE  (PermissionID = @ReadPermissionID AND RoleID = @AdminRoleID)
+			OR  (PermissionID = @WritePermissionID AND RoleID = @AdminRoleID)
+
+	/* give Administrators READ access to unsecure folders */
+	INSERT INTO {databaseOwner}FolderPermission
+		SELECT FolderID, @ReadPermissionID, @AdminRoleID, 1
+		FROM {databaseOwner}Folders
+		WHERE PortalID = @PortalID
+
+	/* give Administrators WRITE access to unsecure folders */
+	INSERT INTO {databaseOwner}FolderPermission
+		SELECT FolderID, @WritePermissionID, @AdminRoleID, 1
+		FROM {databaseOwner}Folders
+		WHERE PortalID = @PortalID
+
+	SELECT @PortalID = min(PortalID)
+		FROM   {databaseOwner}Portals
+		WHERE  PortalID > @PortalID
+END
+
+GO
+
+/* Change ProfilePropertyDefinition to use NULL instead of -1 for the Host Portal */
+/**********************************************************************************/
+
+ALTER TABLE {databaseOwner}ProfilePropertyDefinition
+	ALTER COLUMN PortalID int NULL
+GO
+
+UPDATE {databaseOwner}ProfilePropertyDefinition
+	SET PortalId = NULL
+	WHERE PortalId = -1
+GO
+	
+IF NOT EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'FK_ProfilePropertyDefinition_Portals') AND 0 = 1)
+	ALTER TABLE {databaseOwner}ProfilePropertyDefinition 
+		ADD CONSTRAINT FK_ProfilePropertyDefinition_Portals FOREIGN KEY (PortalID) REFERENCES {databaseOwner}Portals (PortalID) ON DELETE CASCADE	
+GO
+
+/* Update AddPropertyDefinition */
+/********************************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}AddPropertyDefinition') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}AddPropertyDefinition
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddPropertyDefinition
+	@PortalId int,
+	@ModuleDefId int,
+	@DataType int,
+	@DefaultValue varchar(50),
+	@PropertyCategory varchar(50),
+	@PropertyName varchar(50),
+	@Required boolean,
+	@ValidationExpression varchar(100),
+	@ViewOrder int,
+	@Visible boolean,
+    @Length int
+
+AS
+DECLARE @PropertyDefinitionId int
+
+SELECT @PropertyDefinitionId = PropertyDefinitionId
+	FROM   {databaseOwner}ProfilePropertyDefinition
+	WHERE  (PortalId = @PortalId OR (PortalId IS NULL AND @PortalId IS NULL))
+		AND PropertyName = @PropertyName
+
+IF @PropertyDefinitionId is null
+	BEGIN
+		INSERT INTO {databaseOwner}ProfilePropertyDefinition	(
+				PortalId,
+				ModuleDefId,
+				Deleted,
+				DataType,
+				DefaultValue,
+				PropertyCategory,
+				PropertyName,
+				Required,
+				ValidationExpression,
+				ViewOrder,
+				Visible,
+				Length
+			)
+			VALUES	(
+				@PortalId,
+				@ModuleDefId,
+				0,
+				@DataType,
+				@DefaultValue,
+				@PropertyCategory,
+				@PropertyName,
+				@Required,
+				@ValidationExpression,
+				@ViewOrder,
+				@Visible,
+				@Length
+			)
+
+		SELECT @PropertyDefinitionId = lastval()
+	END
+ELSE
+	BEGIN
+		UPDATE {databaseOwner}ProfilePropertyDefinition 
+			SET DataType = @DataType,
+				ModuleDefId = @ModuleDefId,
+				DefaultValue = @DefaultValue,
+				PropertyCategory = @PropertyCategory,
+				Required = @Required,
+				ValidationExpression = @ValidationExpression,
+				ViewOrder = @ViewOrder,
+				Deleted = 0,
+				Visible = @Visible,
+				Length = @Length
+			WHERE PropertyDefinitionId = @PropertyDefinitionId
+	END
+	
+SELECT @PropertyDefinitionId
+
+GO
+
+/* Update GetPropertyDefinitionsByCategory */
+/*******************************************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}GetPropertyDefinitionsByCategory') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}GetPropertyDefinitionsByCategory
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPropertyDefinitionsByCategory
+	@PortalID	int,
+	@Category	varchar(50)
+
+AS
+SELECT	*
+	FROM	{databaseOwner}ProfilePropertyDefinition
+	WHERE  (PortalId = @PortalId OR (PortalId IS NULL AND @PortalId IS NULL))
+		AND PropertyCategory = @Category
+	ORDER BY ViewOrder
+
+GO
+
+/* Update GetPropertyDefinitionByName */
+/**************************************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}GetPropertyDefinitionByName') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}GetPropertyDefinitionByName
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPropertyDefinitionByName
+	@PortalID	int,
+	@Name		varchar(50)
+
+AS
+SELECT	*
+	FROM	{databaseOwner}ProfilePropertyDefinition
+	WHERE  (PortalId = @PortalId OR (PortalId IS NULL AND @PortalId IS NULL))
+		AND PropertyName = @Name
+	ORDER BY ViewOrder
+
+GO
+
+/* Update GetPropertyDefinitionsByPortal */
+/*****************************************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}GetPropertyDefinitionsByPortal') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}GetPropertyDefinitionsByPortal
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPropertyDefinitionsByPortal
+
+	@PortalID	int
+
+AS
+SELECT	{databaseOwner}ProfilePropertyDefinition.*
+	FROM	{databaseOwner}ProfilePropertyDefinition
+	WHERE  (PortalId = @PortalId OR (PortalId IS NULL AND @PortalId IS NULL))
+		AND Deleted = 0
+	ORDER BY ViewOrder
+
+GO
+
+/* Fix GetUsersByProfileProperty */
+/*********************************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}GetUsersByProfileProperty') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}GetUsersByProfileProperty
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUsersByProfileProperty"
+    @PortalId		int,
+    @PropertyName   varchar(256),
+    @PropertyValue  varchar(256),
+    @PageIndex      int,
+    @PageSize       int
+AS
+BEGIN
+    -- Set the page bounds
+    DECLARE @PageLowerBound INT
+    DECLARE @PageUpperBound INT
+    SET @PageLowerBound = @PageSize * @PageIndex
+    SET @PageUpperBound = @PageSize - 1 + @PageLowerBound
+
+    -- Create a temp table TO store the select results
+    CREATE TABLE #PageIndexForUsers
+    (
+        IndexId int IDENTITY (0, 1) NOT NULL,
+        UserId int
+    )
+
+    -- Insert into our temp table
+    INSERT INTO #PageIndexForUsers (UserId)
+        SELECT U.UserId 
+		FROM   {databaseOwner}ProfilePropertyDefinition P
+			INNER JOIN {databaseOwner}UserProfile UP ON P.PropertyDefinitionID = UP.PropertyDefinitionID 
+			INNER JOIN {databaseOwner}Users U ON UP.UserID = U.UserID
+		WHERE (PropertyName = @PropertyName) AND (PropertyValue LIKE @PropertyValue OR PropertyText LIKE @PropertyValue )
+			AND (P.Portalid = @PortalId OR (P.PortalId Is Null AND @PortalId is null ))
+		ORDER BY U.DisplayName
+
+    SELECT  *
+    FROM	{databaseOwner}vw_Users u, 
+			#PageIndexForUsers p
+    WHERE  u.UserId = p.UserId
+			AND ( PortalId = @PortalId OR (PortalId Is Null AND @PortalId is null ))
+			AND p.IndexId >= @PageLowerBound AND p.IndexId <= @PageUpperBound
+		ORDER BY U.DisplayName
+
+    SELECT  TotalRecords = COUNT(*)
+    FROM    #PageIndexForUsers
+
+END
+GO
+
+/* Add New  GetUserRoles */
+/*************************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}GetUserRoles') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}GetUserRoles
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUserRoles"
+    
+@PortalId  int,
+@UserId    int
+
+AS
+
+SELECT     
+	UR.UserRoleID, 
+	U.UserID, 
+	U.DisplayName, 
+	U.Email, 
+	UR.EffectiveDate, 
+    UR.ExpiryDate, 
+	UR.IsTrialUsed
+FROM {databaseOwner}UserRoles UR
+	INNER JOIN {databaseOwner}Users U ON UR.UserID = U.UserID 
+	INNER JOIN {databaseOwner}Roles R ON UR.RoleID = R.RoleID 
+WHERE
+	U.UserID = @UserId AND R.PortalID = @PortalId
+GO
+
+/* Fix GetAllUsers */
+/*******************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}GetAllUsers') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetAllUsers"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetAllUsers"
+
+    @PortalId		int,
+    @PageIndex      int,
+    @PageSize       int
+AS
+BEGIN
+    -- Set the page bounds
+    DECLARE @PageLowerBound INT
+    DECLARE @PageUpperBound INT
+    SET @PageLowerBound = @PageSize * @PageIndex
+    SET @PageUpperBound = @PageSize - 1 + @PageLowerBound
+
+    -- Create a temp table TO store the select results
+    CREATE TABLE #PageIndexForUsers
+    (
+        IndexId int IDENTITY (0, 1) NOT NULL,
+        UserId int
+    )
+
+    -- Insert into our temp table
+    INSERT INTO #PageIndexForUsers (UserId)
+        SELECT UserId FROM	{databaseOwner}vw_Users 
+		WHERE (PortalId = @PortalId OR (PortalId Is Null AND @PortalId is null ))
+		ORDER BY FirstName + ' ' + LastName
+
+    SELECT  *
+    FROM	{databaseOwner}vw_Users u, 
+			#PageIndexForUsers p
+    WHERE  u.UserId = p.UserId 
+		AND (PortalId = @PortalId OR (PortalId Is Null AND @PortalId is null ))
+        AND p.IndexId >= @PageLowerBound AND p.IndexId <= @PageUpperBound
+	ORDER BY FirstName + ' ' + LastName
+
+    SELECT  TotalRecords = COUNT(*)
+    FROM    #PageIndexForUsers
+
+END
+GO
+
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

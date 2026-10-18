@@ -1,0 +1,33 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+INSERT INTO {databaseOwner}Schedule VALUES ('DotNetNuke.Services.FileSystem.SynchronizeFileSystem, DOTNETNUKE', 1, 'h', 2, 'h', 10, '', 0, 1, 'FileSystemUtils')
+GO
+
+ALTER TABLE {databaseOwner}PortalAlias ADD CONSTRAINT
+	IX_PortalAlias UNIQUE NONCLUSTERED 
+	(
+	HTTPAlias
+	) ON "PRIMARY"
+
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/
+
+
+
+

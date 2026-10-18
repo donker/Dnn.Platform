@@ -1,0 +1,177 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* Update GetSkins */
+/*************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetSkins"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetSkins"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetSkins"
+
+    @PortalID		int
+
+AS
+    SELECT *
+    FROM	{databaseOwner}Skins
+    WHERE   ( PortalID is null or PortalID = @PortalID )
+    ORDER BY PortalID desc
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetBanner
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetBanner
+
+@BannerId int,
+@VendorId int,
+@PortalID int
+
+as
+
+select B.BannerId,
+       B.VendorId,
+       'ImageFile' = case when F.FileName is null then B.ImageFile else F.Folder + F.FileName end,
+       B.BannerName,
+       B.Impressions,
+       B.CPM,
+       B.Views,
+       B.ClickThroughs,
+       B.StartDate,
+       B.EndDate,
+       'CreatedByUser' = U.FirstName + ' ' + U.LastName,
+       B.CreatedDate,
+       B.BannerTypeId,
+       B.Description,
+       B.GroupName,
+       B.Criteria,
+       B.URL,        
+       B.Width,
+       B.Height
+from   {databaseOwner}Banners B 
+inner join {databaseOwner}Vendors V ON B.VendorId = V.VendorId 
+left outer join {databaseOwner}Users U ON B.CreatedByUser = U.UserID
+left outer join {databaseOwner}Files F on B.ImageFile = 'FileId=' + convert(varchar,F.FileID)
+where  B.BannerId = @BannerId
+and    B.VendorId = @VendorId
+GO
+
+update {databaseOwner}HostSettings
+set    SettingValue = 'docx,xlsx,pptx,' + SettingValue
+where  SettingName = 'FileExtensions'
+GO
+
+DROP INDEX {databaseOwner}ScheduleHistory.IX_ScheduleHistory
+GO
+
+
+CREATE NONCLUSTERED INDEX IX_ScheduleHistory_NextStart ON {databaseOwner}ScheduleHistory
+	(
+	ScheduleID,
+	NextStart
+	) ON "PRIMARY"
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetSchedule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSchedule
+
+@Server varchar(150)
+
+AS
+
+SELECT S.ScheduleID, 
+       S.TypeFullName, 
+       S.TimeLapse, 
+       S.TimeLapseMeasurement,  
+       S.RetryTimeLapse, 
+       S.RetryTimeLapseMeasurement, 
+       S.ObjectDependencies, 
+       S.AttachToEvent, 
+       S.RetainHistoryNum, 
+       S.CatchUpEnabled, 
+       S.Enabled, 
+       SH.NextStart, 
+       S.Servers
+FROM {databaseOwner}Schedule S
+LEFT JOIN {databaseOwner}ScheduleHistory SH ON S.ScheduleID = SH.ScheduleID
+WHERE (SH.ScheduleHistoryID = (SELECT /* TOP 1 -> add LIMIT */ S1.ScheduleHistoryID FROM ScheduleHistory S1 WHERE S1.ScheduleID = S.ScheduleID ORDER BY S1.NextStart DESC) OR SH.ScheduleHistoryID IS NULL)
+AND (@Server IS NULL or S.Servers LIKE ',%' + @Server + '%,' or S.Servers IS NULL)
+GROUP BY S.ScheduleID, S.TypeFullName, S.TimeLapse, S.TimeLapseMeasurement, S.RetryTimeLapse, S.RetryTimeLapseMeasurement, S.ObjectDependencies, S.AttachToEvent, S.RetainHistoryNum, S.CatchUpEnabled, S.Enabled, SH.NextStart, S.Servers
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetScheduleNextTask
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetScheduleNextTask
+
+@Server varchar(150)
+
+AS
+
+SELECT /* TOP 1 -> add LIMIT */ S.ScheduleID, 
+       S.TypeFullName, 
+       S.TimeLapse, 
+       S.TimeLapseMeasurement,  
+       S.RetryTimeLapse, 
+       S.RetryTimeLapseMeasurement, 
+       S.ObjectDependencies, 
+       S.AttachToEvent, 
+       S.RetainHistoryNum, 
+       S.CatchUpEnabled, 
+       S.Enabled, 
+       SH.NextStart
+FROM {databaseOwner}Schedule S
+LEFT JOIN {databaseOwner}ScheduleHistory SH ON S.ScheduleID = SH.ScheduleID
+WHERE ((SH.ScheduleHistoryID = (SELECT /* TOP 1 -> add LIMIT */ S1.ScheduleHistoryID FROM ScheduleHistory S1 WHERE S1.ScheduleID = S.ScheduleID ORDER BY S1.NextStart DESC) OR SH.ScheduleHistoryID IS NULL) AND S.Enabled = 1) 
+AND (S.Servers LIKE ',%' + @Server + '%,' or S.Servers IS NULL)
+GROUP BY S.ScheduleID, S.TypeFullName, S.TimeLapse, S.TimeLapseMeasurement, S.RetryTimeLapse, S.RetryTimeLapseMeasurement, S.ObjectDependencies, S.AttachToEvent, S.RetainHistoryNum, S.CatchUpEnabled, S.Enabled, SH.NextStart
+ORDER BY SH.NextStart ASC
+
+GO
+
+CREATE NONCLUSTERED INDEX IX_ScheduleHistory_StartDate ON {databaseOwner}ScheduleHistory
+	(
+	ScheduleID,
+	StartDate
+	) ON "PRIMARY"
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}PurgeScheduleHistory
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}PurgeScheduleHistory
+
+AS
+
+DELETE FROM {databaseOwner}ScheduleHistory
+FROM {databaseOwner}Schedule s
+WHERE (
+  SELECT COUNT(*) 
+  FROM {databaseOwner}ScheduleHistory sh
+  WHERE sh.ScheduleID = ScheduleHistory.ScheduleID
+  AND sh.StartDate >= ScheduleHistory.StartDate
+) > s.RetainHistoryNum
+AND s.RetainHistoryNum <> -1
+AND s.ScheduleID = ScheduleHistory.ScheduleID
+
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

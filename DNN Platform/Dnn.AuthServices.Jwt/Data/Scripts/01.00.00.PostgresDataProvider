@@ -1,0 +1,183 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/************************************************************
+ ***** TABLE: JsonWebTokens
+ ************************************************************/
+IF to_regclass(N'{databaseOwner}JsonWebTokens', N'U') IS NULL
+BEGIN
+	CREATE TABLE {databaseOwner}"JsonWebTokens"
+	(
+		"TokenId"           VARCHAR(36) NOT NULL,   -- this is not a unicode string!
+		"UserId"            INT NOT NULL,
+		"CreatedOn"         timestamp DEFAULT (timezone('utc', now())),
+		"RenewCount"        INT DEFAULT (0),
+		"TokenExpiry"       timestamp NOT NULL, -- access token expiry UTC timestamp
+		"RenewalExpiry"     timestamp NOT NULL, -- renewal token expiry UTC timestamp
+		"TokenHash"         VARCHAR(96) NOT NULL,   -- access token SHA1 (for validation)
+		"RenewalHash"       VARCHAR(96) NOT NULL,   -- renewal token SHA1 (for validation)
+		CONSTRAINT "PK_JsonWebTokens" PRIMARY KEY ("TokenId")
+	)
+
+	CREATE NONCLUSTERED INDEX "IX_JsonWebTokens_UsertId"
+		ON {databaseOwner}"JsonWebTokens" ("UserId")
+
+	CREATE NONCLUSTERED INDEX "IX_JsonWebTokens_RenewalExpiry"
+		ON {databaseOwner}"JsonWebTokens" ("RenewalExpiry")
+END
+GO
+
+/************************************************************
+ ***** SPROC: JsonWebTokens_GetById
+ ************************************************************/
+IF to_regclass(N'{databaseOwner}"JsonWebTokens_GetById"', N'P') IS NULL
+	EXEC('CREATE OR REPLACE FUNCTION {databaseOwner}"JsonWebTokens_GetById" AS BEGIN SELECT 1 END');
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"JsonWebTokens_GetById"
+	@TokenId VARCHAR(36)
+AS
+BEGIN
+	SELECT "TokenId",
+		   "UserId",
+		   "RenewCount",
+		   "TokenExpiry",
+		   "RenewalExpiry",
+		   "TokenHash",
+		   "RenewalHash"
+	FROM {databaseOwner}"JsonWebTokens"
+	WHERE TokenId=@TokenId
+END
+GO
+
+/************************************************************
+ ***** SPROC: JsonWebTokens_GetUserTokens
+ ************************************************************/
+IF to_regclass(N'{databaseOwner}"JsonWebTokens_GetUserTokens"', N'P') IS NULL
+	EXEC('CREATE OR REPLACE FUNCTION {databaseOwner}"JsonWebTokens_GetUserTokens" AS BEGIN SELECT 1 END');
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"JsonWebTokens_GetUserTokens"
+	@UserId INT
+AS
+BEGIN
+	SELECT *
+	FROM {databaseOwner}"JsonWebTokens"
+	WHERE UserId=@UserId
+END
+GO
+
+/************************************************************
+ ***** SPROC: JsonWebTokens_Add
+ ************************************************************/
+IF to_regclass(N'{databaseOwner}"JsonWebTokens_Add"', N'P') IS NULL
+	EXEC('CREATE OR REPLACE FUNCTION {databaseOwner}"JsonWebTokens_Add" AS BEGIN SELECT 1 END');
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"JsonWebTokens_Add"
+	@TokenId VARCHAR(36),
+	@UserId INT,
+	@TokenExpiry timestamp,
+	@RenewalExpiry timestamp,
+	@TokenHash VARCHAR(96),
+	@RenewalHash VARCHAR(96)
+AS
+BEGIN
+	INSERT INTO {databaseOwner}"JsonWebTokens" (
+		TokenId,
+		UserId,
+		TokenExpiry,
+		RenewalExpiry,
+		TokenHash,
+		RenewalHash)
+	VALUES (
+		@TokenId,
+		@UserId,
+		@TokenExpiry,
+		@RenewalExpiry,
+		@TokenHash,
+		@RenewalHash)
+END
+GO
+
+/************************************************************
+ ***** SPROC: JsonWebTokens_Update
+ ************************************************************/
+IF to_regclass(N'{databaseOwner}"JsonWebTokens_Update"', N'P') IS NULL
+	EXEC('CREATE OR REPLACE FUNCTION {databaseOwner}"JsonWebTokens_Update" AS BEGIN SELECT 1 END');
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"JsonWebTokens_Update"
+	@TokenId VARCHAR(36),
+	@TokenExpiry timestamp,
+	@TokenHash VARCHAR(96)
+AS
+BEGIN
+	UPDATE {databaseOwner}"JsonWebTokens"
+	SET TokenExpiry=@TokenExpiry, TokenHash=@TokenHash, RenewCount=RenewCount+1
+	WHERE TokenId=@TokenId
+END
+GO
+
+/************************************************************
+ ***** SPROC: JsonWebTokens_DeleteById
+ ************************************************************/
+IF to_regclass(N'{databaseOwner}"JsonWebTokens_DeleteById"', N'P') IS NULL
+	EXEC('CREATE OR REPLACE FUNCTION {databaseOwner}"JsonWebTokens_DeleteById" AS BEGIN SELECT 1 END');
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"JsonWebTokens_DeleteById"
+	@TokenId VARCHAR(36)
+AS
+BEGIN
+	DELETE FROM {databaseOwner}"JsonWebTokens"
+	WHERE TokenId=@TokenId
+END
+GO
+
+/************************************************************
+ ***** SPROC: JsonWebTokens_DeleteByUser
+ ************************************************************/
+IF to_regclass(N'{databaseOwner}"JsonWebTokens_DeleteByUser"', N'P') IS NULL
+	EXEC('CREATE OR REPLACE FUNCTION {databaseOwner}"JsonWebTokens_DeleteByUser" AS BEGIN SELECT 1 END');
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"JsonWebTokens_DeleteByUser"
+	@UserId INT
+AS
+BEGIN
+	DELETE FROM {databaseOwner}"JsonWebTokens"
+	WHERE UserId=@UserId
+END
+GO
+
+/************************************************************
+ ***** SPROC: JsonWebTokens_DeleteExpired
+ ************************************************************/
+IF to_regclass(N'{databaseOwner}"JsonWebTokens_DeleteExpired"', N'P') IS NULL
+	EXEC('CREATE OR REPLACE FUNCTION {databaseOwner}"JsonWebTokens_DeleteExpired" AS BEGIN SELECT 1 END');
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"JsonWebTokens_DeleteExpired"
+AS
+BEGIN
+	DELETE FROM {databaseOwner}"JsonWebTokens"
+	WHERE DATEDIFF(day, RenewalExpiry, timezone('utc', now())) > 0
+END
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

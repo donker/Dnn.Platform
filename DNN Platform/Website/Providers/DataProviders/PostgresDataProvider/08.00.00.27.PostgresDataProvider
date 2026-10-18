@@ -1,0 +1,116 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"ContentTypes_ValidationRuleSettings"') AND type in (N'U'))
+	DROP TABLE {databaseOwner}"ContentTypes_ValidationRuleSettings"
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"ContentTypes_ValidationRules"') AND type in (N'U'))
+	DROP TABLE {databaseOwner}"ContentTypes_ValidationRules"
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"ContentTypes_ValidatorTypes"') AND type in (N'U'))
+	DROP TABLE {databaseOwner}"ContentTypes_ValidatorTypes"
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"ContentTypes_FieldDefinitions"') AND type in (N'U'))
+	DROP TABLE {databaseOwner}"ContentTypes_FieldDefinitions"
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"ContentTypes_Templates"') AND type in (N'U'))
+	DROP TABLE {databaseOwner}"ContentTypes_Templates"
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"ContentTypes_Localizations"') AND type in (N'U'))
+	DROP TABLE {databaseOwner}"ContentTypes_Localizations"
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"ContentTypes_DataTypes"') AND type in (N'U'))
+	DROP TABLE {databaseOwner}"ContentTypes_DataTypes"
+GO
+
+IF  EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'"DF_ContentTypes_PortalID"') AND type = 'D')
+BEGIN
+	ALTER TABLE {databaseOwner}"ContentTypes" DROP CONSTRAINT "DF_ContentTypes_PortalID"
+END
+GO
+
+IF EXISTS (SELECT name FROM sys.indexes WHERE name = 'IX_ContentTypes_ContentType')
+	DROP INDEX IX_ContentTypes_ContentType ON {databaseOwner}ContentTypes
+GO
+
+CREATE UNIQUE INDEX IX_ContentTypes_ContentType ON {databaseOwner}ContentTypes (ContentType)
+GO
+
+IF  EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'"DF_ContentTypes_IsDynamic"') AND type = 'D')
+BEGIN
+	ALTER TABLE {databaseOwner}"ContentTypes" DROP CONSTRAINT "DF_ContentTypes_IsDynamic"
+END
+GO
+
+IF  EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'"DF_ContentTypes_Description"') AND type = 'D')
+BEGIN
+	ALTER TABLE {databaseOwner}"ContentTypes" DROP CONSTRAINT "DF_ContentTypes_Description"
+END
+GO
+
+IF  EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'"DF_ContentTypes_CreatedByUserID"') AND type = 'D')
+BEGIN
+	ALTER TABLE {databaseOwner}"ContentTypes" DROP CONSTRAINT "DF_ContentTypes_CreatedByUserID"
+END
+GO
+
+IF  EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'"DF_ContentTypes_CreatedOnDate"') AND type = 'D')
+BEGIN
+	ALTER TABLE {databaseOwner}"ContentTypes" DROP CONSTRAINT "DF_ContentTypes_CreatedOnDate"
+END
+GO
+
+IF  EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'"DF_ContentTypes_LastModifiedByUserID"') AND type = 'D')
+BEGIN
+	ALTER TABLE {databaseOwner}"ContentTypes" DROP CONSTRAINT "DF_ContentTypes_LastModifiedByUserID"
+END
+GO
+
+IF  EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'"DF_ContentTypes_LastModifiedOnDate"') AND type = 'D')
+BEGIN
+	ALTER TABLE {databaseOwner}"ContentTypes" DROP CONSTRAINT "DF_ContentTypes_LastModifiedOnDate"
+END
+GO
+
+IF EXISTS( SELECT * FROM sys.columns WHERE object_id = to_regclass('{databaseOwner}ContentTypes') AND name = 'PortalID')
+   ALTER TABLE {databaseOwner}ContentTypes DROP COLUMN "PortalID" 
+GO
+
+IF EXISTS( SELECT * FROM sys.columns WHERE object_id = to_regclass('{databaseOwner}ContentTypes') AND name = 'IsDynamic')
+BEGIN
+	EXEC sp_executesql N'DELETE FROM {databaseOwner}ContentItems 
+      WHERE ContentTypeID IN (SELECT ContentTypeID FROM {databaseOwner}ContentTypes WHERE IsDynamic = 1)'
+
+	EXEC sp_executesql N'DELETE FROM {databaseOwner}ContentTypes WHERE IsDynamic = 1'
+
+	ALTER TABLE {databaseOwner}ContentTypes DROP COLUMN "IsDynamic"    
+END 
+GO
+
+IF EXISTS( SELECT * FROM sys.columns WHERE object_id = to_regclass('{databaseOwner}ContentTypes') AND name = 'Description')
+   	ALTER TABLE {databaseOwner}ContentTypes DROP COLUMN "Description" 
+GO
+
+IF EXISTS( SELECT * FROM sys.columns WHERE object_id = to_regclass('{databaseOwner}ContentTypes') AND name = 'CreatedByUserID')
+   ALTER TABLE {databaseOwner}ContentTypes DROP COLUMN "CreatedByUserID"
+GO
+
+IF EXISTS( SELECT * FROM sys.columns WHERE object_id = to_regclass('{databaseOwner}ContentTypes') AND name = 'CreatedOnDate')
+   ALTER TABLE {databaseOwner}ContentTypes DROP COLUMN "CreatedOnDate" 
+GO
+
+IF EXISTS( SELECT * FROM sys.columns WHERE object_id = to_regclass('{databaseOwner}ContentTypes') AND name = 'LastModifiedByUserID')
+   ALTER TABLE {databaseOwner}ContentTypes DROP COLUMN "LastModifiedByUserID" 
+GO
+
+IF EXISTS( SELECT * FROM sys.columns WHERE object_id = to_regclass('{databaseOwner}ContentTypes') AND name = 'LastModifiedOnDate')
+   ALTER TABLE {databaseOwner}ContentTypes DROP COLUMN "LastModifiedOnDate" 
+GO

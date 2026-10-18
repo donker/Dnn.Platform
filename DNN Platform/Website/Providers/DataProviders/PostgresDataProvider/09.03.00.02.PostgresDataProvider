@@ -1,0 +1,54 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}aspnet_Membership_UnlockUser'))
+DROP FUNCTION IF EXISTS {databaseOwner}aspnet_Membership_UnlockUser
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}aspnet_Membership_UnlockUser
+	@ApplicationName                         varchar(256),
+    @UserName                                varchar(256)
+AS
+BEGIN
+    DECLARE @UserId uuid
+    SELECT  @UserId = NULL
+    SELECT  @UserId = u.UserId
+    FROM    {databaseOwner}aspnet_Users u, {databaseOwner}aspnet_Applications a, {databaseOwner}aspnet_Membership m
+    WHERE   LoweredUserName = LOWER(@UserName) AND
+            u.ApplicationId = a.ApplicationId  AND
+            LOWER(@ApplicationName) = a.LoweredApplicationName AND
+            u.UserId = m.UserId
+
+    IF ( @UserId IS NULL )
+        RETURN 1
+
+    UPDATE {databaseOwner}aspnet_Membership
+    SET IsLockedOut = 0,
+        FailedPasswordAttemptCount = 0,
+        FailedPasswordAttemptWindowStart = CONVERT( timestamp, '17540101', 112 ),
+        FailedPasswordAnswerAttemptCount = 0,
+        FailedPasswordAnswerAttemptWindowStart = CONVERT( timestamp, '17540101', 112 )		
+		-- Removed to ensure lockout date is preserved
+		-- , LastLockoutDate = CONVERT( timestamp, '17540101', 112 )
+    WHERE @UserId = UserId
+
+    RETURN 0
+
+	END
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

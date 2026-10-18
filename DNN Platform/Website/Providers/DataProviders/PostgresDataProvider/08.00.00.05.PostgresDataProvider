@@ -1,0 +1,53 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/* DNN-7410 Fix GetSchedule */
+/****************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetSchedule"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetSchedule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSchedule
+ @Server varchar(150)
+AS
+BEGIN
+SELECT
+  S.*
+  , (SELECT max(S1.NextStart)
+   FROM {databaseOwner}ScheduleHistory S1
+   WHERE S1.ScheduleID = S.ScheduleID) as NextStart
+ FROM {databaseOwner}Schedule S
+ WHERE
+	(
+		@Server IS NULL OR 
+		S.Servers LIKE '%,' + @Server + ',%' OR
+		S.Servers LIKE @Server + ',%' OR
+		S.Servers LIKE '%,' + @Server OR
+		S.Servers = @Server OR
+		S.Servers IS NULL)
+	ORDER BY FriendlyName ASC
+END
+GO
+
+/* DNN-7405: Update GetTabPaths Procedure to return all tab paths when culture code is null. */
+/*******************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetTabPaths"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetTabPaths"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabPaths" 
+	@PortalID		INT,
+	@CultureCode	varchar(10)
+AS
+	SELECT
+		TabID, 
+		PortalID, 
+		TabPath
+	FROM {databaseOwner}vw_Tabs
+	WHERE (PortalID = @PortalID AND (CultureCode = @CultureCode OR CultureCode Is NULL OR COALESCE(@CultureCode, '') = ''))
+		OR @PortalID Is NULL
+GO

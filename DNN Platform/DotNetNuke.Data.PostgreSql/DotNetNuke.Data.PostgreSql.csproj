@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootDirectory>$(MSBuildProjectDirectory)\..\..</RootDirectory>
+    <OutputPath>bin</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AssemblyName>DotNetNuke.Data.PostgreSql</AssemblyName>
+    <RootNamespace>DotNetNuke.Data.PostgreSql</RootNamespace>
+    <TargetFramework>net48</TargetFramework>
+    <Deterministic>true</Deterministic>
+    <LangVersion>latest</LangVersion>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <AnalysisMode>Recommended</AnalysisMode>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarningsNotAsErrors>CS0618,SA1600,CA1848,CA1822,CA1861</WarningsNotAsErrors>
+    <NoWarn>$(NoWarn);CA1848;CA1822;CA1861;SA1204</NoWarn>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Configuration" />
+    <Reference Include="System.Web" />
+    <Reference Include="System.Web.ApplicationServices" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\DotNetNuke.Internal.SourceGenerators\DotNetNuke.Internal.SourceGenerators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
+    <ProjectReference Include="..\DotNetNuke.Abstractions\DotNetNuke.Abstractions.csproj" />
+    <ProjectReference Include="..\DotNetNuke.Instrumentation\DotNetNuke.Instrumentation.csproj" />
+    <ProjectReference Include="..\Library\DotNetNuke.Library.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="..\..\stylecop.json" Link="stylecop.json" />
+    <Compile Include="..\..\SolutionInfo.cs" Link="Properties\SolutionInfo.cs" />
+  </ItemGroup>
+
+  <Import Project="..\..\DNN_Platform.build" Condition="Exists('..\..\DNN_Platform.build')" />
+  <Target Name="CopyBin" AfterTargets="Build">
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\bin\DotNetNuke.Data.PostgreSql.dll" DestinationFolder="$(WebsitePath)\bin" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\bin\DotNetNuke.Data.PostgreSql.pdb" DestinationFolder="$(WebsitePath)\bin" SkipUnchangedFiles="true" Condition="Exists('$(MSBuildProjectDirectory)\bin\DotNetNuke.Data.PostgreSql.pdb')" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\bin\Npgsql.dll" DestinationFolder="$(WebsitePath)\bin" SkipUnchangedFiles="true" Condition="Exists('$(MSBuildProjectDirectory)\bin\Npgsql.dll')" />
+  </Target>
+
+</Project>

@@ -1,0 +1,2834 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/***** DNN-6159: update database compatibility to sql 2008 when its below than 2008. *****/
+DECLARE @ProductEdition INT
+SET @ProductEdition = CAST(ServerProperty('EngineEdition') as INT)
+
+IF (@ProductEdition <> 5)
+BEGIN
+    DECLARE @Name varchar(260), @CompatibilityLevel INT
+    SELECT @Name = DB_NAME()
+    SELECT @CompatibilityLevel = compatibility_level FROM sys.databases WHERE name = @Name
+
+    IF @CompatibilityLevel <= 100
+    BEGIN
+	    DECLARE @sql text
+	    SELECT @sql = N'ALTER DATABASE "' + @Name + '" SET COMPATIBILITY_LEVEL = 100'
+	    EXECUTE sp_executesql @sql
+    END
+END
+GO
+
+/***** Tab Versioning table and Sprocs *****/
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"TabVersions"') AND type in (N'U'))
+BEGIN
+    CREATE TABLE {databaseOwner}"TabVersions"(
+	    "TabVersionId" "INT" IDENTITY(1,1) NOT NULL,
+        "TabId" "INT" NOT NULL,
+		"Version" "INT" NOT NULL,
+		"TimeStamp" "timestamp" NOT NULL,
+		"IsPublished" "boolean" NOT NULL,
+	    "CreatedByUserID" "INT" NOT NULL,
+		"CreatedOnDate" "timestamp" NOT NULL,
+		"LastModifiedByUserID" "INT" NOT NULL,
+		"LastModifiedOnDate" "timestamp" NOT NULL,
+        CONSTRAINT "PK_TabVersions" PRIMARY KEY CLUSTERED ("TabVersionId" ASC),
+		CONSTRAINT "IX_TabVersions" UNIQUE NONCLUSTERED ( "TabId" ASC, "Version" DESC )
+    ) ON "PRIMARY"
+
+    ALTER TABLE {databaseOwner}"TabVersions" 
+        WITH CHECK ADD CONSTRAINT "FK_TabVersions_TabId" FOREIGN KEY("TabId")
+        REFERENCES {databaseOwner}"Tabs" ("TabID")
+    ON DELETE CASCADE
+
+    CREATE NONCLUSTERED INDEX IX_TabVersions_TabId ON {databaseOwner}"TabVersions"(TabId) 
+END
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetTabVersions"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetTabVersions"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabVersions"
+	@TabId INT
+AS
+BEGIN
+	SELECT   
+		"TabVersionId",
+		"TabId",
+		"Version",
+		"TimeStamp",
+		"IsPublished",
+	    "CreatedByUserID",
+		"CreatedOnDate",
+		"LastModifiedByUserID",
+		"LastModifiedOnDate"
+	FROM {databaseOwner}"TabVersions"
+	WHERE "TabId" = @TabId
+END
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"SaveTabVersion"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"SaveTabVersion"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"SaveTabVersion"
+    @Id INT,
+    @TabId INT,
+    @TimeStamp timestamp,
+    @Version INT,
+	@IsPublished boolean,
+    @CreatedByUserID "INT" = -1,
+	@LastModifiedByUserID "INT" = -1
+AS
+BEGIN
+    IF COALESCE(@Id, 0) = 0
+    BEGIN
+        INSERT INTO {databaseOwner}"TabVersions"(            
+            "TabId",
+            "TimeStamp",
+            "Version",
+			"IsPublished",
+            "CreatedByUserID",
+            "CreatedOnDate",
+            "LastModifiedByUserID",
+            "LastModifiedOnDate"
+        ) VALUES (
+            @TabId,
+            @TimeStamp,
+            @Version,      
+			@IsPublished,      
+            @CreatedByUserID,
+            NOW(),
+            @LastModifiedByUserID,
+            NOW()
+        )
+
+        SELECT @Id = lastval()
+    END
+    ELSE
+    BEGIN
+        UPDATE {databaseOwner}"TabVersions" SET            
+            "TabId" = @TabId,
+            "Version" = @Version,
+            "TimeStamp" = @TimeStamp,
+			"IsPublished" = @IsPublished,
+            "LastModifiedByUserID" = @LastModifiedByUserID,
+            "LastModifiedOnDate" = NOW()
+        WHERE TabVersionId = @Id
+    END
+	SELECT @Id
+END
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"DeleteTabVersion"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"DeleteTabVersion"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"DeleteTabVersion"
+    @Id INT
+AS
+BEGIN
+    DELETE FROM {databaseOwner}"TabVersions" WHERE TabVersionId = @Id
+END
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"TabVersionDetails"') AND type in (N'U'))
+BEGIN
+    CREATE TABLE {databaseOwner}"TabVersionDetails"(
+	    "TabVersionDetailId" "INT" IDENTITY(1,1) NOT NULL,
+        "TabVersionId" "INT" NOT NULL,
+		"ModuleId" "INT" NOT NULL,
+		"ModuleVersion" "INT" NOT NULL,
+		"PaneName" varchar(50) NOT NULL,
+		"ModuleOrder" "INT" NOT NULL,
+		"Action" "INT" NOT NULL,
+	    "CreatedByUserID" "INT" NOT NULL,
+		"CreatedOnDate" "timestamp" NOT NULL,
+		"LastModifiedByUserID" "INT" NOT NULL,
+		"LastModifiedOnDate" "timestamp" NOT NULL,
+        CONSTRAINT "PK_TabVersionDetails" PRIMARY KEY CLUSTERED ("TabVersionDetailId" ASC)
+    ) ON "PRIMARY"
+
+    ALTER TABLE {databaseOwner}"TabVersionDetails" 
+        WITH CHECK ADD  CONSTRAINT "FK_TabVersionDetails_TabVersionId" FOREIGN KEY("TabVersionId")
+        REFERENCES {databaseOwner}"TabVersions" ("TabVersionId")
+    ON DELETE CASCADE
+
+    CREATE NONCLUSTERED INDEX IX_TabVersionDetails_TabVersionId ON {databaseOwner}"TabVersionDetails"(TabVersionId) 
+
+	ALTER TABLE {databaseOwner}"TabVersionDetails" ADD CONSTRAINT "IX_TabVersionDetails_Unique(TabVersionId_ModuleId)" UNIQUE NONCLUSTERED 
+	(
+		"TabVersionId" ASC,
+		"ModuleId" ASC
+	)
+END
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetTabVersionDetails"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetTabVersionDetails"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabVersionDetails"
+	@TabVersionId INT
+AS
+BEGIN
+	SELECT   
+		"TabVersionDetailId" ,
+        "TabVersionId" ,
+		"ModuleId" ,
+		"ModuleVersion" ,
+		"PaneName" ,
+		"ModuleOrder" ,
+		"Action",
+	    "CreatedByUserID" ,
+		"CreatedOnDate",
+		"LastModifiedByUserID",
+		"LastModifiedOnDate"
+	FROM {databaseOwner}"TabVersionDetails"
+	WHERE "TabVersionId" = @TabVersionId
+END
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"SaveTabVersionDetail"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"SaveTabVersionDetail"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"SaveTabVersionDetail"
+    @Id INT,
+    @TabVersionId INT,
+    @ModuleId INT,
+    @ModuleVersion INT,
+	@PaneName varchar(50),
+	@ModuleOrder INT,
+	@Action INT,
+    @CreatedByUserID "INT" = -1,
+	@LastModifiedByUserID "INT" = -1
+AS
+BEGIN
+    IF COALESCE(@Id, 0) = 0
+    BEGIN
+        INSERT INTO {databaseOwner}"TabVersionDetails"(
+            "TabVersionId",
+            "ModuleId",
+            "ModuleVersion",
+			"PaneName",
+            "ModuleOrder",
+			"Action",
+            "CreatedByUserID",
+            "CreatedOnDate",
+            "LastModifiedByUserID",
+            "LastModifiedOnDate"
+        ) VALUES (
+            @TabVersionId,
+			@ModuleId,            
+            @ModuleVersion,            
+			@PaneName,
+			@ModuleOrder,
+			@Action,
+            @CreatedByUserID,
+            NOW(),
+            @LastModifiedByUserID,
+            NOW()
+        )
+
+        SELECT @Id = lastval()
+    END
+    ELSE
+    BEGIN
+        UPDATE {databaseOwner}"TabVersionDetails" SET            
+            "TabVersionId" = @TabVersionId,
+			"ModuleId" = @ModuleId,
+            "ModuleVersion" = @ModuleVersion,            
+            "PaneName" = @PaneName,
+			"ModuleOrder" = @ModuleOrder,
+			"Action" = @Action,
+            "LastModifiedByUserID" = @LastModifiedByUserID,
+            "LastModifiedOnDate" = NOW()
+        WHERE TabVersionDetailId = @Id
+    END
+	SELECT @Id
+END
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"DeleteTabVersionDetail"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"DeleteTabVersionDetail"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"DeleteTabVersionDetail"
+    @Id INT
+AS
+BEGIN
+    DELETE FROM {databaseOwner}"TabVersionDetails" WHERE TabVersionDetailId = @Id
+END
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetTabVersionDetailsHistory"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetTabVersionDetailsHistory"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabVersionDetailsHistory"
+	@TabID iNT,
+    @Version INT
+AS
+BEGIN    
+	SELECT tvd."TabVersionDetailId"
+		  ,tvd."TabVersionId"
+		  ,tvd."ModuleId"
+		  ,tvd."ModuleVersion"
+		  ,tvd."PaneName"
+		  ,tvd."ModuleOrder"
+		  ,tvd."Action"
+		  ,tvd."CreatedByUserID"
+		  ,tvd."CreatedOnDate"
+		  ,tvd."LastModifiedByUserID"
+		  ,tvd."LastModifiedOnDate"
+	FROM {databaseOwner}"TabVersionDetails" tvd
+	INNER JOIN {databaseOwner}"TabVersions" tv ON tvd.TabVersionId = tv.TabVersionId
+	WHERE tv.Version <= @Version
+		AND tv.TabId = @TabID
+	ORDER BY tvd.CreatedOnDate 
+END
+GO
+
+IF NOT EXISTS( SELECT * FROM sys.columns 
+            WHERE object_id = to_regclass('{databaseOwner}Tabs')
+           AND name = 'HasBeenPublished')
+   BEGIN
+		ALTER TABLE {databaseOwner}Tabs ADD "HasBeenPublished" "boolean" NOT NULL CONSTRAINT "DF_Tabs_HasBeenPublished" DEFAULT (0)
+    END 
+GO
+
+
+UPDATE {databaseOwner}Tabs SET HasBeenPublished = 1
+GO
+
+IF EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_Tabs"') and 0 = 1)
+    DROP VIEW {databaseOwner}"vw_Tabs"
+GO
+
+-- updated view to use new function
+-- note comment regarding signature modification
+CREATE VIEW {databaseOwner}"vw_Tabs"
+AS
+    SELECT
+        T.TabID,
+        T.TabOrder,
+        T.PortalID,
+        T.TabName,
+        T.ParentId,
+        T."Level",
+        T.TabPath,
+        T.UniqueId,
+        T.VersionGuid,
+        T.DefaultLanguageGuid,
+        T.LocalizedVersionGuid,
+        T.IsVisible,
+		T.HasBeenPublished,
+        {databaseOwner}FilePath(T.IconFile)      AS IconFile,
+        {databaseOwner}FilePath(T.IconFileLarge) AS IconFileLarge,
+        T.DisableLink,
+        T.Title,
+        T.Description,
+        T.KeyWords,
+        T.IsDeleted,
+        T.SkinSrc,
+        T.ContainerSrc,
+        T.StartDate,
+        T.EndDate,
+        T.Url,
+        CASE WHEN {databaseOwner}HasChildTab(T.TabID) = 1 THEN 'true' ELSE 'false' END AS HasChildren,
+        T.RefreshInterval,
+        T.PageHeadText,
+        T.IsSecure,
+        T.PermanentRedirect,
+        T.SiteMapPriority,
+        CI.ContentItemID,
+        CI."Content",
+        CI.ContentTypeID,
+        CI.ModuleID,
+        CI.ContentKey,
+        CI.Indexed,
+        CI.StateID,
+        T.CultureCode,
+        T.CreatedByUserID,
+        T.CreatedOnDate,
+        T.LastModifiedByUserID,
+        T.LastModifiedOnDate
+    FROM       {databaseOwner}Tabs         AS T
+    LEFT  JOIN {databaseOwner}ContentItems AS CI ON T.ContentItemID = CI.ContentItemID
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"PublishTab"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"PublishTab"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"PublishTab"
+	@TabID INT
+AS
+BEGIN 
+        UPDATE {databaseOwner}"Tabs" SET            
+            "HasBeenPublished" = 1
+        WHERE TabID = @TabID
+END
+GO
+
+/**************************/
+/** Workflow API Changes **/
+/**************************/
+
+/* Added IsSystem column to define System Workflows (i.e.: Default Workflows) */
+IF NOT EXISTS( SELECT * FROM sys.columns
+            WHERE object_id = to_regclass('{databaseOwner}ContentWorkflows')
+           AND name = 'IsSystem')
+   BEGIN
+		ALTER TABLE {databaseOwner}ContentWorkflows ADD "IsSystem" "boolean" NOT NULL DEFAULT (0) 
+   END 
+GO
+
+/* Added a default value to IsDeleted column */
+IF NOT EXISTS(SELECT * FROM sys.default_constraints WHERE parent_object_id = to_regclass('{databaseOwner}ContentWorkflows') 
+                     AND parent_column_id = (SELECT column_id FROM sys.columns WHERE object_id = to_regclass('{databaseOwner}ContentWorkflows') AND name = 'IsDeleted'))
+	BEGIN
+		ALTER TABLE {databaseOwner}ContentWorkflows ADD CONSTRAINT DF_ContentWorkflows_IsDeleted DEFAULT 0 FOR IsDeleted
+	END
+GO
+
+/* Added a default value to StartAfterCreating column */
+IF NOT EXISTS(SELECT * FROM sys.default_constraints WHERE parent_object_id = to_regclass('{databaseOwner}ContentWorkflows') 
+                     AND parent_column_id = (SELECT column_id FROM sys.columns WHERE object_id = to_regclass('{databaseOwner}ContentWorkflows') AND name = 'StartAfterCreating'))
+	BEGIN
+		ALTER TABLE {databaseOwner}ContentWorkflows ADD CONSTRAINT DF_ContentWorkflows_StartAfterCreating DEFAULT 1 FOR StartAfterCreating
+	END
+GO
+
+/* Added a default value to StartAfterEditing column */
+IF NOT EXISTS(SELECT * FROM sys.default_constraints WHERE parent_object_id = to_regclass('{databaseOwner}ContentWorkflows') 
+                     AND parent_column_id = (SELECT column_id FROM sys.columns WHERE object_id = to_regclass('{databaseOwner}ContentWorkflows') AND name = 'StartAfterEditing'))
+	BEGIN
+		ALTER TABLE {databaseOwner}ContentWorkflows ADD CONSTRAINT DF_ContentWorkflows_StartAfterEditing DEFAULT 1 FOR StartAfterEditing
+	END
+GO
+
+/* Added a default value to DispositionEnabled column */
+IF NOT EXISTS(SELECT * FROM sys.default_constraints WHERE parent_object_id = to_regclass('{databaseOwner}ContentWorkflows') 
+                     AND parent_column_id = (SELECT column_id FROM sys.columns WHERE object_id = to_regclass('{databaseOwner}ContentWorkflows') AND name = 'DispositionEnabled'))
+	BEGIN
+		ALTER TABLE {databaseOwner}ContentWorkflows ADD CONSTRAINT DF_ContentWorkflows_DispositionEnabled DEFAULT 0 FOR DispositionEnabled
+	END
+GO
+
+/* Added WorkflowKey column to define Workflows string key (i.e.: Default Workflows keys) */
+IF NOT EXISTS( SELECT * FROM sys.columns
+            WHERE object_id = to_regclass('{databaseOwner}ContentWorkflows')
+           AND name = 'WorkflowKey')
+   BEGIN
+		ALTER TABLE {databaseOwner}ContentWorkflows ADD "WorkflowKey" varchar(40) NOT NULL DEFAULT (N'') 
+	END
+GO
+
+/* Added a default value to column IsActive */
+IF NOT EXISTS(SELECT * FROM sys.default_constraints WHERE parent_object_id = to_regclass('{databaseOwner}ContentWorkflowStates') 
+                     AND parent_column_id = (SELECT column_id FROM sys.columns WHERE object_id = to_regclass('{databaseOwner}ContentWorkflowStates') AND name = 'IsActive'))
+	BEGIN
+		ALTER TABLE {databaseOwner}ContentWorkflowStates ADD CONSTRAINT DF_ContentWorkflowStates_IsActive DEFAULT 1 FOR IsActive
+	END
+GO
+
+/* Added a default value to column SendEmail */
+IF NOT EXISTS(SELECT * FROM sys.default_constraints WHERE parent_object_id = to_regclass('{databaseOwner}ContentWorkflowStates') 
+                     AND parent_column_id = (SELECT column_id FROM sys.columns WHERE object_id = to_regclass('{databaseOwner}ContentWorkflowStates') AND name = 'SendEmail'))
+	BEGIN
+		ALTER TABLE {databaseOwner}ContentWorkflowStates ADD CONSTRAINT DF_ContentWorkflowStates_SendEmail DEFAULT 0 FOR SendEmail
+	END
+GO
+
+/* Added a default value to column SendMessage */
+IF NOT EXISTS(SELECT * FROM sys.default_constraints WHERE parent_object_id = to_regclass('{databaseOwner}ContentWorkflowStates') 
+                     AND parent_column_id = (SELECT column_id FROM sys.columns WHERE object_id = to_regclass('{databaseOwner}ContentWorkflowStates') AND name = 'SendMessage'))
+	BEGIN
+		ALTER TABLE {databaseOwner}ContentWorkflowStates ADD CONSTRAINT DF_ContentWorkflowStates_SendMessage DEFAULT 0 FOR SendMessage
+	END
+GO
+
+/* Added a default value to column IsDisposalState */
+IF NOT EXISTS(SELECT * FROM sys.default_constraints WHERE parent_object_id = to_regclass('{databaseOwner}ContentWorkflowStates') 
+                     AND parent_column_id = (SELECT column_id FROM sys.columns WHERE object_id = to_regclass('{databaseOwner}ContentWorkflowStates') AND name = 'IsDisposalState'))
+	BEGIN
+		ALTER TABLE {databaseOwner}ContentWorkflowStates ADD CONSTRAINT DF_ContentWorkflowStates_IsDisposalState DEFAULT 0 FOR IsDisposalState
+	END
+GO
+
+/* Added a default value to column OnCompleteMessageSubject */
+IF NOT EXISTS(SELECT * FROM sys.default_constraints WHERE parent_object_id = to_regclass('{databaseOwner}ContentWorkflowStates') 
+                     AND parent_column_id = (SELECT column_id FROM sys.columns WHERE object_id = to_regclass('{databaseOwner}ContentWorkflowStates') AND name = 'OnCompleteMessageSubject'))
+	BEGIN
+		ALTER TABLE {databaseOwner}ContentWorkflowStates ADD CONSTRAINT DF_ContentWorkflowStates_OnCompleteMessageSubject DEFAULT N'' FOR OnCompleteMessageSubject
+	END
+GO
+
+/* Added a default value to column OnCompleteMessageBody */
+IF NOT EXISTS(SELECT * FROM sys.default_constraints WHERE parent_object_id = to_regclass('{databaseOwner}ContentWorkflowStates') 
+                     AND parent_column_id = (SELECT column_id FROM sys.columns WHERE object_id = to_regclass('{databaseOwner}ContentWorkflowStates') AND name = 'OnCompleteMessageBody'))
+	BEGIN
+		ALTER TABLE {databaseOwner}ContentWorkflowStates ADD CONSTRAINT DF_ContentWorkflowStates_OnCompleteMessageBody DEFAULT N'' FOR OnCompleteMessageBody
+	END
+GO
+
+/* Added a default value to column OnDiscardMessageSubject */
+IF NOT EXISTS(SELECT * FROM sys.default_constraints WHERE parent_object_id = to_regclass('{databaseOwner}ContentWorkflowStates') 
+                     AND parent_column_id = (SELECT column_id FROM sys.columns WHERE object_id = to_regclass('{databaseOwner}ContentWorkflowStates') AND name = 'OnDiscardMessageSubject'))
+	BEGIN
+		ALTER TABLE {databaseOwner}ContentWorkflowStates ADD CONSTRAINT DF_ContentWorkflowStates_OnDiscardMessageSubject DEFAULT N'' FOR OnDiscardMessageSubject
+	END
+GO
+
+/* Added a default value to column OnDiscardMessageBody */
+IF NOT EXISTS(SELECT * FROM sys.default_constraints WHERE parent_object_id = to_regclass('{databaseOwner}ContentWorkflowStates') 
+                     AND parent_column_id = (SELECT column_id FROM sys.columns WHERE object_id = to_regclass('{databaseOwner}ContentWorkflowStates') AND name = 'OnDiscardMessageBody'))
+	BEGIN
+		ALTER TABLE {databaseOwner}ContentWorkflowStates ADD CONSTRAINT DF_ContentWorkflowStates_OnDiscardMessageBody DEFAULT N'' FOR OnDiscardMessageBody
+	END
+GO
+
+/* Added IsSystem column to define System Workflow States (i.e.: Draft, Published) */
+IF NOT EXISTS( SELECT * FROM sys.columns
+            WHERE object_id = to_regclass('{databaseOwner}ContentWorkflowStates')
+           AND name = 'IsSystem')
+	BEGIN
+		ALTER TABLE {databaseOwner}ContentWorkflowStates ADD "IsSystem" "boolean" NOT NULL DEFAULT (0) 
+	END
+GO
+
+/* Added SendNotification column */
+IF NOT EXISTS( SELECT * FROM sys.columns
+            WHERE object_id = to_regclass('{databaseOwner}ContentWorkflowStates')
+           AND name = 'SendNotification')
+	BEGIN
+		ALTER TABLE {databaseOwner}ContentWorkflowStates ADD "SendNotification" "boolean" NOT NULL DEFAULT (1) 
+	END
+GO
+
+/* Added SendNotificationToAdministrators column */
+IF NOT EXISTS( SELECT * FROM sys.columns
+            WHERE object_id = to_regclass('{databaseOwner}ContentWorkflowStates')
+           AND name = 'SendNotificationToAdministrators')
+	BEGIN
+		ALTER TABLE {databaseOwner}ContentWorkflowStates ADD "SendNotificationToAdministrators" "boolean" NOT NULL DEFAULT (1) 
+	END
+GO
+
+/* Added WorkflowLogKey column */
+IF NOT EXISTS( SELECT * FROM sys.columns
+            WHERE object_id = to_regclass('{databaseOwner}ContentWorkflowLogs')
+           AND name = 'Type')
+	BEGIN
+		ALTER TABLE {databaseOwner}ContentWorkflowLogs ADD "Type" "int" NOT NULL DEFAULT -1 
+	END
+GO
+
+/* Increased Workflow Log Comment field length to max */
+IF (SELECT max_length FROM sys.columns
+            WHERE object_id = to_regclass('{databaseOwner}ContentWorkflowLogs')
+           AND name = 'Comment') != -1
+	BEGIN
+		ALTER TABLE {databaseOwner}ContentWorkflowLogs ALTER COLUMN "Comment" text NOT NULL
+	END
+GO
+
+
+/* Set is System Workflows */
+UPDATE {databaseOwner}"ContentWorkflows" SET IsSystem = 1 where IsSystem = 0
+GO
+
+/* Set is System States */
+UPDATE {databaseOwner}"ContentWorkflowStates" SET IsSystem = 1
+  WHERE StateID IN (  
+	  SELECT StateID
+	  FROM {databaseOwner}"ContentWorkflowStates" cf JOIN 
+	  (SELECT WorkflowId, MAX("order") as 'LastState', MIN("Order") as 'FirstState' 
+	  FROM {databaseOwner}"ContentWorkflowStates"
+	  GROUP BY WorkflowID) a ON cf.WorkflowID = a.WorkflowID
+	  WHERE "Order" = a.FirstState OR "Order" = a.LastState) 
+  AND IsSystem = 0;
+GO
+
+/* Get Workflow State Usage Count */
+IF to_regclass(N'{databaseOwner}"GetContentWorkflowStateUsageCount"', N'P') IS NOT NULL
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetContentWorkflowStateUsageCount"
+GO
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetContentWorkflowStateUsageCount"
+	@StateId INT
+AS
+	SELECT COUNT(ci.ContentItemID)
+	FROM {databaseOwner}"ContentItems" ci 
+	WHERE ci.StateId = @StateId
+GO
+
+/* Add Content Workflow Notification with no action (only dismiss) */
+IF NOT EXISTS (SELECT NotificationTypeID FROM {databaseOwner}CoreMessaging_NotificationTypes WHERE Name = 'ContentWorkflowNoActionNotification' )
+BEGIN
+	INSERT INTO {databaseOwner}CoreMessaging_NotificationTypes(
+		"Name"
+		,"Description"
+		,"CreatedByUserID"
+		,"CreatedOnDate"
+		,"LastModifiedByUserID"
+		,"LastModifiedOnDate"
+	) VALUES (
+		'ContentWorkflowNoActionNotification',
+		'Content Workflow No Action Notification',
+		-1,
+		NOW(),
+		-1,
+		NOW()
+	)
+END
+GO
+
+/* Add Content Workflow Notification when Workflow Starts */
+IF NOT EXISTS (SELECT NotificationTypeID FROM {databaseOwner}CoreMessaging_NotificationTypes WHERE Name = 'ContentWorkflowStartWorkflowNotification' )
+BEGIN
+	INSERT INTO {databaseOwner}CoreMessaging_NotificationTypes(
+		"Name"
+		,"Description"
+		,"CreatedByUserID"
+		,"CreatedOnDate"
+		,"LastModifiedByUserID"
+		,"LastModifiedOnDate"
+	) VALUES (
+		'ContentWorkflowStartWorkflowNotification',
+		'Content Workflow Start Workflow Notification',
+		-1,
+		NOW(),
+		-1,
+		NOW()
+	)
+END
+GO
+
+/* Add ContentWorkflowActions table */
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"ContentWorkflowActions"') AND type in (N'U'))
+BEGIN
+    CREATE TABLE {databaseOwner}"ContentWorkflowActions"(
+	    "ActionId" "INT" IDENTITY(1,1) NOT NULL,
+        "ContentTypeId" "INT" NOT NULL,
+		"ActionType" varchar(50) NOT NULL,
+		"ActionSource" varchar(256) NOT NULL,
+        CONSTRAINT "PK_ContentWorkflowActions" PRIMARY KEY CLUSTERED ("ActionId" ASC)
+    ) ON "PRIMARY"
+
+    ALTER TABLE {databaseOwner}"ContentWorkflowActions" 
+        WITH CHECK ADD  CONSTRAINT "FK_ContentWorkflowActions_ContentTypes" FOREIGN KEY("ContentTypeId")
+        REFERENCES {databaseOwner}"ContentTypes" ("ContentTypeID")
+    ON DELETE CASCADE
+
+	CREATE UNIQUE NONCLUSTERED INDEX "ContentTypeId_ActionType" ON {databaseOwner}"ContentWorkflowActions" 
+	(
+		"ContentTypeId" ASC,
+		"ActionType" ASC
+	)
+END
+GO
+
+/* Remove Review action and add Approve, Reject */
+DECLARE @NotificationTypeId INT
+SELECT @NotificationTypeId = NotificationTypeId
+    FROM    {databaseOwner}CoreMessaging_NotificationTypes
+    WHERE   Name = 'ContentWorkflowNotification'
+IF @NotificationTypeId IS NOT NULL
+BEGIN
+	/* Delete Review notification action added int 7.3.0 */
+	DELETE FROM {databaseOwner}CoreMessaging_NotificationTypeActions WHERE NotificationTypeId = @NotificationTypeId AND NameResourceKey = 'Review'
+
+	/* Add Approve notification action */
+	IF NOT EXISTS(
+		SELECT * 
+		FROM {databaseOwner}CoreMessaging_NotificationTypeActions 
+		WHERE NotificationTypeId = @NotificationTypeId 
+		AND ("Order" = 1 OR "NameResourceKey" = 'Approve'))
+	BEGIN
+		INSERT INTO {databaseOwner}CoreMessaging_NotificationTypeActions(
+			"NotificationTypeID",
+			"NameResourceKey",
+			"DescriptionResourceKey",
+			"ConfirmResourceKey",
+			"Order",
+			"APICall",
+			"CreatedByUserID",
+			"CreatedOnDate",
+			"LastModifiedByUserID",
+			"LastModifiedOnDate")
+		VALUES(
+			@NotificationTypeId,
+			'Approve',
+			'Approve',
+			NULL,
+			1,
+			'DesktopModules/InternalServices/API/ContentWorkflowService/Approve',
+			-1,
+			NOW(),
+			-1,
+			NOW()
+			)
+	END
+		
+	/* Add Reject notification action */
+	IF NOT EXISTS(
+		SELECT * 
+		FROM {databaseOwner}CoreMessaging_NotificationTypeActions 
+		WHERE NotificationTypeId = @NotificationTypeId 
+		AND ("Order" = 2 OR "NameResourceKey" = 'Reject'))
+	BEGIN
+		INSERT INTO {databaseOwner}CoreMessaging_NotificationTypeActions(
+			"NotificationTypeID",
+			"NameResourceKey",
+			"DescriptionResourceKey",
+			"ConfirmResourceKey",
+			"Order",
+			"APICall",
+			"CreatedByUserID",
+			"CreatedOnDate",
+			"LastModifiedByUserID",
+			"LastModifiedOnDate")
+		VALUES(
+			@NotificationTypeId,
+			'Reject',
+			'Reject',
+			NULL,
+			3,
+			'DesktopModules/InternalServices/API/ContentWorkflowService/Reject',
+			-1,
+			NOW(),
+			-1,
+			NOW()
+			)
+	END
+
+END
+GO
+
+/* Add action to Start Workflow Notification */
+DECLARE @NotificationStartWorkflowTypeId INT
+SELECT @NotificationStartWorkflowTypeId = NotificationTypeId
+    FROM    {databaseOwner}CoreMessaging_NotificationTypes
+    WHERE   Name = 'ContentWorkflowStartWorkflowNotification'
+IF @NotificationStartWorkflowTypeId IS NOT NULL
+BEGIN
+	/* Add Submit notification action */
+	/* also uses the existing Approve method */
+	IF NOT EXISTS(
+		SELECT * 
+		FROM {databaseOwner}CoreMessaging_NotificationTypeActions 
+		WHERE NotificationTypeId = @NotificationStartWorkflowTypeId 
+		AND ("Order" = 2 OR "NameResourceKey" = 'Submit'))   
+	BEGIN 
+		INSERT INTO {databaseOwner}CoreMessaging_NotificationTypeActions(
+			"NotificationTypeID",
+			"NameResourceKey",
+			"DescriptionResourceKey",
+			"ConfirmResourceKey",
+			"Order",
+			"APICall",
+			"CreatedByUserID",
+			"CreatedOnDate",
+			"LastModifiedByUserID",
+			"LastModifiedOnDate")
+		VALUES(
+			@NotificationStartWorkflowTypeId,
+			'Submit',
+			'Submit',
+			NULL,
+			1,
+			'DesktopModules/InternalServices/API/ContentWorkflowService/Approve',
+			-1,
+			NOW(),
+			-1,
+			NOW()
+			)
+	END
+
+	/* Add Discard notification action */
+	/* also uses the existing Reject method */
+	IF NOT EXISTS(
+		SELECT * 
+		FROM {databaseOwner}CoreMessaging_NotificationTypeActions 
+		WHERE NotificationTypeId = @NotificationStartWorkflowTypeId 
+		AND ("Order" = 2 OR "NameResourceKey" = 'Discard'))
+	BEGIN
+		INSERT INTO {databaseOwner}CoreMessaging_NotificationTypeActions(
+			"NotificationTypeID",
+			"NameResourceKey",
+			"DescriptionResourceKey",
+			"ConfirmResourceKey",
+			"Order",
+			"APICall",
+			"CreatedByUserID",
+			"CreatedOnDate",
+			"LastModifiedByUserID",
+			"LastModifiedOnDate")
+		VALUES(
+			@NotificationStartWorkflowTypeId,
+			'Discard',
+			'Discard',
+			NULL,
+			3,
+			'DesktopModules/InternalServices/API/ContentWorkflowService/Reject',
+			-1,
+			NOW(),
+			-1,
+			NOW()
+			)
+	END
+END
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"CoreMessaging_GetMessage"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"CoreMessaging_GetMessage"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"CoreMessaging_GetMessage"
+    @MessageID INT
+AS 
+	SELECT "MessageID", "PortalId", "NotificationTypeID", "To", "From", "Subject", "Body", "ConversationID", "ReplyAllAllowed", "SenderUserID", "CreatedByUserID", "CreatedOnDate", "LastModifiedByUserID", "LastModifiedOnDate" 
+	FROM   {databaseOwner}"CoreMessaging_Messages" 
+	WHERE  "MessageID" = @MessageID
+GO
+
+IF NOT EXISTS( SELECT * FROM sys.columns
+            WHERE object_id = to_regclass('CoreMessaging_NotificationTypes')
+           AND name = 'IsTask')
+   BEGIN
+        ALTER TABLE {databaseOwner}CoreMessaging_NotificationTypes ADD
+            IsTask boolean NOT NULL DEFAULT ((0))
+    END 
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"CoreMessaging_CreateNotificationType"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"CoreMessaging_CreateNotificationType"
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"CoreMessaging_CreateNotificationType"
+	@Name varchar(100),
+	@Description varchar(2000),
+	@TTL int,
+	@DesktopModuleId int,
+	@CreatedUpdatedUserID int,
+	@IsTask boolean
+AS
+BEGIN
+	INSERT INTO {databaseOwner}"CoreMessaging_NotificationTypes" (
+		"Name",
+		"Description",
+		"TTL",
+		"DesktopModuleId",
+		"CreatedByUserID",
+		"CreatedOnDate",
+		"LastModifiedByUserID",
+		"LastModifiedOnDate",
+		"IsTask"
+	) VALUES (
+		@Name,
+		@Description,
+		@TTL,
+		@DesktopModuleId,
+		@CreatedUpdatedUserID,
+		NOW(),
+		@CreatedUpdatedUserID,
+		NOW(),
+		@IsTask
+	)
+		
+	SELECT lastval()	
+END
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"CoreMessaging_GetNotificationType"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"CoreMessaging_GetNotificationType"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"CoreMessaging_GetNotificationType"
+	@NotificationTypeID int
+AS
+BEGIN
+	SELECT "NotificationTypeID", "Name", "Description", "TTL", "DesktopModuleId", "CreatedByUserID", "CreatedOnDate", "LastModifiedByUserID", "LastModifiedOnDate", "IsTask"
+	FROM {databaseOwner}"CoreMessaging_NotificationTypes"
+	WHERE "NotificationTypeID" = @NotificationTypeID
+END
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"CoreMessaging_GetNotificationTypeByName"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"CoreMessaging_GetNotificationTypeByName"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"CoreMessaging_GetNotificationTypeByName"
+	@Name varchar(100)
+AS
+BEGIN
+	SELECT "NotificationTypeID", "Name", "Description", "TTL", "DesktopModuleId", "CreatedByUserID", "CreatedOnDate", "LastModifiedByUserID", "LastModifiedOnDate", "IsTask"
+	FROM {databaseOwner}"CoreMessaging_NotificationTypes"
+	WHERE "Name" LIKE @Name
+END
+GO
+
+/********************************************************
+ * SPROC: CoreMessaging_DeleteUserNotifications
+ ********************************************************/
+IF to_regclass(N'{databaseOwner}"CoreMessaging_DeleteUserNotifications"', N'P') IS NULL
+	EXEC('CREATE OR REPLACE FUNCTION {databaseOwner}"CoreMessaging_DeleteUserNotifications" AS BEGIN SELECT 1 END');
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"CoreMessaging_DeleteUserNotifications"
+	@UserId int,
+	@PortalId int
+AS
+BEGIN
+	DELETE FROM {databaseOwner}CoreMessaging_Messages
+	WHERE PortalId = @PortalId
+	  AND MessageID IN (SELECT MessageID FROM {databaseOwner}CoreMessaging_MessageRecipients WHERE UserID = @UserId)
+
+	SELECT @@ROWCOUNT
+END
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetDuplicateEmailCount"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetDuplicateEmailCount"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetDuplicateEmailCount"
+    @PortalId INT
+AS 
+	SELECT COALESCE((SELECT COUNT(*) TotalCount FROM {databaseOwner}"Users" U Inner Join {databaseOwner}"UserPortals" UP on UP."UserId" = U."UserId" WHERE UP.PortalId = @PortalId  GROUP BY U."Email" HAVING COUNT(*) > 1), 0)
+GO
+
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetSingleUserByEmail"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetSingleUserByEmail"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetSingleUserByEmail"
+    @PortalId INT,
+	@Email varchar(255)
+AS 
+	SELECT COALESCE((SELECT /* TOP 1 -> add LIMIT */ U.UserId from {databaseOwner}"Users" U Inner Join {databaseOwner}"UserPortals" UP on UP."UserId" = U."UserId" Where U.Email = @Email and UP."PortalId" = @PortalId), -1)
+GO
+
+
+-- make sure we don't have any duplicate amail addresses on portals where Registration_UseEmailAsUserName is turned on
+-- if so we need to turn off the feature here
+UPDATE {databaseOwner}"PortalSettings" 
+    SET  SettingValue = 'false'
+    FROM {databaseOwner}"PortalSettings" S
+    JOIN (SELECT DISTINCT PortalID FROM (SELECT PortalID, COUNT(*) UserCount 
+            FROM {databaseOwner}"vw_Users" 
+            GROUP BY PortalID, "Email" HAVING COUNT(*) > 1) X) F 
+    ON S.PortalID = F.PortalID AND S.SettingName = 'Registration_UseEmailAsUserName' AND S.SettingValue <> 'false'
+GO
+
+/********************************************************
+ * Table: PortalSettings (allow CultureCode Null, DNN-5743)
+ ********************************************************/
+
+--Drop Foreign Key
+IF EXISTS (
+	SELECT * 
+	FROM Sys.Foreign_Keys 
+	WHERE object_id = to_regclass(N'{databaseOwner}"PortalSettings"')
+	AND name = N'FK_PortalSettings_Portals')
+BEGIN
+	ALTER TABLE {databaseOwner}PortalSettings
+    DROP CONSTRAINT FK_PortalSettings_Portals
+END
+GO
+
+--Create Temp Table
+CREATE TABLE {databaseOwner}Tmp_PortalSettings
+    (
+        PortalSettingID int NOT NULL IDENTITY (1, 1),
+        PortalID int NOT NULL,
+        SettingName varchar(50) NOT NULL,
+        SettingValue varchar(2000) NULL,
+        CreatedByUserID int NULL,
+        CreatedOnDate timestamp NULL,
+        LastModifiedByUserID int NULL,
+        LastModifiedOnDate timestamp NULL,
+        CultureCode varchar(10) NULL,
+        CONSTRAINT "PK_Tmp_PortalSettings" PRIMARY KEY NONCLUSTERED ("PortalSettingID" ASC)
+    )  ON "PRIMARY"
+GO
+
+CREATE CLUSTERED INDEX IX_PortalSettings ON {databaseOwner}Tmp_PortalSettings
+    (
+       PortalID,
+       CultureCode,
+       SettingName
+    ) ON "PRIMARY"
+GO
+
+--Copy Data to Temp Table (updating CultureCode = '' to NULL)
+IF EXISTS(SELECT * FROM {databaseOwner}PortalSettings)
+    INSERT INTO {databaseOwner}Tmp_PortalSettings 
+        (
+            PortalID, 
+            SettingName, 
+            SettingValue, 
+            CreatedByUserID, 
+            CreatedOnDate, 
+            LastModifiedByUserID, 
+            LastModifiedOnDate, 
+            CultureCode
+        )
+        SELECT PortalID, 
+            SettingName, 
+            SettingValue, 
+            CreatedByUserID, 
+            CreatedOnDate, 
+            LastModifiedByUserID, 
+            LastModifiedOnDate, 
+            CASE WHEN CultureCode = '' THEN NULL ELSE CultureCode END
+        FROM {databaseOwner}PortalSettings
+GO
+
+-- drop original table
+DROP TABLE {databaseOwner}PortalSettings
+GO
+
+-- rename table
+EXECUTE sp_rename N'{databaseOwner}Tmp_PortalSettings', N'PortalSettings', 'OBJECT' 
+GO
+
+-- rename PK
+EXECUTE sp_rename N'PK_Tmp_PortalSettings', N'PK_PortalSettings', 'OBJECT' 
+GO
+
+-- add back foreign key
+ALTER TABLE {databaseOwner}PortalSettings 
+    ADD CONSTRAINT  FK_PortalSettings_Portals FOREIGN KEY ( PortalID ) REFERENCES {databaseOwner}Portals ( PortalID ) ON UPDATE NO ACTION ON DELETE CASCADE 
+GO
+
+
+-- All current entries are supposed to be neutral:
+DELETE FROM {databaseOwner}"PortalSettings" 
+ WHERE PortalSettingID NOT IN (SELECT Max(PortalSettingID) 
+                                FROM  {databaseOwner}"PortalSettings" 
+                                GROUP BY PortalID, SettingName)
+GO
+
+UPDATE {databaseOwner}"PortalSettings" SET CultureCode = Null;
+GO
+
+-- Consider site settings for skin and container to be language specific:
+INSERT INTO  {databaseOwner}"PortalSettings"  
+      (  PortalID,   CultureCode,   SettingName,   SettingValue,   CreatedByUserID,   CreatedOnDate, LastModifiedByUserID, LastModifiedOnDate)
+SELECT S.PortalID, L.CultureCode, S.SettingName, S.SettingValue, S.CreatedByUserID, S.CreatedOnDate, -1,                   NOW()
+ FROM (SELECT PortalID, SettingName, SettingValue, CreatedByUserID, CreatedOnDate FROM {databaseOwner}"PortalSettings" 
+        WHERE SettingName IN ('DefaultAdminContainer', 'DefaultAdminSkin', 'DefaultPortalContainer', 'DefaultPortalSkin', 'DefaultIconLocation')) S
+ JOIN {databaseOwner}"PortalLocalization" L ON S.PortalID = L.PortalID;
+GO
+
+ DELETE FROM {databaseOwner}"PortalSettings"
+  WHERE SettingName IN ('DefaultAdminContainer', 'DefaultAdminSkin', 'DefaultPortalContainer', 'DefaultPortalSkin', 'DefaultIconLocation')
+    AND CultureCode Is Null;
+GO
+
+-- consider page after login and after logout to affect default language only (if content localization used):
+MERGE INTO {databaseOwner}"PortalSettings" S 
+ USING {databaseOwner}"Portals" P ON (S.PortalID = P.PortalID)
+ WHEN MATCHED AND S.SettingName IN ('Redirect_AfterLogin', 'Redirect_AfterLogin') 
+ THEN UPDATE SET CultureCode = P.DefaultLanguage;
+GO
+
+
+/********************************************************
+ * SPROC: UpdatePortalSetting (improve robustness, documented)
+ ********************************************************/
+IF to_regclass(N'{databaseOwner}"UpdatePortalSetting"', N'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"UpdatePortalSetting"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdatePortalSetting"
+	@PortalID       Int,			-- Key, Not Null
+	@SettingName    varchar(  50), -- Key, not Null or Empty
+	@SettingValue   varchar(2000), -- Not Null
+	@UserID			Int,			-- Not Null (editing user)
+	@CultureCode    varchar(  10)  -- Key, Null|'' for neutral language 
+AS
+BEGIN
+	IF COALESCE(@SettingValue, '') = ''
+		DELETE FROM {databaseOwner}PortalSettings 
+		 WHERE PortalID    = @PortalID
+		   AND SettingName = @SettingName 
+		   AND COALESCE(CultureCode, '') = COALESCE(@CultureCode, '')
+	ELSE IF EXISTS (SELECT * FROM {databaseOwner}PortalSettings 
+	                    WHERE PortalID    = @PortalID
+						  AND SettingName = @SettingName 
+						  AND COALESCE(CultureCode, '') = COALESCE(@CultureCode, '')) 
+		UPDATE {databaseOwner}PortalSettings
+		 SET   "SettingValue"         = @SettingValue,
+			   "LastModifiedByUserID" = @UserID,
+			   "LastModifiedOnDate"   = NOW()
+		 WHERE "PortalID"              = @PortalID
+		   AND "SettingName"           = @SettingName
+		   AND COALESCE(CultureCode, '') = COALESCE(@CultureCode, '') 		   
+	ELSE IF COALESCE(@SettingName,'') != '' -- Add new record:
+		INSERT INTO {databaseOwner}PortalSettings 
+		           ( PortalID,  SettingName,  SettingValue, CreatedByUserID, CreatedOnDate, LastModifiedByUserID, LastModifiedOnDate, CultureCode) 
+			VALUES (@PortalID, @SettingName, @SettingValue, @UserID,         NOW(),     @UserID ,             NOW(),          CASE WHEN @CultureCode = '' THEN Null ELSE @CultureCode END)
+END
+GO
+
+/********************************************************
+Begin PR #144/#188
+*********************************************************/
+
+/********************************************************
+ * SPROC: GetPortalSetting (fixing CultureCode use, DNN-5742
+ ********************************************************/
+IF to_regclass(N'{databaseOwner}"GetPortalSetting"', N'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalSetting"
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPortalSetting"
+    @PortalID    Int,		    -- Not Null
+    @SettingName varchar(50),	-- Not Null
+    @CultureCode varchar(50)	-- Null|-1 for neutral language
+AS
+BEGIN
+	SELECT /* TOP(1) -> add LIMIT */
+		SettingName,
+		CASE WHEN Lower(SettingValue) Like 'fileid=%'
+		 THEN {databaseOwner}"FilePath"(SettingValue)
+		 ELSE SettingValue 
+		END   AS SettingValue,
+		CreatedByUserID,
+		CreatedOnDate,
+		LastModifiedByUserID,
+		LastModifiedOnDate,
+		CultureCode
+	 FROM  {databaseOwner}"PortalSettings"
+	 WHERE PortalID    = @PortalID
+	   AND SettingName = @SettingName
+	   AND COALESCE(CultureCode, @CultureCode,'') = COALESCE(@CultureCode,'')
+	 ORDER BY COALESCE(CultureCode,'') DESC
+END
+GO
+
+/********************************************************
+ * SPROC: GetPortalSettings (fixing CultureCode use, DNN-5742
+ ********************************************************/
+IF to_regclass(N'{databaseOwner}"GetPortalSettings"', N'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalSettings"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPortalSettings"
+    @PortalId    Int,            -- not Null!
+    @CultureCode varchar(20)    -- Null|'' for neutral language
+AS
+BEGIN
+	DECLARE @DefaultLanguage varchar(20) = '';
+
+	IF EXISTS (SELECT * FROM {databaseOwner}"PortalLocalization" L
+					JOIN {databaseOwner}"Portals" P ON L.PortalID = P.PortalID AND L.CultureCode = P.DefaultLanguage
+					WHERE P.PortalID = @PortalID)
+		SELECT @DefaultLanguage = DefaultLanguage 
+		FROM {databaseOwner}"Portals" 
+		WHERE PortalID = @PortalID
+
+	SELECT
+		PS.SettingName,
+		CASE WHEN Lower(PS.SettingValue) LIKE 'fileid=%'
+			THEN {databaseOwner}FilePath(PS.SettingValue)
+			ELSE PS.SettingValue END   AS SettingValue,
+		PS.CreatedByUserID,
+		PS.CreatedOnDate,
+		PS.LastModifiedByUserID,
+		PS.LastModifiedOnDate,
+		PS.CultureCode
+		FROM {databaseOwner}"PortalSettings" PS
+	WHERE 
+		PortalID = @PortalId  AND 
+		COALESCE(CultureCode, @CultureCode, @DefaultLanguage) = COALESCE(@CultureCode, @DefaultLanguage)
+END
+GO
+
+/********************************************************
+ * SPROC: DeletePortalSetting (use ignored param CultureCode, DNN-5758)
+ ********************************************************/
+IF to_regclass(N'{databaseOwner}"DeletePortalSetting"', N'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"DeletePortalSetting"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"DeletePortalSetting"
+	@PortalID      Int,          -- Not Null
+	@SettingName   varchar(50), -- Not Null
+	@CultureCode   varchar(10)  -- Null|'' for all languages and neutral settings
+AS
+BEGIN
+	DELETE FROM {databaseOwner}"PortalSettings"
+	 WHERE (PortalID    = @PortalID)
+	   AND (SettingName = @SettingName)
+	   AND (CultureCode = @CultureCode OR COALESCE(@CultureCode, '') = '')
+END	
+GO
+
+
+/********************************************************
+ * SPROC: DeletePortalSettings (add param CultureCode, DNN-5758)
+ ********************************************************/
+IF to_regclass(N'{databaseOwner}"DeletePortalSettings"', N'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"DeletePortalSettings"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"DeletePortalSettings"
+	@PortalID      Int,          -- Not Null
+	@CultureCode   varchar(10)  -- Null|'' for all languages and neutral settings
+
+AS
+BEGIN
+	DELETE FROM {databaseOwner}"PortalSettings"
+	 WHERE (PortalID    = @PortalID)
+	   AND (CultureCode = @CultureCode OR COALESCE(@CultureCode, '') = '')
+END	
+GO
+
+/********************************************************
+ * SPROC: DeletePortalLanguages (delete PortalSettings and PortalLocalization, DNN-5759)
+ ********************************************************/
+IF to_regclass(N'{databaseOwner}"DeletePortalLanguages"', N'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"DeletePortalLanguages"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"DeletePortalLanguages"
+    @PortalId   Int, -- Null ignored (use referential integrity to delete from all Portals)
+    @LanguageId Int  -- Null ignored (use referential integrity to delete for all languages)
+AS
+BEGIN
+    IF @PortalId Is Not Null AND COALESCE(@LanguageId, -1) != -1 BEGIN
+       DECLARE @CultureCode varchar(10);
+       SELECT @CultureCode = CultureCode FROM {databaseOwner}"Languages" WHERE LanguageId = @LanguageId;
+       DELETE FROM {databaseOwner}"PortalLanguages"    WHERE PortalId = @PortalId AND @LanguageId  = LanguageId;
+       DELETE FROM {databaseOwner}"PortalLocalization" WHERE PortalId = @PortalId AND @CultureCode = CultureCode;
+       DELETE FROM {databaseOwner}"PortalSettings"     WHERE PortalId = @PortalId AND @CultureCode = CultureCode;
+    END
+    -- ELSE rely on referential integrity (portal or language will be deleted as well)
+END
+GO
+
+
+/********************************************************
+ * SPROC: DeleteLanguage (delete PortalSettings and PortalLocalization, DNN-5759)
+ ********************************************************/
+IF to_regclass(N'{databaseOwner}"DeleteLanguage"', N'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"DeleteLanguage"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"DeleteLanguage"
+	@LanguageID		Int -- Not Null
+AS
+BEGIN
+    DECLARE @CultureCode AS varchar(10);
+    SELECT @CultureCode = CultureCode FROM {databaseOwner}"Languages" WHERE LanguageId = @LanguageId;
+    DELETE FROM {databaseOwner}"PortalLocalization" WHERE @CultureCode = CultureCode;
+    DELETE FROM {databaseOwner}"PortalSettings"     WHERE @CultureCode = CultureCode;
+    DELETE FROM {databaseOwner}"Languages"          WHERE @LanguageID  = LanguageID;
+END
+GO
+
+/********************************************************
+ * SPROC: EnsureLocalizationExists (create localized settings, DNN-5759)
+ ********************************************************/
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"EnsureLocalizationExists"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"EnsureLocalizationExists"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"EnsureLocalizationExists"
+	@PortalID       Int,
+	@CultureCode	varchar(10)
+AS
+BEGIN
+	DECLARE @MasterLanguage varchar(10) = Null;
+	DECLARE @LocalizationExists boolean = 0;
+
+	IF NOT EXISTS (SELECT * FROM {databaseOwner}"Languages" L 
+					JOIN {databaseOwner}"PortalLanguages" P ON L.LanguageID = P.LanguageID 
+					WHERE P.PortalID = @PortalID AND L.CultureCode = @CultureCode)
+		RETURN; -- language does not exist for this portal
+
+	IF EXISTS (SELECT * FROM {databaseOwner}"PortalLocalization" 
+				WHERE CultureCode = @CultureCode AND PortalID = @PortalID)
+		RETURN; -- already localized
+	
+	IF EXISTS (SELECT * FROM {databaseOwner}"PortalLocalization" L
+					JOIN {databaseOwner}"Portals" P ON L.PortalID = P.PortalID AND L.CultureCode = P.DefaultLanguage
+					WHERE P.PortalID = @PortalID)
+		SELECT @MasterLanguage = DefaultLanguage 
+		FROM {databaseOwner}"Portals" 
+		WHERE PortalID = @PortalID
+	ELSE IF EXISTS (SELECT * FROM {databaseOwner}"PortalLocalization" 
+					WHERE CultureCode = 'en-US' and PortalID = @PortalID)
+		SET @MasterLanguage = 'en-US'
+	ELSE -- neither default nor system language available: take the language that was assigned first
+		SELECT /* TOP(1) -> add LIMIT */ CultureCode 
+		FROM {databaseOwner}"PortalLocalization" 
+		WHERE PortalID = @PortalID 
+		ORDER BY PortalID ASC;
+
+	IF NOT (@MasterLanguage Is Null OR @MasterLanguage LIKE @CultureCode) 
+	BEGIN  -- copy localized values from (existing and different) master language:					
+		INSERT INTO {databaseOwner}"PortalLocalization"
+		(	PortalId,
+			CultureCode,
+			PortalName,
+			LogoFile,
+			FooterText,
+			Description,
+			KeyWords,
+			BackgroundFile, 
+			HomeTabId,
+			LoginTabId,
+			UserTabId,
+			AdminTabId,
+			RegisterTabId,
+			SearchTabId,
+			CreatedByUserID,
+			CreatedOnDate,
+			LastModifiedByUserID,
+			LastModifiedOnDate
+		) SELECT
+			PortalId,
+			@CultureCode,
+			PortalName,
+			LogoFile,
+			FooterText,
+			Description,
+			KeyWords,
+			BackgroundFile, 
+			HomeTabId,
+			LoginTabId,
+			UserTabId,
+			AdminTabId,
+			RegisterTabId,
+			SearchTabId,
+			-1,
+			NOW(),
+			-1,
+			NOW()
+		 FROM {databaseOwner}"PortalLocalization" 
+		 WHERE PortalID = @PortalID AND CultureCode = @MasterLanguage;
+	
+		-- copy missing localized settings:
+		DECLARE	
+			@LocalPortalSettings TABLE(
+		    "PortalID"             INT             NOT NULL,
+		    "CultureCode"          varchar(10)   NOT NULL,
+		    "SettingName"          varchar(50)   NOT NULL,
+		    "SettingValue"         varchar(2000) NULL
+		);
+
+		INSERT INTO @LocalPortalSettings
+		(
+			PortalID,
+			CultureCode,
+			SettingName,
+			SettingValue
+		)
+		SELECT
+			PortalID,
+			CultureCode,
+			SettingName,
+			SettingValue
+		FROM {databaseOwner}"PortalSettings"
+		WHERE PortalID = @PortalID AND CultureCode = @CultureCode
+
+		MERGE INTO @LocalPortalSettings target
+		USING (SELECT * FROM {databaseOwner}"PortalSettings"
+				WHERE PortalId = @PortalID and CultureCode = @MasterLanguage) source 
+		ON (target.SettingName = source.SettingName)
+		WHEN NOT MATCHED THEN 
+			INSERT (  
+				PortalID,   
+				CultureCode,   
+				SettingName,   
+				SettingValue) 
+			VALUES (
+				source.PortalID, 
+				@CultureCode, 
+				source.SettingName, 
+				source.SettingValue
+			);
+
+		MERGE INTO {databaseOwner}"PortalSettings"  target
+		USING (SELECT * FROM @LocalPortalSettings) source 
+		ON (target.PortalID = source.PortalID AND 
+			target.CultureCode = source.CultureCode AND 
+			target.SettingName = source.SettingName)
+		WHEN NOT MATCHED THEN 
+			INSERT (  
+				PortalID,   
+				CultureCode,   
+				SettingName,   
+				SettingValue,
+				CreatedByUserID, 
+				CreatedOnDate, 
+				LastModifiedByUserID, 
+				LastModifiedOnDate) 
+			VALUES (
+				source.PortalID, 
+				@CultureCode, 
+				source.SettingName, 
+				source.SettingValue,
+				-1,
+				NOW(),
+				-1,
+				NOW()
+			);
+	END;
+END
+GO
+/********************************************************
+End PR #144/#188
+*********************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"Journal_SplitText"') AND type in (N'FN', N'IF', N'TF', N'FS', N'FT'))
+	DROP FUNCTION {databaseOwner}"Journal_SplitText"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Journal_SplitText"(@text varchar(8000), @delimiter char(1))
+RETURNS @words TABLE (objectid smallint primary key, string varchar(1000), optionalid int)
+AS
+BEGIN
+	DECLARE @pos smallint,
+		@i smallint,
+		@j smallint,
+		@s varchar(255),
+        @o int
+
+	SET @pos = 1
+
+	WHILE @pos <= LENGTH(@text)
+	BEGIN
+		SET @i = strpos(' ', @text, @pos)
+		SET @j = strpos(@delimiter, @text, @pos)
+
+		IF @i > 0 OR @j > 0
+		BEGIN
+			IF @i = 0 OR (@j > 0 AND @j < @i)
+				SET @i = @j
+
+			IF @i > @pos
+			BEGIN
+				-- @i now holds the earliest delimiter in the string
+				SET @s = SUBSTRING(@text, @pos, @i - @pos)
+				SET @o = 0
+	            IF strpos('|',@s,0) > 0
+					BEGIN
+						SET @o = SUBSTRING(@s,0,strpos('|',@s,0))
+						SET @s = SUBSTRING(@s,strpos('|',@s,0)+1,LENGTH(@s))
+
+					END
+
+				IF NOT EXISTS (SELECT 1 FROM @words WHERE "string"=@s)
+				BEGIN
+					INSERT INTO @words
+					VALUES (@pos, @s, @o)
+				END
+			END
+
+			SET @pos = @i + 1
+			WHILE @pos < LENGTH(@text) AND SUBSTRING(@text, @pos, 1) IN (' ', ',')
+				SET @pos = @pos + 1
+		END
+		ELSE
+		BEGIN
+			SET @s = SUBSTRING(@text, @pos, LENGTH(@text) - @pos + 1)
+			IF strpos('|',@s,0) > 0
+			BEGIN
+				SET @o = SUBSTRING(@s,0,strpos('|',@s,0))
+				SET @s = SUBSTRING(@s,strpos('|',@s,0)+1,LENGTH(@s))
+
+			END
+
+			IF NOT EXISTS (SELECT 1 FROM @words WHERE "string"=@s)
+			BEGIN
+				INSERT INTO @words
+				VALUES (@pos, @s ,@o)
+			END
+
+			SET @pos = LENGTH(@text) + 1
+		END
+	END
+
+	RETURN
+END
+GO
+
+/****************************************************************
+ * SPROC: GetFoldersByPermission (improve performance) DNN-5909
+ ****************************************************************/
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetFoldersByPermissions"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetFoldersByPermissions"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFoldersByPermissions" 
+	@PortalID int,
+	@Permissions varchar(300),
+	@UserID int,
+	@FolderID int,
+	@FolderPath varchar(300)
+
+AS
+	DECLARE @IsSuperUser boolean
+	DECLARE @Admin boolean
+	DECLARE @Read INT
+	DECLARE @Write INT
+	DECLARE @Browse INT
+	DECLARE @Add INT
+
+	--Determine Admin or SuperUser
+	IF @UserId IN (
+		SELECT UserId 
+		FROM {databaseOwner}"UserRoles" 
+		WHERE RoleId IN (
+			SELECT RoleId 
+			FROM {databaseOwner}"Roles" 
+			WHERE PortalId = @PortalId 
+			AND RoleName = 'Administrators')) 
+	BEGIN 
+		SET @Admin = 1 
+	END;
+	
+	SELECT @IsSuperUser = IsSuperUser 
+	FROM {databaseOwner}"Users" 
+	WHERE UserId = @UserId;
+
+	--Retrieve Permission Ids
+	IF @Permissions LIKE '%READ%' BEGIN SELECT /* TOP 1 -> add LIMIT */ @Read = PermissionID FROM {databaseOwner}"Permission" WHERE PermissionCode = 'SYSTEM_FOLDER' AND PermissionKey = 'READ' END;
+	IF @Permissions LIKE '%WRITE%' BEGIN SELECT /* TOP 1 -> add LIMIT */ @Write = PermissionID FROM {databaseOwner}"Permission" WHERE PermissionCode = 'SYSTEM_FOLDER' AND PermissionKey = 'WRITE' END;
+	IF @Permissions LIKE '%BROWSE%' BEGIN SELECT /* TOP 1 -> add LIMIT */ @Browse = PermissionID FROM {databaseOwner}"Permission" WHERE PermissionCode = 'SYSTEM_FOLDER' AND PermissionKey = 'BROWSE' END;
+	IF @Permissions LIKE '%ADD%' BEGIN SELECT /* TOP 1 -> add LIMIT */ @Add = PermissionID FROM {databaseOwner}"Permission" WHERE PermissionCode = 'SYSTEM_FOLDER' AND PermissionKey = 'ADD' END;
+
+	IF @PortalID IS NULL
+		BEGIN
+			SELECT DISTINCT F.*
+			FROM {databaseOwner}"Folders" F
+			WHERE F.PortalID IS NULL
+				AND (F.FolderID = @FolderID OR @FolderID = -1)
+				AND (F.FolderPath = @FolderPath OR @FolderPath = '')
+		  
+			 ORDER BY F.FolderPath
+		END
+	ELSE
+		BEGIN
+			CREATE TABLE #Skip_Folders(folderid INT PRIMARY KEY(folderid))
+			INSERT INTO #Skip_Folders
+				 SELECT DISTINCT folderid FROM {databaseOwner}"FolderPermission" FP
+									JOIN {databaseOwner}"Permission" P ON FP.PermissionID = P.PermissionID
+									WHERE
+										((P.PermissionKey = 'WRITE' OR @IsSuperUser=1 OR @Admin=1) OR
+										FP.PermissionID = CASE WHEN @Read > 0 THEN @Read END OR
+										FP.PermissionID = CASE WHEN @Write > 0 THEN @Write END OR
+										FP.PermissionID = CASE WHEN @Browse > 0 THEN @Browse END OR
+										FP.PermissionID = CASE WHEN @Add > 0 THEN @Add END)
+										AND FP.FolderID NOT IN (SELECT DISTINCT folderid FROM {databaseOwner}"FolderPermission" WHERE allowaccess=0 AND (userid=@UserId OR roleid=-1 OR roleid IN (SELECT roleid FROM {databaseOwner}"UserRoles" WHERE UserID=@UserId)))		
+
+			SELECT DISTINCT F.*
+			FROM {databaseOwner}"Folders" F
+				JOIN {databaseOwner}"FolderPermission" FP ON F.FolderId = FP.FolderID
+				JOIN {databaseOwner}"Permission" P ON FP.PermissionID = P.PermissionID
+				JOIN #Skip_Folders sf ON sf.folderid=f.folderid 
+			WHERE ((F.PortalID = @PortalID) OR (F.PortalID IS NULL AND @PortalID IS NULL))
+				AND (F.FolderID = @FolderID OR @FolderID = -1)
+				AND (F.FolderPath = @FolderPath OR @FolderPath = '')
+				AND 
+					((P.PermissionKey = 'WRITE' OR @IsSuperUser=1 OR @Admin=1) OR
+						FP.PermissionID = CASE WHEN @Read > 0 THEN @Read END OR
+						FP.PermissionID = CASE WHEN @Write > 0 THEN @Write END OR
+						FP.PermissionID = CASE WHEN @Browse > 0 THEN @Browse END OR
+						FP.PermissionID = CASE WHEN @Add > 0 THEN @Add END)
+				AND FP.AllowAccess = 1
+			 ORDER BY F.FolderPath
+
+			 DROP TABLE #Skip_Folders
+		END
+GO
+
+/***************************************************
+ * SPROC: add ordering to SearchDeletedItems_Select
+ ***************************************************/
+IF to_regclass(N'{databaseOwner}"SearchDeletedItems_Select"', N'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"SearchDeletedItems_Select"
+GO
+CREATE OR REPLACE FUNCTION {databaseOwner}"SearchDeletedItems_Select"
+    @CutoffTime	timestamp
+AS
+BEGIN
+	SELECT document
+	FROM {databaseOwner}SearchDeletedItems
+	WHERE "DateCreated" < @CutoffTime
+	ORDER BY "DateCreated"
+END
+GO
+
+/***************************************************
+ * New Exception Management in Event Log
+ ***************************************************/
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = to_regclass(N'{databaseOwner}"EventLog"') AND name = 'ExceptionHash')
+BEGIN
+  ALTER TABLE {databaseOwner}"EventLog"
+   ADD ExceptionHash varchar(100) NULL
+ END
+GO
+
+ALTER TABLE {databaseOwner}"EventLog"
+ ALTER COLUMN LogProperties XML
+GO
+
+IF to_regclass(N'{databaseOwner}"AddEventLog"', N'P') IS NOT NULL
+	DROP FUNCTION IF EXISTS {databaseOwner}AddEventLog
+GO
+
+CREATE OR REPLACE FUNCTION  {databaseOwner}AddEventLog
+	@LogGUID varchar(36),
+	@LogTypeKey varchar(35),
+	@LogUserID int,
+	@LogUserName varchar(50),
+	@LogPortalID int,
+	@LogPortalName varchar(100),
+	@LogCreateDate timestamp,
+	@LogServerName varchar(50),
+	@LogProperties text,
+	@LogConfigID int,
+	@ExceptionHash varchar(100) = NULL
+AS
+BEGIN
+	IF NOT EXISTS (SELECT * FROM  {databaseOwner}"EventLogTypes" WHERE LogTypeKey = @LogTypeKey)
+	BEGIN
+		-- Add new Event Type
+			EXEC  {databaseOwner}"AddEventLogType" @LogTypeKey, @LogTypeKey, N'', N'DotNetNuke.Logging.EventLogType', N'GeneralAdminOperation'
+
+		-- Add new Event Type Config
+			EXEC  {databaseOwner}"AddEventLogConfig" @LogTypeKey, NULL, 0, -1, 0, 1, 1, 1, N'', N''
+
+		-- As the new log config is unlogged, exit without logging
+			Return
+	END
+
+	DECLARE @LogEventID bigint
+
+	INSERT INTO  {databaseOwner}"EventLog"
+		(LogGUID,
+		LogTypeKey,
+		LogUserID,
+		LogUserName,
+		LogPortalID,
+		LogPortalName,
+		LogCreateDate,
+		LogServerName,
+		LogProperties,
+		LogConfigID,
+		ExceptionHash)
+	VALUES
+		(@LogGUID,
+		@LogTypeKey,
+		@LogUserID,
+		@LogUserName,
+		@LogPortalID,
+		@LogPortalName,
+		@LogCreateDate,
+		@LogServerName,
+		@LogProperties,
+		@LogConfigID,
+		@ExceptionHash)
+
+	SELECT @LogEventID = lastval()
+
+	DECLARE @NotificationActive boolean
+	DECLARE @NotificationThreshold boolean
+	DECLARE @ThresholdQueue int
+	DECLARE @NotificationThresholdTime int
+	DECLARE @NotificationThresholdTimeType int
+	DECLARE @MinDateTime timestamp
+	DECLARE @CurrentDateTime timestamp
+
+	SET @CurrentDateTime = NOW()
+
+	SELECT /* TOP 1 -> add LIMIT */ @NotificationActive = EmailNotificationIsActive,
+		@NotificationThreshold = NotificationThreshold,
+		@NotificationThresholdTime = NotificationThresholdTime,
+		@NotificationThresholdTimeType = NotificationThresholdTimeType,
+		@MinDateTime = 
+			CASE
+				 --seconds
+				WHEN NotificationThresholdTimeType=1 THEN DateAdd(second, NotificationThresholdTime * -1, @CurrentDateTime)
+				--minutes
+				WHEN NotificationThresholdTimeType=2  THEN DateAdd(minute, NotificationThresholdTime * -1, @CurrentDateTime)
+				--hours
+				WHEN NotificationThresholdTimeType=3  THEN DateAdd(Hour, NotificationThresholdTime * -1, @CurrentDateTime)
+				--days
+				WHEN NotificationThresholdTimeType=4  THEN DateAdd(Day, NotificationThresholdTime * -1, @CurrentDateTime)
+			END
+	FROM  {databaseOwner}"EventLogConfig"
+	WHERE ID = @LogConfigID
+
+	IF @NotificationActive=1
+	BEGIN
+		
+		SELECT @ThresholdQueue = COUNT(*)
+		FROM  {databaseOwner}"EventLog" el
+			INNER JOIN  {databaseOwner}"EventLogConfig" elc
+				ON  el.LogConfigID =  elc.ID
+		WHERE LogCreateDate > @MinDateTime
+
+		IF @ThresholdQueue >= @NotificationThreshold
+		BEGIN
+			UPDATE  {databaseOwner}"EventLog"
+			SET LogNotificationPending = 1 
+			WHERE LogConfigID = @LogConfigID
+				AND LogNotificationPending IS NULL		
+				AND LogCreateDate > @MinDateTime
+		END
+
+	END
+ 
+	SELECT @LogEventID
+END
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"Exceptions"') AND type in (N'U'))
+BEGIN
+ CREATE TABLE {databaseOwner}"Exceptions"(
+  "ExceptionHash" varchar(100) NOT NULL,
+  "Message" varchar(500) NOT NULL,
+  "StackTrace" text NULL,
+  "InnerMessage" varchar(500) NULL,
+  "InnerStackTrace" text NULL,
+  "Source" varchar(500) NULL,
+  CONSTRAINT "PK_Exceptions" PRIMARY KEY CLUSTERED ("ExceptionHash" ASC)
+  ) ON "PRIMARY"
+END
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddException"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddException
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddException
+	@ExceptionHash varchar(100),
+	@Message varchar(500),
+	@StackTrace text,
+	@InnerMessage varchar(500),
+	@InnerStackTrace text,
+	@Source varchar(500)
+AS
+
+IF NOT EXISTS (SELECT * FROM {databaseOwner}"Exceptions" WHERE ExceptionHash=@ExceptionHash);
+INSERT INTO {databaseOwner}"Exceptions"
+	(ExceptionHash,
+	Message,
+	StackTrace,
+	InnerMessage,
+	InnerStackTrace,
+	Source)
+VALUES
+	(@ExceptionHash,
+	@Message,
+	@StackTrace,
+	@InnerMessage,
+	@InnerStackTrace,
+	@Source)
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"ExceptionEvents"') AND type in (N'U'))
+BEGIN
+ CREATE TABLE {databaseOwner}"ExceptionEvents"(
+  "LogEventID" bigint NOT NULL,
+  "AssemblyVersion" varchar(20) NOT NULL,
+  "PortalId" int NULL,
+  "UserId" int NULL,
+  "TabId" int NULL,
+  "RawUrl" varchar(260) NULL,
+  "Referrer" varchar(260) NULL,
+  "UserAgent" varchar(260) NULL,
+  CONSTRAINT "PK_ExceptionEvents" PRIMARY KEY CLUSTERED ("LogEventID" ASC)
+  ) ON "PRIMARY"
+END
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.foreign_keys WHERE name = 'FK_ExceptionEvents_LogEventId' AND parent_object_id = to_regclass(N'{databaseOwner}"ExceptionEvents"'))
+BEGIN
+ALTER TABLE {databaseOwner}"ExceptionEvents" 
+  WITH CHECK ADD CONSTRAINT "FK_ExceptionEvents_LogEventId" FOREIGN KEY("LogEventID")
+  REFERENCES {databaseOwner}"EventLog" ("LogEventID")
+  ON DELETE CASCADE
+END
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddExceptionEvent"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddExceptionEvent
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddExceptionEvent
+  @LogEventID bigint,
+  @AssemblyVersion varchar(20),
+  @PortalId int,
+  @UserId int,
+  @TabId int,
+  @RawUrl varchar(260),
+  @Referrer varchar(260),
+  @UserAgent varchar(260)
+AS
+
+INSERT INTO {databaseOwner}"ExceptionEvents"
+	(LogEventID,
+	AssemblyVersion,
+	PortalId,
+	UserId,
+	TabId,
+	RawUrl,
+ Referrer,
+ UserAgent)
+VALUES
+	(@LogEventID,
+	@AssemblyVersion,
+	@PortalId,
+	@UserId,
+	@TabId,
+	@RawUrl,
+ @Referrer,
+ @UserAgent)
+GO
+
+IF  EXISTS (SELECT * FROM sys.views WHERE object_id = to_regclass(N'{databaseOwner}vw_EventLog'))
+	DROP VIEW {databaseOwner}vw_EventLog
+GO
+
+CREATE VIEW {databaseOwner}vw_EventLog
+AS
+SELECT
+ el.*,
+ ee.AssemblyVersion,
+ ee.PortalId,
+ ee.UserId,
+ ee.TabId,
+ ee.RawUrl,
+ ee.Referrer,
+ ee.UserAgent,
+ e.Message,
+ e.StackTrace,
+ e.InnerMessage,
+ e.InnerStackTrace,
+ e.Source
+FROM {databaseOwner}EventLog el
+ LEFT JOIN {databaseOwner}ExceptionEvents ee ON el.LogEventID = ee.LogEventID
+ LEFT JOIN {databaseOwner}Exceptions e ON el.ExceptionHash = e.ExceptionHash
+GO
+
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetEventLog"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"GetEventLog"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetEventLog"
+    @PortalID   Int,            -- Might be Null for all sites
+    @LogTypeKey varchar(35),   -- Key of log type or Null for all
+    @PageSize   Int,            -- Number of items per page
+    @PageIndex  Int             -- Page number starting with 0
+AS
+BEGIN
+     WITH "eLog" AS (
+         SELECT ROW_NUMBER() OVER (ORDER BY E.LogCreateDate Desc) AS RowNumber, e.*
+          FROM {databaseOwner}vw_EventLog e
+          WHERE (e.LogPortalID = @PortalID     OR COALESCE(@PortalID,   -1) = -1)
+            AND (e.LogTypeKey LIKE @LogTypeKey OR COALESCE(@LogTypeKey, '') = '')
+     )
+     SELECT * FROM "eLog"
+      WHERE RowNumber >= {databaseOwner}PageLowerBound(@PageIndex, @PageSize)
+        AND RowNumber <= {databaseOwner}PageUpperBound(@PageIndex, @PageSize)
+      ORDER BY RowNumber
+
+    SELECT COUNT(1) AS TotalRecords
+     FROM {databaseOwner}vw_EventLog e
+     WHERE (e.LogPortalID = @PortalID     OR COALESCE(@PortalID,   -1) = -1)
+       AND (e.LogTypeKey Like @LogTypeKey OR COALESCE(@LogTypeKey, '') = '')
+
+END
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetEventLogByLogGUID"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"GetEventLogByLogGUID"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetEventLogByLogGUID
+	@LogGUID varchar(36)
+AS
+SELECT *
+FROM {databaseOwner}vw_EventLog
+WHERE (LogGUID = @LogGUID)
+
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetEventLogPendingNotif"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"GetEventLogPendingNotif"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetEventLogPendingNotif
+	@LogConfigID int
+AS
+SELECT *
+FROM {databaseOwner}vw_EventLog
+WHERE LogNotificationPending = 1
+AND LogConfigID = @LogConfigID
+
+GO
+
+/* DNN-5055: */
+/*************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetAvailableUsersForIndex"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetAvailableUsersForIndex"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetAvailableUsersForIndex"
+    @PortalId INT ,
+    @StartDate timestamp ,
+    @startUserId INT = 0,
+    @numberOfUsers INT = 500
+AS 
+    BEGIN
+		DECLARE @PivotSql text
+
+		SELECT @PivotSql = COALESCE(@PivotSql + ',','') + '"' + PropertyName + '"'
+		 FROM {databaseOwner}"ProfilePropertyDefinition" pd
+		 INNER JOIN {databaseOwner}"Lists" l ON ListName = 'DataType' AND SystemList = 1 AND Value IN ( 'Text', 'RichText' ) AND l.EntryID = pd.DataType
+		 WHERE COALESCE(pd.PortalID, -1) = COALESCE(@PortalId, -1)
+		   AND Deleted = 0
+		ORDER BY ViewOrder
+
+		DECLARE @Sql text
+
+		SELECT @Sql = '
+        WITH    ValidDataType
+                  AS ( SELECT   EntryID
+                       FROM     {databaseOwner}"Lists"
+                       WHERE    ListName = ''DataType''
+                                AND SystemList = 1
+                                AND Value IN ( ''Text'', ''RichText'' )
+                     ),
+                  ValidUsers AS 
+                  (
+                                      SELECT UserId FROM ( SELECT   UserId, ROW_NUMBER() OVER(ORDER BY UserId ASC) AS rownumber
+                         FROM ( SELECT DISTINCT
+                                            ( u.UserID )
+                                  FROM      {databaseOwner}"Users" u
+                                            INNER JOIN {databaseOwner}"UserPortals" up ON up.UserId = u.UserID
+                                            INNER JOIN {databaseOwner}"vw_Profile" p ON p.UserID = u.UserID
+                                            INNER JOIN {databaseOwner}"ProfilePropertyDefinition" pd ON pd.PropertyDefinitionID = p.PropertyDefinitionID AND pd.Visible = 1 AND pd.PortalID = @PortalId
+                                            INNER JOIN ValidDataType dt ON dt.EntryID = pd.DataType
+                                  WHERE     (up.PortalId = @PortalId OR up.PortalId IS NULL)
+                                            AND (u.LastModifiedOnDate > @StartDate OR (p.LastUpdatedDate IS NOT NULL AND (p.LastUpdatedDate > @StartDate OR pd.LastModifiedOnDate > @StartDate)))
+                                            AND ((p.PropertyValue IS NOT NULL AND p.PropertyValue <> '''') OR u.LastModifiedOnDate > @StartDate OR p.LastUpdatedDate IS NULL OR p.LastUpdatedDate > @StartDate)
+                                ) AS T WHERE UserID > @startUserId) AS T
+                                WHERE rownumber <= @numberOfUsers
+                     )
+
+		SELECT * FROM (
+        SELECT u.UserID ,
+               u.DisplayName,
+               u.LastModifiedOnDate,
+			   u.Username,
+			   u.IsSuperUser,
+			   u.Email,
+			   u.CreatedOnDate,
+			   p.PropertyName,
+			   p.PropertyValue + ''$$$'' + 
+			   CAST(CASE WHEN (p.Visibility IS NULL) THEN 0 ELSE p.Visibility END AS VARCHAR(10)) + ''$$$'' +
+			   p.ExtendedVisibility + ''$$$'' +
+			   CONVERT(VARCHAR(20), CASE WHEN u.LastModifiedOnDate > p.LastUpdatedDate OR p.LastUpdatedDate IS NULL THEN u.LastModifiedOnDate ELSE p.LastUpdatedDate END, 20) AS "PropertyValue"
+		FROM
+			{databaseOwner}"Users" u
+			INNER JOIN ValidUsers vu on vu.UserId = u.UserID
+			INNER JOIN {databaseOwner}"vw_Profile" p ON p.UserID = u.UserID
+			INNER JOIN {databaseOwner}"ProfilePropertyDefinition" pd ON pd.PropertyDefinitionID = p.PropertyDefinitionID AND pd.Visible = 1 AND pd.PortalID = @PortalID
+			INNER JOIN ValidDataType dt ON dt.EntryID = pd.DataType) AS T
+		PIVOT (MAX(PropertyValue) for PropertyName in (' + @PivotSql + ')) AS T
+		ORDER BY UserId
+		'
+		EXECUTE sp_executesql @Sql, 
+                              N'@PortalId INT ,
+                                @StartDate timestamp ,
+                                @startUserId INT,
+                                @numberOfUsers INT', 
+                              @PortalId, @StartDate, @startUserId, @numberOfUsers
+    END
+GO
+
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = to_regclass('{databaseOwner}"Tabs"') AND name ='IsSystem')
+	BEGIN
+		ALTER TABLE {databaseOwner}"Tabs"
+			ADD "IsSystem" boolean NOT NULL Default(0)
+	END
+GO
+
+UPDATE {databaseOwner}Tabs SET HasBeenPublished = 1;
+
+IF EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_Tabs"') and 0 = 1)
+    DROP VIEW {databaseOwner}"vw_Tabs"
+GO
+
+-- updated view to use new function
+-- note comment regarding signature modification
+CREATE VIEW {databaseOwner}"vw_Tabs"
+AS
+    SELECT
+        T.TabID,
+        T.TabOrder,
+        T.PortalID,
+        T.TabName,
+        T.ParentId,
+        T."Level",
+        T.TabPath,
+        T.UniqueId,
+        T.VersionGuid,
+        T.DefaultLanguageGuid,
+        T.LocalizedVersionGuid,
+        T.IsVisible,
+		T.HasBeenPublished,
+        {databaseOwner}FilePath(T.IconFile)      AS IconFile,
+        {databaseOwner}FilePath(T.IconFileLarge) AS IconFileLarge,
+        T.DisableLink,
+        T.Title,
+        T.Description,
+        T.KeyWords,
+        T.IsDeleted,
+        T.SkinSrc,
+        T.ContainerSrc,
+        T.StartDate,
+        T.EndDate,
+        T.Url,
+        CASE WHEN {databaseOwner}HasChildTab(T.TabID) = 1 THEN 'true' ELSE 'false' END AS HasChildren,
+        T.RefreshInterval,
+        T.PageHeadText,
+        T.IsSecure,
+        T.PermanentRedirect,
+        T.SiteMapPriority,
+        CI.ContentItemID,
+        CI."Content",
+        CI.ContentTypeID,
+        CI.ModuleID,
+        CI.ContentKey,
+        CI.Indexed,
+        CI.StateID,
+        T.CultureCode,
+        T.CreatedByUserID,
+        T.CreatedOnDate,
+        T.LastModifiedByUserID,
+        T.LastModifiedOnDate,
+		T.IsSystem
+    FROM       {databaseOwner}Tabs         AS T
+    LEFT  JOIN {databaseOwner}ContentItems AS CI ON T.ContentItemID = CI.ContentItemID
+GO
+
+IF to_regclass(N'{databaseOwner}"UpdateTab"', N'P') IS NOT NULL
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateTab"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateTab" 
+    @TabId					int,
+    @ContentItemID			int,
+    @PortalId				int,
+    @VersionGuid			uuid,
+    @DefaultLanguageGuid	uuid,
+    @LocalizedVersionGuid	uuid,
+    @TabName				varchar(200),
+    @IsVisible				boolean,
+    @DisableLink			boolean,
+    @ParentId				int,
+    @IconFile				varchar(100),
+    @IconFileLarge			varchar(100),
+    @Title					varchar(200),
+    @Description			varchar(500),
+    @KeyWords				varchar(500),
+    @IsDeleted				boolean,
+    @Url					varchar(255),
+    @SkinSrc				varchar(200),
+    @ContainerSrc			varchar(200),
+    @StartDate				timestamp,
+    @EndDate				timestamp,
+    @RefreshInterval		int,
+    @PageHeadText			text,
+    @IsSecure				boolean,
+    @PermanentRedirect		boolean,
+    @SiteMapPriority		double precision,
+    @LastModifiedByUserID	int,
+    @CultureCode			varchar(50),
+	@IsSystem				boolean
+AS
+	BEGIN
+		DECLARE @OldParentId int
+		SET @OldParentId = (SELECT ParentId FROM {databaseOwner}"Tabs" WHERE TabID = @TabId)
+
+		DECLARE @TabOrder int
+		SET @TabOrder = (SELECT TabOrder FROM {databaseOwner}"Tabs" WHERE TabID = @TabId)
+				
+		-- Get New TabOrder
+		DECLARE @NewTabOrder int
+		SET @NewTabOrder = (SELECT MAX(TabOrder) FROM {databaseOwner}"Tabs" WHERE (ParentId = @ParentId OR (ParentId IS NULL AND @ParentId IS NULL)))
+		IF @NewTabOrder IS NULL 
+			SET @NewTabOrder = 1
+		ELSE
+			SET @NewTabOrder = @NewTabOrder + 2
+		
+		UPDATE {databaseOwner}"Tabs"
+			SET
+				ContentItemID			= @ContentItemID,
+				PortalId				= @PortalId,
+				VersionGuid				= @VersionGuid,
+				DefaultLanguageGuid		= @DefaultLanguageGuid,
+				LocalizedVersionGuid	= @LocalizedVersionGuid,
+				TabName					= @TabName,
+				IsVisible				= @IsVisible,
+				DisableLink				= @DisableLink,
+				ParentId				= @ParentId,
+				IconFile				= @IconFile,
+				IconFileLarge			= @IconFileLarge,
+				Title					= @Title,
+				Description				= @Description,
+				KeyWords				= @KeyWords,
+				IsDeleted				= @IsDeleted,
+				Url						= @Url,
+				SkinSrc					= @SkinSrc,
+				ContainerSrc			= @ContainerSrc,
+				StartDate				= @StartDate,
+				EndDate					= @EndDate,
+				RefreshInterval			= @RefreshInterval,
+				PageHeadText			= @PageHeadText,
+				IsSecure				= @IsSecure,
+				PermanentRedirect		= @PermanentRedirect,
+				SiteMapPriority			= @SiteMapPriority,
+				LastModifiedByUserID	= @LastModifiedByUserID,
+				LastModifiedOnDate		= NOW(),
+				CultureCode				= @CultureCode,
+				IsSystem				= @IsSystem
+		WHERE  TabId = @TabId
+		
+		IF (@OldParentId <> @ParentId)
+			BEGIN
+				-- update TabOrder of Tabs with same original Parent
+				UPDATE {databaseOwner}"Tabs"
+					SET TabOrder = TabOrder - 2
+					WHERE (ParentId = @OldParentId) 
+						AND TabOrder > @TabOrder
+
+				-- Update Tab with new TabOrder
+				UPDATE {databaseOwner}"Tabs"
+					SET 
+						TabOrder = @NewTabOrder
+					WHERE TabID = @TabId
+			END
+		
+		EXEC {databaseOwner}BuildTabLevelAndPath @TabId, 1
+    END
+GO
+
+IF to_regclass(N'{databaseOwner}"AddTab"', N'P') IS NOT NULL
+  DROP FUNCTION IF EXISTS {databaseOwner}"AddTab"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddTab" 
+    @ContentItemID			int,
+    @PortalID				int,
+    @TabOrder				int,
+    @UniqueId				uuid,
+    @VersionGuid			uuid,
+    @DefaultLanguageGuid	uuid,
+    @LocalizedVersionGuid	uuid,
+    @TabName				varchar(200),
+    @IsVisible				boolean,
+    @DisableLink			boolean,
+    @ParentId				int,
+    @IconFile				varchar(100),
+    @IconFileLarge			varchar(100),
+    @Title					varchar(200),
+    @Description			varchar(500),
+    @KeyWords				varchar(500),
+    @Url					varchar(255),
+    @SkinSrc				varchar(200),
+    @ContainerSrc			varchar(200),
+    @StartDate				timestamp,
+    @EndDate				timestamp,
+    @RefreshInterval		int,
+    @PageHeadText			text,
+    @IsSecure				boolean,
+    @PermanentRedirect		boolean,
+    @SiteMapPriority		double precision,
+    @CreatedByUserID		int,
+    @CultureCode			varchar(50),
+	@IsSystem				boolean
+
+AS
+    INSERT INTO {databaseOwner}Tabs (
+        ContentItemID,
+        PortalID,
+        TabOrder,
+        UniqueId,
+        VersionGuid,
+        DefaultLanguageGuid,
+        LocalizedVersionGuid,
+        TabName,
+        IsVisible,
+        DisableLink,
+        ParentId,
+        IconFile,
+        IconFileLarge,
+        Title,
+        Description,
+        KeyWords,
+        IsDeleted,
+        Url,
+        SkinSrc,
+        ContainerSrc,
+        StartDate,
+        EndDate,
+        RefreshInterval,
+        PageHeadText,
+        IsSecure,
+        PermanentRedirect,
+        SiteMapPriority,
+        CreatedByUserID,
+        CreatedOnDate,
+        LastModifiedByUserID,
+        LastModifiedOnDate,
+        CultureCode,
+		IsSystem
+    )
+    VALUES (
+        @ContentItemID,
+        @PortalID,
+        @TabOrder,
+        @UniqueId,
+        @VersionGuid,
+        @DefaultLanguageGuid,
+        @LocalizedVersionGuid,
+        @TabName,
+        @IsVisible,
+        @DisableLink,
+        @ParentId,
+        @IconFile,
+        @IconFileLarge,
+        @Title,
+        @Description,
+        @KeyWords,
+        0,
+        @Url,
+        @SkinSrc,
+        @ContainerSrc,
+        @StartDate,
+        @EndDate,
+        @RefreshInterval,
+        @PageHeadText,
+        @IsSecure,
+        @PermanentRedirect,
+        @SiteMapPriority,
+        @CreatedByUserID,
+        NOW(),
+        @CreatedByUserID,
+        NOW(),
+        @CultureCode,
+		@IsSystem
+    )
+	DECLARE @TabId INT
+    SELECT @TabId = lastval()
+    EXEC {databaseOwner}BuildTabLevelAndPath @TabId
+	SELECT @TabId
+    RETURN @TabId
+GO
+
+IF to_regclass(N'{databaseOwner}"AddTabBefore"', N'P') IS NOT NULL
+  DROP FUNCTION IF EXISTS {databaseOwner}"AddTabBefore"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddTabBefore" 
+	@BeforeTabID			int,
+	@ContentItemID			int,
+    @PortalID				int,
+    @UniqueId				uuid,
+    @VersionGuid			uuid,
+    @DefaultLanguageGuid	uuid,
+    @LocalizedVersionGuid	uuid,
+    @TabName				varchar(200),
+    @IsVisible				boolean,
+    @DisableLink			boolean,
+    @ParentId				int,
+    @IconFile				varchar(100),
+    @IconFileLarge			varchar(100),
+    @Title					varchar(200),
+    @Description			varchar(500),
+    @KeyWords				varchar(500),
+    @Url					varchar(255),
+    @SkinSrc				varchar(200),
+    @ContainerSrc			varchar(200),
+    @StartDate				timestamp,
+    @EndDate				timestamp,
+    @RefreshInterval		int,
+    @PageHeadText			text,
+    @IsSecure				boolean,
+    @PermanentRedirect		boolean,
+    @SiteMapPriority		double precision,
+    @CreatedByUserID		int,
+    @CultureCode			varchar(50),
+	@IsSystem				boolean
+
+AS
+
+	BEGIN
+		DECLARE @TabId int
+		DECLARE @TabOrder INT 
+		SELECT @TabOrder = TabOrder FROM {databaseOwner}Tabs WHERE TabID = @BeforeTabID
+		
+		-- Update TabOrders for all Tabs higher than @TabOrder
+		UPDATE {databaseOwner}Tabs
+			SET TabOrder = TabOrder + 2
+			WHERE (ParentId = @ParentId OR (ParentId IS NULL AND @ParentID IS NULL))
+				AND TabOrder >= @TabOrder
+				AND (PortalId = @PortalId OR (PortalId IS NULL AND @PortalId IS NULL))
+		
+		-- Create Tab
+		EXECUTE @TabId = {databaseOwner}AddTab 
+							@ContentItemID,
+							@PortalID,
+							@TabOrder,
+							@UniqueId,
+							@VersionGuid,
+							@DefaultLanguageGuid,
+							@LocalizedVersionGuid,
+							@TabName,
+							@IsVisible,
+							@DisableLink,
+							@ParentId,
+							@IconFile,
+							@IconFileLarge,
+							@Title,
+							@Description,
+							@KeyWords,
+							@Url,
+							@SkinSrc,
+							@ContainerSrc,
+							@StartDate,
+							@EndDate,
+							@RefreshInterval,
+							@PageHeadText,
+							@IsSecure,
+							@PermanentRedirect,
+							@SiteMapPriority,
+							@CreatedByUserID,
+							@CultureCode,
+							@IsSystem;
+		
+		-- Update Content Item
+		UPDATE {databaseOwner}ContentItems
+			SET TabID = @TabId
+			WHERE ContentItemID = @ContentItemID
+
+		SELECT @TabId
+	END
+GO
+
+IF to_regclass(N'{databaseOwner}"AddTabAfter"', N'P') IS NOT NULL
+  DROP FUNCTION IF EXISTS {databaseOwner}"AddTabAfter"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddTabAfter" 
+	@AfterTabID				int,
+	@ContentItemID			int,
+    @PortalID				int,
+    @UniqueId				uuid,
+    @VersionGuid			uuid,
+    @DefaultLanguageGuid	uuid,
+    @LocalizedVersionGuid	uuid,
+    @TabName				varchar(200),
+    @IsVisible				boolean,
+    @DisableLink			boolean,
+    @ParentId				int,
+    @IconFile				varchar(100),
+    @IconFileLarge			varchar(100),
+    @Title					varchar(200),
+    @Description			varchar(500),
+    @KeyWords				varchar(500),
+    @Url					varchar(255),
+    @SkinSrc				varchar(200),
+    @ContainerSrc			varchar(200),
+    @StartDate				timestamp,
+    @EndDate				timestamp,
+    @RefreshInterval		int,
+    @PageHeadText			text,
+    @IsSecure				boolean,
+    @PermanentRedirect		boolean,
+    @SiteMapPriority		double precision,
+    @CreatedByUserID		int,
+    @CultureCode			varchar(50),
+	@IsSystem				boolean
+
+AS
+	BEGIN
+		DECLARE @TabId int
+		DECLARE @TabOrder INT 
+		SET @TabOrder = (SELECT TabOrder FROM {databaseOwner}Tabs WHERE TabID = @AfterTabID)
+		
+		-- Update TabOrders for all Tabs higher than @TabOrder
+		UPDATE {databaseOwner}Tabs
+			SET TabOrder = TabOrder + 2
+			WHERE (ParentId = @ParentId OR (ParentId IS NULL AND @ParentID IS NULL))
+				AND TabOrder > @TabOrder
+				AND (PortalId = @PortalId OR (PortalId IS NULL AND @PortalId IS NULL))
+		
+		-- Create Tab
+		SET @TabOrder = @TabOrder + 2
+		EXECUTE @TabId = {databaseOwner}AddTab 
+							@ContentItemID,
+							@PortalID,
+							@TabOrder,
+							@UniqueId,
+							@VersionGuid,
+							@DefaultLanguageGuid,
+							@LocalizedVersionGuid,
+							@TabName,
+							@IsVisible,
+							@DisableLink,
+							@ParentId,
+							@IconFile,
+							@IconFileLarge,
+							@Title,
+							@Description,
+							@KeyWords,
+							@Url,
+							@SkinSrc,
+							@ContainerSrc,
+							@StartDate,
+							@EndDate,
+							@RefreshInterval,
+							@PageHeadText,
+							@IsSecure,
+							@PermanentRedirect,
+							@SiteMapPriority,
+							@CreatedByUserID,
+							@CultureCode,
+							@IsSystem;
+		
+		-- Update Content Item
+		UPDATE {databaseOwner}ContentItems
+			SET TabID = @TabId
+			WHERE ContentItemID = @ContentItemID
+
+		SELECT @TabId
+	END
+GO
+
+IF to_regclass(N'{databaseOwner}"AddTabBefore"', N'P') IS NOT NULL
+  DROP FUNCTION IF EXISTS {databaseOwner}"AddTabBefore"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddTabBefore" 
+	@BeforeTabID			int,
+	@ContentItemID			int,
+    @PortalID				int,
+    @UniqueId				uuid,
+    @VersionGuid			uuid,
+    @DefaultLanguageGuid	uuid,
+    @LocalizedVersionGuid	uuid,
+    @TabName				varchar(200),
+    @IsVisible				boolean,
+    @DisableLink			boolean,
+    @ParentId				int,
+    @IconFile				varchar(100),
+    @IconFileLarge			varchar(100),
+    @Title					varchar(200),
+    @Description			varchar(500),
+    @KeyWords				varchar(500),
+    @Url					varchar(255),
+    @SkinSrc				varchar(200),
+    @ContainerSrc			varchar(200),
+    @StartDate				timestamp,
+    @EndDate				timestamp,
+    @RefreshInterval		int,
+    @PageHeadText			text,
+    @IsSecure				boolean,
+    @PermanentRedirect		boolean,
+    @SiteMapPriority		double precision,
+    @CreatedByUserID		int,
+    @CultureCode			varchar(50),
+	@IsSystem				boolean
+
+AS
+
+	BEGIN
+		DECLARE @TabId int
+		DECLARE @TabOrder INT 
+		SELECT @TabOrder = TabOrder FROM {databaseOwner}Tabs WHERE TabID = @BeforeTabID
+		
+		-- Update TabOrders for all Tabs higher than @TabOrder
+		UPDATE {databaseOwner}Tabs
+			SET TabOrder = TabOrder + 2
+			WHERE (ParentId = @ParentId OR (ParentId IS NULL AND @ParentID IS NULL))
+				AND TabOrder >= @TabOrder
+				AND (PortalId = @PortalId OR (PortalId IS NULL AND @PortalId IS NULL))
+		
+		-- Create Tab
+		EXECUTE @TabId = {databaseOwner}AddTab 
+							@ContentItemID,
+							@PortalID,
+							@TabOrder,
+							@UniqueId,
+							@VersionGuid,
+							@DefaultLanguageGuid,
+							@LocalizedVersionGuid,
+							@TabName,
+							@IsVisible,
+							@DisableLink,
+							@ParentId,
+							@IconFile,
+							@IconFileLarge,
+							@Title,
+							@Description,
+							@KeyWords,
+							@Url,
+							@SkinSrc,
+							@ContainerSrc,
+							@StartDate,
+							@EndDate,
+							@RefreshInterval,
+							@PageHeadText,
+							@IsSecure,
+							@PermanentRedirect,
+							@SiteMapPriority,
+							@CreatedByUserID,
+							@CultureCode,
+							@IsSystem;
+		
+		-- Update Content Item
+		UPDATE {databaseOwner}ContentItems
+			SET TabID = @TabId
+			WHERE ContentItemID = @ContentItemID
+
+		SELECT @TabId
+	END
+GO
+
+IF to_regclass(N'{databaseOwner}"AddTabToEnd"', N'P') IS NOT NULL
+  DROP FUNCTION IF EXISTS {databaseOwner}"AddTabToEnd"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddTabToEnd
+	@ContentItemID			int,
+    @PortalID				int,
+    @UniqueId				uuid,
+    @VersionGuid			uuid,
+    @DefaultLanguageGuid	uuid,
+    @LocalizedVersionGuid	uuid,
+    @TabName				varchar(200),
+    @IsVisible				boolean,
+    @DisableLink			boolean,
+    @ParentId				int,
+    @IconFile				varchar(100),
+    @IconFileLarge			varchar(100),
+    @Title					varchar(200),
+    @Description			varchar(500),
+    @KeyWords				varchar(500),
+    @Url					varchar(255),
+    @SkinSrc				varchar(200),
+    @ContainerSrc			varchar(200),
+    @StartDate				timestamp,
+    @EndDate				timestamp,
+    @RefreshInterval		int,
+    @PageHeadText			text,
+    @IsSecure				boolean,
+    @PermanentRedirect		boolean,
+    @SiteMapPriority		double precision,
+    @CreatedByUserID		int,
+    @CultureCode			varchar(50),
+	@IsSystem				boolean
+
+AS
+
+	BEGIN
+		DECLARE @TabId int
+		DECLARE @TabOrder int 
+		SET @TabOrder = (SELECT MAX(TabOrder) FROM {databaseOwner}Tabs 
+						 WHERE (PortalId = @PortalID OR (PortalId IS NULL AND @PortalID IS NULL)) AND
+							   (ParentId = @ParentId OR (ParentId IS NULL AND @ParentID IS NULL))
+						)
+		IF @TabOrder IS NULL
+			SET @TabOrder = 1
+		ELSE
+			SET @TabOrder = @TabOrder + 2
+
+		-- Create Tab
+		EXECUTE @TabId = {databaseOwner}AddTab 
+							@ContentItemID,
+							@PortalID,
+							@TabOrder,
+							@UniqueId,
+							@VersionGuid,
+							@DefaultLanguageGuid,
+							@LocalizedVersionGuid,
+							@TabName,
+							@IsVisible,
+							@DisableLink,
+							@ParentId,
+							@IconFile,
+							@IconFileLarge,
+							@Title,
+							@Description,
+							@KeyWords,
+							@Url,
+							@SkinSrc,
+							@ContainerSrc,
+							@StartDate,
+							@EndDate,
+							@RefreshInterval,
+							@PageHeadText,
+							@IsSecure,
+							@PermanentRedirect,
+							@SiteMapPriority,
+							@CreatedByUserID,
+							@CultureCode,
+							@IsSystem;
+		
+		-- Update Content Item
+		UPDATE {databaseOwner}ContentItems
+			SET TabID = @TabId
+			WHERE ContentItemID = @ContentItemID
+
+		SELECT @TabId
+	END
+GO
+
+/* Get Workflow Usage */
+IF to_regclass(N'{databaseOwner}"vw_ContentWorkflowUsage"', N'V') IS NOT NULL
+	DROP VIEW {databaseOwner}"vw_ContentWorkflowUsage"
+GO
+CREATE VIEW {databaseOwner}"vw_ContentWorkflowUsage"
+AS
+    SELECT ci.Content as 'ContentName', ct.ContentType, ws.WorkflowID 
+	FROM {databaseOwner}"ContentItems" ci
+		INNER JOIN {databaseOwner}"ContentTypes" ct
+			ON ci.ContentTypeID = ct.ContentTypeID
+		INNER JOIN {databaseOwner}"ContentWorkflowStates" ws 
+			ON ci.StateID = ws.StateID
+	WHERE ct.ContentType != 'Tab' -- Tabs will be managed specifically
+		AND ct.ContentType != 'File' -- Exclude Files
+	UNION ALL
+	SELECT t.TabPath, ct.ContentType, ws.WorkflowID 
+	FROM {databaseOwner}"ContentItems" ci
+		INNER JOIN {databaseOwner}"ContentTypes" ct
+			ON ci.ContentTypeID = ct.ContentTypeID
+		INNER JOIN {databaseOwner}"Tabs" t
+			ON ci.TabID = t.TabID
+		INNER JOIN {databaseOwner}"ContentWorkflowStates" ws 
+			ON ci.StateID = ws.StateID
+	WHERE ct.ContentType = 'Tab'
+		AND LOWER(t.TabPath) not like '//admin/%'
+		AND LOWER(t.TabPath) != '//admin'
+		AND t.IsSystem = 0
+		AND LOWER(t.TabPath) not like '//host/%'
+		AND LOWER(t.TabPath) != '//host'
+		AND ci.StateID IS NOT NULL
+	UNION ALL
+	SELECT t.TabPath, ct.ContentType, 
+		(SELECT CAST(ps.SettingValue AS INT) value 
+			FROM {databaseOwner}"PortalSettings" ps
+			WHERE ps.SettingName = 'DefaultTabWorkflowKey' 
+			AND ps.PortalID = t.PortalID) as WorkflowID 
+	FROM {databaseOwner}"ContentItems" ci
+		INNER JOIN {databaseOwner}"ContentTypes" ct
+			ON ci.ContentTypeID = ct.ContentTypeID
+		INNER JOIN {databaseOwner}"Tabs" t
+			ON ci.TabID = t.TabID
+	WHERE ct.ContentType = 'Tab'
+		AND LOWER(t.TabPath) NOT LIKE '//admin/%'
+		AND LOWER(t.TabPath) != '//admin'
+		AND t.IsSystem = 0
+		AND LOWER(t.TabPath) NOT LIKE '//host/%'
+		AND LOWER(t.TabPath) != '//host'
+		AND ci.StateID IS NULL
+	UNION ALL
+	SELECT '/' + f.FolderPath, 'Folder', f.WorkflowID 
+	FROM {databaseOwner}"Folders" f
+	WHERE f.WorkflowID IS NOT NULL
+	UNION ALL
+	SELECT '/' + f.FolderPath, 'Folder', 
+		(SELECT wf.WorkflowID 
+			FROM {databaseOwner}"ContentWorkflows" wf
+			WHERE wf.WorkflowKey = 'DirectPublish' 
+			AND wf.PortalID = f.PortalID) AS WorkflowID 
+	FROM {databaseOwner}"Folders" f
+	WHERE f.WorkflowID IS NULL
+GO
+
+IF to_regclass(N'{databaseOwner}"GetContentWorkflowUsage"', N'P') IS NOT NULL
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetContentWorkflowUsage"
+GO
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetContentWorkflowUsage"
+	@WorkflowId INT,
+	@PageIndex INT,
+	@PageSize INT
+AS
+	DECLARE @StartIndex INT = ((@PageIndex - 1) * @PageSize) + 1
+	DECLARE @EndIndex INT = (@PageIndex * @PageSize)
+	
+	;WITH ContenResourcesSet AS
+    (
+		SELECT wu.*, ROW_NUMBER() OVER (Order BY wu.ContentType, wu.ContentName) AS "Index"
+		FROM {databaseOwner}"vw_ContentWorkflowUsage" wu 		
+		WHERE wu.WorkflowID = @WorkflowId
+    )
+   SELECT * FROM ContenResourcesSet WHERE "Index" BETWEEN @StartIndex AND @EndIndex
+GO
+
+/* Get Workflow Usage Count */
+IF to_regclass(N'{databaseOwner}"GetContentWorkflowUsageCount"', N'P') IS NOT NULL
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetContentWorkflowUsageCount"
+GO
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetContentWorkflowUsageCount"
+	@WorkflowId INT
+AS
+	SELECT COUNT(*)
+	FROM {databaseOwner}"vw_ContentWorkflowUsage" wu 	
+	WHERE wu.WorkflowID = @WorkflowId
+GO
+
+IF to_regclass(N'{databaseOwner}"PurgeScheduleHistory"', N'P') IS NOT NULL
+	DROP FUNCTION IF EXISTS {databaseOwner}"PurgeScheduleHistory"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"PurgeScheduleHistory"
+AS
+delete from {databaseOwner}schedulehistory where schedulehistoryid in (
+	SELECT /* TOP 50000 -> add LIMIT */ ScheduleHistoryID from {databaseOwner}ScheduleHistory sh 
+		inner join {databaseOwner}schedule s on s.ScheduleID = sh.ScheduleID and s.Enabled = 1
+	where 
+		(select count(*) from {databaseOwner}ScheduleHistory sh where sh.ScheduleID = s.ScheduleID) > s.RetainHistoryNum
+		AND s.RetainHistoryNum <> -1
+		AND s.ScheduleID = sh.ScheduleID
+	order by ScheduleHistoryID
+)
+GO
+
+/* Update AddPortalInfo Stored Procedure */
+/****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddPortalInfo"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddPortalInfo
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddPortalInfo
+	@PortalName         varchar(128),
+	@Currency           char(3),
+	@ExpiryDate         timestamp,
+	@HostFee            numeric(19,4),
+	@HostSpace          int,
+	@PageQuota          int,
+	@UserQuota          int,
+	@SiteLogHistory     int,
+	@HomeDirectory		varchar(100),
+	@CultureCode		varchar(50),
+	@CreatedByUserID	int
+AS
+
+DECLARE @PortalID int
+
+insert into {databaseOwner}Portals (
+  ExpiryDate,
+  UserRegistration,
+  BannerAdvertising,
+  Currency,
+  HostFee,
+  HostSpace,
+  PageQuota,
+  UserQuota,
+  SiteLogHistory,
+  DefaultLanguage,
+  HomeDirectory,
+  CreatedByUserID,
+  CreatedOnDate,
+  LastModifiedByUserID,
+  LastModifiedOnDate
+)
+values (
+  @ExpiryDate,
+  0,
+  0,
+  @Currency,
+  @HostFee,
+  @HostSpace,
+  @PageQuota,
+  @UserQuota,
+  @SiteLogHistory,
+  @CultureCode,
+  @HomeDirectory,
+  @CreatedByUserID,
+  NOW(),
+  @CreatedByUserID,
+  NOW()
+)
+
+SET @PortalID = lastval()
+
+IF @HomeDirectory = ''
+BEGIN
+	UPDATE {databaseOwner}Portals SET HomeDirectory = 'Portals/' + convert(varchar(10), @PortalID) WHERE PortalID = @PortalID
+END
+
+insert into {databaseOwner}PortalLocalization (PortalID,CultureCode,PortalName,Description,KeyWords)
+			values (@PortalID,@CultureCode,@PortalName,@PortalName,@PortalName)
+           
+  
+SELECT @PortalID
+
+GO
+
+
+/* GetPortals Procedure */
+/************************/
+/* 
+   DNN-6518 - Changed GetPortals Stored Procedure to ensure that one entry per portal is always returned. 
+   The PortalController.GetPortals always calls with SProc with CultureCode 'en-US' by design. 
+   When the site is installed in other non-English language the vw_Portals does not have any entry for en-US.
+*/
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetPortals"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"GetPortals"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPortals"
+    @CultureCode	varchar(50)
+AS
+
+SELECT * 
+FROM   {databaseOwner}"vw_Portals"
+WHERE CultureCode = 
+	CASE 
+		WHEN COALESCE(@CultureCode, '') = '' THEN DefaultLanguage
+		WHEN @CultureCode = 'en-US' THEN DefaultLanguage
+		ELSE @CultureCode 
+	END 
+ORDER BY PortalName;
+
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

@@ -1,0 +1,1144 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* DNN-13277 - Clustered Primary Key for UserProfile  */
+/******************************************************/
+
+if not exists (select * from pg_catalog.pg_class where id = to_regclass(N'PK_UserProfile') and 0 = 1)
+	begin
+		alter table {databaseOwner}"UserProfile" 
+			drop constraint PK_UserProfile
+
+		alter table {databaseOwner}"UserProfile" 
+			add constraint PK_UserProfile 
+				primary key clustered ( "ProfileID" asc ) on "PRIMARY"
+	end
+go
+
+/* DNN-13287 - Clustered Primary Key for RoleGroups  */
+/*****************************************************/
+
+if not exists (select * from pg_catalog.pg_class where id = to_regclass(N'PK_RoleGroups') and 0 = 1)
+	begin
+		alter table {databaseOwner}"Roles" 
+			drop constraint "FK_Roles_RoleGroups"
+
+		alter table {databaseOwner}"RoleGroups" 
+			drop constraint PK_RoleGroups
+
+		alter table {databaseOwner}"RoleGroups" 
+			add constraint PK_RoleGroups 
+				primary key clustered ( "RoleGroupID" asc ) on "PRIMARY"
+
+		alter table {databaseOwner}"Roles" 
+			add  constraint "FK_Roles_RoleGroups" 
+				foreign key ("RoleGroupID") references {databaseOwner}"RoleGroups" ("RoleGroupID")
+	end
+go
+
+/* DNN-13285 -	Clustered Primary Key for ModuleDefinitions  */
+/*************************************************************/
+
+if not exists (select * from pg_catalog.pg_class where id = to_regclass(N'PK_ModuleDefinitions') and 0 = 1)
+	begin
+		alter table {databaseOwner}"Modules" 
+			drop constraint FK_Modules_ModuleDefinitions
+
+		alter table {databaseOwner}"ModuleControls"
+			drop constraint FK_ModuleControls_ModuleDefinitions
+
+		alter table {databaseOwner}"ModuleDefinitions"
+			drop constraint PK_ModuleDefinitions
+
+		alter table {databaseOwner}"ModuleDefinitions"
+			add constraint PK_ModuleDefinitions 
+				primary key clustered (ModuleDefID asc ) on "PRIMARY" 
+
+		alter table {databaseOwner}"ModuleControls" 
+			add constraint FK_ModuleControls_ModuleDefinitions 
+				foreign key ( ModuleDefID ) references {databaseOwner}"ModuleDefinitions" ( ModuleDefID ) 
+				on update no action 
+				on delete cascade 
+
+		alter table {databaseOwner}"Modules" 
+			add constraint FK_Modules_ModuleDefinitions 
+				foreign key ( ModuleDefID ) references {databaseOwner}"ModuleDefinitions" ( ModuleDefID ) 
+				on update no action 
+				on delete cascade 
+	end
+go
+
+/*  DNN-14444 - Add new Search Setting for Tag Info Filter*/
+/*********************************************************/
+IF NOT EXISTS (SELECT * FROM {databaseOwner}"HostSettings" WHERE SettingName = 'SearchIncludedTagInfoFilter')
+	BEGIN
+		INSERT INTO {databaseOwner}"HostSettings" 
+			(SettingName, SettingValue,SettingIsSecure,CreatedByUserID, CreatedOnDate,LastModifiedByUserID, LastModifiedOnDate)
+		VALUES ('SearchIncludedTagInfoFilter', 'alt|href|src|title', 0,-1,NOW(), -1, NOW())
+	END
+GO
+
+/* DNN-13273 - ModuleControls needs index  */
+/*******************************************/
+
+if not exists (select * from dbo.sysindexes where name='IX_ModuleControls_ControlKey_ViewOrder')
+	begin
+		create index IX_ModuleControls_ControlKey_ViewOrder
+			on {databaseOwner}"ModuleControls" (ControlKey, ViewOrder) on "PRIMARY"
+	end
+go
+
+/* DNN-13289 - ContentItems needs additional index  */
+/****************************************************/
+
+if not exists (select * from dbo.sysindexes where name='IX_ContentItems_Tags_TermID')
+	begin
+		create index IX_ContentItems_Tags_TermID 
+			on {databaseOwner}"ContentItems_Tags" ("TermID" asc) on "PRIMARY"
+	end
+go
+
+/* DNN-13291 - Index for TabSettings  */
+/**************************************/
+
+if not exists (select * from dbo.sysindexes where name='IX_TabSettings_TabID_SettingName')
+	begin
+		create unique clustered index IX_TabSettings_TabID_SettingName
+			on {databaseOwner}"TabSettings" ("TabID" asc, "SettingName" asc) 
+				with (FILLFACTOR = 90) on "PRIMARY"
+	end
+go
+
+/* DNN-13447 - Index on column Users.Email  */
+/********************************************/
+
+if not exists (select * from dbo.sysindexes where name='IX_Users_Email')
+	begin
+		create index IX_Users_Email 
+			on {databaseOwner}"Users" ("Email") on "PRIMARY"  
+	end
+go
+
+/* DNN-13452 - New index on EventLog_LogGUID  */
+/**********************************************/
+
+if not exists (select * from dbo.sysindexes where name='IX_EventLog_LogGUID')
+	begin
+		create nonclustered index IX_EventLog_LogGUID
+			on {databaseOwner}"EventLog" ( "LogGUID" asc ) 
+				with (FILLFACTOR = 75) ON "PRIMARY"
+	end
+go
+
+/* DNN-13365 - Need additional index on table "Tabs"  */
+/******************************************************/
+
+if not exists (select * from dbo.sysindexes where name='IX_Tabs_PortalID_ParentID')
+	begin
+		create index IX_Tabs_PortalID_ParentID 
+			on {databaseOwner}"Tabs" (PortalID ASC, ParentID ASC) on "PRIMARY" 
+	end
+go
+
+/* DNN-13396 - UserPortals need index removed  */
+/***********************************************/
+
+if exists (select * from dbo.sysindexes where name='IX_UserPortals_1')
+	begin
+		drop index {databaseOwner}"UserPortals"."IX_UserPortals_1"   
+	end
+go
+
+/* DNN-13544 - Remove index on ModulePermissions  */
+/**************************************************/
+
+if exists (select * from dbo.sysindexes where name='IX_ModulePermission_Modules')
+	begin
+		drop index {databaseOwner}"ModulePermission".IX_ModulePermission_Modules   
+	end
+go
+
+/* DNN-13290 - ScheduleHistory needs index adjustment  */
+/*******************************************************/
+
+if  exists (select * FROM sys.indexes where object_id = to_regclass(N'{databaseOwner}"ScheduleHistory"') and name = N'IX_ScheduleHistory_NextStart')
+	drop index "IX_ScheduleHistory_NextStart" ON {databaseOwner}"ScheduleHistory" WITH ( ONLINE = OFF )
+go
+
+create nonclustered index "IX_ScheduleHistory_NextStart" 
+	ON {databaseOwner}"ScheduleHistory" ( "ScheduleID" ASC, "NextStart" DESC ) ON "PRIMARY"
+go
+
+if  exists (select * FROM sys.indexes where object_id = to_regclass(N'{databaseOwner}"ScheduleHistory"') and name = N'IX_ScheduleHistory_StartDate')
+	drop index "IX_ScheduleHistory_StartDate" ON {databaseOwner}"ScheduleHistory" WITH ( ONLINE = OFF )
+go
+
+create nonclustered index "IX_ScheduleHistory_StartDate" 
+	ON {databaseOwner}"ScheduleHistory" ( "ScheduleID" ASC, "StartDate" DESC ) ON "PRIMARY"
+go
+
+/* DNN-13328 - Nonclustered indexes needed on table "Portals"  */
+/***************************************************************/
+
+if not exists (select * from dbo.sysindexes where name='IX_Portals_DefaultLanguage')
+	begin
+		create index IX_Portals_DefaultLanguage 
+			on {databaseOwner}"Portals" (DefaultLanguage) on "PRIMARY"  
+	end
+go
+
+if not exists (select * from dbo.sysindexes where name='IX_Portals_AdministratorId')
+	begin
+		create index IX_Portals_AdministratorId 
+			on {databaseOwner}"Portals" (AdministratorId) on "PRIMARY"  
+	end
+go
+
+/*  DNN-13288 - Procedure GetContentItemsByTerm needs simplification */
+/*********************************************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetContentItemsByTerm"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetContentItemsByTerm
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetContentItemsByTerm
+	@Term	varchar(250)
+AS
+	DECLARE @TermID int,
+			@TermLeft int, 
+			@TermRight int, 
+			@VocabularyID int
+
+	SELECT	@TermID = TermID, 
+			@TermLeft = TermLeft, 
+			@TermRight = TermRight,
+			@VocabularyID = VocabularyID
+	FROM {databaseOwner}Taxonomy_Terms
+	WHERE Name = @Term
+	
+	IF @TermLeft = 0 AND @TermRight = 0
+		-- Simple Term
+		BEGIN
+			SELECT c.*
+			FROM {databaseOwner}ContentItems As c
+				INNER JOIN {databaseOwner}ContentItems_Tags ct ON ct.ContentItemID = c.ContentItemID
+				INNER JOIN {databaseOwner}Taxonomy_Terms t ON t.TermID = ct.TermID
+			WHERE t.TermID = @TermID
+		END
+	ELSE
+		BEGIN
+		-- Hierarchical Term
+			SELECT c.*
+			FROM {databaseOwner}ContentItems As c
+				INNER JOIN {databaseOwner}ContentItems_Tags ct ON ct.ContentItemID = c.ContentItemID
+				INNER JOIN {databaseOwner}Taxonomy_Terms t ON t.TermID = ct.TermID
+			WHERE t.TermLeft >= @TermLeft
+				AND t.TermRight <= @TermRight
+				AND t.VocabularyID = @VocabularyID
+		END
+GO
+
+/* DNN-13276 - vw_TabPermissions.TabID should probabaly come from dbo.Tabs */
+/***************************************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"vw_TabPermissions"') AND 0 = 1)
+  DROP VIEW {databaseOwner}vw_TabPermissions
+GO
+    
+CREATE VIEW {databaseOwner}vw_TabPermissions
+AS
+    SELECT  
+		TP.TabPermissionID, 
+		T.TabID, 
+		P.PermissionID, 
+		TP.RoleID, 
+		CASE TP.RoleID
+			when -1 then 'All Users'
+			when -2 then 'Superuser'
+			when -3 then 'Unauthenticated Users'
+			else 	R.RoleName
+		END AS 'RoleName',
+		TP.AllowAccess, 
+		TP.UserID,
+		U.Username,
+		U.DisplayName, 
+		P.PermissionCode, 
+		P.ModuleDefID, 
+		P.PermissionKey, 
+		P.PermissionName,
+		T.PortalId,
+		TP.CreatedByUserID, 
+		TP.CreatedOnDate,
+		TP.LastModifiedByUserID,
+		TP.LastModifiedOnDate
+
+	FROM {databaseOwner}TabPermission AS TP 
+		INNER JOIN {databaseOwner}Tabs AS T ON TP.TabID = T.TabID	
+		LEFT OUTER JOIN {databaseOwner}Permission AS P ON TP.PermissionID = P.PermissionID 
+		LEFT OUTER JOIN {databaseOwner}Roles AS R ON TP.RoleID = R.RoleID
+		LEFT OUTER JOIN {databaseOwner}Users AS U ON TP.UserID = U.UserID
+
+GO
+
+
+/* Create TabModules View */
+/**************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"vw_TabModules"') AND 0 = 1)
+  DROP VIEW {databaseOwner}vw_TabModules
+GO
+
+CREATE VIEW {databaseOwner}vw_TabModules
+AS
+    SELECT     
+        M.PortalID, 
+        TM.TabID, 
+        TM.TabModuleID, 
+        M.ModuleID, 
+        M.ModuleDefID, 
+        TM.ModuleOrder, 
+        TM.PaneName, 
+        TM.ModuleTitle, 
+        TM.CacheTime, 
+        TM.CacheMethod, 
+        TM.Alignment, 
+        TM.Color, 
+        TM.Border, 
+        CASE WHEN LEFT(LOWER(TM.IconFile), 6) = 'fileid' THEN (SELECT Folder + FileName FROM {databaseOwner}Files WHERE 'fileid=' + CONVERT(varchar, {databaseOwner}Files.FileID) = TM.IconFile) ELSE TM.IconFile END AS IconFile, 
+        M.AllTabs, 
+        TM.Visibility, 
+        TM.IsDeleted, 
+        TM.Header, 
+        TM.Footer, 
+        M.StartDate, 
+        M.EndDate, 
+        TM.ContainerSrc, 
+        TM.DisplayTitle, 
+        TM.DisplayPrint, 
+        TM.DisplaySyndicate, 
+        TM.IsWebSlice, 
+        TM.WebSliceTitle, 
+        TM.WebSliceExpiryDate, 
+        TM.WebSliceTTL, 
+        M.InheritViewPermissions, 
+        MD.DesktopModuleID, 
+        MD.DefaultCacheTime, 
+        MC.ModuleControlID, 
+        DM.BusinessControllerClass, 
+        DM.IsAdmin, 
+        DM.SupportedFeatures,
+        CI.ContentItemID,
+        CI.Content,
+        CI.ContentTypeID,
+        CI.ContentKey,
+        CI.Indexed,
+        TM.CreatedByUserID, 
+        TM.CreatedOnDate, 
+        TM.LastModifiedByUserID, 
+        TM.LastModifiedOnDate,
+        TM.UniqueId, 
+        TM.VersionGuid, 
+        TM.DefaultLanguageGuid, 
+        TM.LocalizedVersionGuid,
+        TM.CultureCode
+    FROM {databaseOwner}ModuleDefinitions AS MD 
+        INNER JOIN {databaseOwner}Modules AS M ON MD.ModuleDefID = M.ModuleDefID 
+        INNER JOIN {databaseOwner}ModuleControls AS MC ON MD.ModuleDefID = MC.ModuleDefID 
+        INNER JOIN {databaseOwner}DesktopModules AS DM ON MD.DesktopModuleID = DM.DesktopModuleID 
+        LEFT OUTER JOIN {databaseOwner}ContentItems AS CI ON M.ContentItemID = CI.ContentItemID
+        LEFT OUTER JOIN {databaseOwner}TabModules AS TM ON M.ModuleID = TM.ModuleID
+    WHERE (MC.ControlKey IS NULL)
+
+GO
+
+/* Modify GetTabModule */
+/***********************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetTabModule"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetTabModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabModule"
+    @TabModuleID	int
+AS
+    SELECT *
+	FROM {databaseOwner}vw_TabModules        
+    WHERE  TabModuleID = @TabModuleID		
+GO
+
+/* Modify GetTabModules */
+/************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetTabModules"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetTabModules
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabModules"
+	@TabId int
+AS
+	SELECT	* 
+	FROM {databaseOwner}vw_TabModules
+	WHERE  TabId = @TabId
+	ORDER BY ModuleOrder
+GO
+
+/* DNN-13399 - Adding Procedure CalculatePagingInformation */
+/***********************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"CalculatePagingInformation"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}CalculatePagingInformation
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"CalculatePagingInformation"
+(
+	@pageIndex int, 
+	@pageSize int, 
+	@rowsToReturn int = null output, 
+	@pageLowerBound int = null output, 
+	@pageUpperBound int = null output
+)
+as
+	begin
+
+		declare 
+			@minValue int, 
+			@maxValue int, 
+			@maxPageIndex int, 
+			@pageSizeBig bigint, 
+			@pageIndexBig bigint, 
+			@rowsToReturnBig bigint, 
+			@pageLowerBoundBig bigint, 
+			@pageUpperBoundBig bigint
+
+		select
+			@minValue = 0, 
+			@maxValue = cast(0x7fffffff as int), 
+			@maxPageIndex = @maxValue / @pageSize, 
+			@pageSizeBig = @pageSize, 
+			@pageIndexBig = @pageIndex
+
+		if (@pageSize = 0 and @pageIndex = 0) 
+				or @pageSize = @maxValue
+				or @pageIndex < 0 
+				or @pageSize < 0 
+				or @pageSize is null
+				or @pageIndex is null
+			begin
+				select
+					@rowsToReturn = @maxValue, 
+					@pageLowerBound = 0, 
+					@pageUpperBound = @maxValue
+			end 
+		else 
+			begin
+				select
+					@rowsToReturnBig = @pageSizeBig * (@pageIndexBig + 1), 
+					@pageLowerBoundBig = @pageSizeBig * @pageIndexBig, 
+					@pageUpperBoundBig = @pageLowerBoundBig + @pageSizeBig + 1
+ 
+				select
+					@rowsToReturn = case when @rowsToReturnBig <= @maxValue then cast(@rowsToReturnBig as int) else @maxValue end, 
+					@pageLowerBound = case when @pageLowerBoundBig <= @maxValue then cast(@pageLowerBoundBig as int) else @maxValue end, 
+					@pageUpperBound = case when @pageUpperBoundBig <= @maxValue then cast(@pageUpperBoundBig as int) else @maxValue end
+			end
+	end
+GO
+
+/* DNN-13448 - Adjust GetUsersByEmail for performance */
+/******************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetUsersByEmail"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetUsersByEmail
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUsersByEmail"
+	@PortalID  int,
+	@EmailToMatch   varchar(256),
+	@PageIndex      int,
+	@PageSize       int
+
+AS
+	BEGIN
+		-- Set the page bounds
+		DECLARE 
+			@PageLowerBound INT, 
+			@PageUpperBound INT, 
+			@RowsToReturn int, 
+			@TotalRecords int
+
+		exec {databaseOwner}"CalculatePagingInformation" @PageIndex, @PageSize, @RowsToReturn output, @PageLowerBound output, @PageUpperBound output
+
+		declare @tblPageIndex table (
+			IndexId int IDENTITY (0, 1) NOT NULL primary key,
+			UserId int
+		 )
+
+		if @PortalId is null and @EmailToMatch IS NULL
+			begin
+				with "UsersByEmail" as (
+					SELECT U.*, ROW_NUMBER() OVER (ORDER BY Email ASC) AS ROWID
+						FROM    {databaseOwner}vw_Users U
+						WHERE U.PortalId IS NULL
+							AND U.IsDeleted = 0
+				)
+				select *, ROWID - 1 AS IndexID, UserID 
+					from "UsersByEmail"
+					where ROWID > @PageLowerBound AND ROWID < @PageUpperBound
+			end
+		else if @PortalId is null and @EmailToMatch IS NOT NULL 
+			begin
+				with "UsersByEmail" as (
+					SELECT U.*, ROW_NUMBER() OVER (ORDER BY Email ASC) AS ROWID
+						FROM    {databaseOwner}vw_Users U
+						WHERE U.PortalId IS NULL
+							AND LOWER(U.Email) LIKE LOWER(@EmailToMatch)
+							AND U.IsDeleted = 0
+					)
+					select *, ROWID - 1 AS IndexID, UserID 
+						from "UsersByEmail"
+						where ROWID > @PageLowerBound AND ROWID < @PageUpperBound
+			end
+		else if @EmailToMatch IS NULL 
+			begin
+				with "UsersByEmail" as (
+					SELECT U.*, ROW_NUMBER() OVER (ORDER BY Email ASC) AS ROWID
+						FROM    {databaseOwner}vw_Users U
+						WHERE U.PortalId = @PortalID
+							AND U.IsDeleted = 0
+				)
+				select *, ROWID - 1 AS IndexID, UserID 
+					from "UsersByEmail"
+					where ROWID > @PageLowerBound AND ROWID < @PageUpperBound
+		  end
+		else
+			begin
+				with "UsersByEmail" as (
+					SELECT U.*, ROW_NUMBER() OVER (ORDER BY Email ASC) AS ROWID
+						FROM    {databaseOwner}vw_Users U
+						WHERE U.PortalId = @PortalID
+							AND LOWER(U.Email) LIKE LOWER(@EmailToMatch)
+							AND U.IsDeleted = 0
+				)
+				select *, ROWID - 1 AS IndexID, UserID 
+					from "UsersByEmail"
+					where ROWID > @PageLowerBound AND ROWID < @PageUpperBound
+			end
+	 
+		if @PortalId is null and @EmailToMatch IS NULL
+			begin
+				SELECT count(*) as TotalRecords
+					FROM    {databaseOwner}vw_Users U
+					WHERE U.PortalId IS NULL
+						AND U.IsDeleted = 0
+			end 
+		else if @PortalId is null and @EmailToMatch IS NOT NULL 
+			begin
+				SELECT count(*) as TotalRecords
+					FROM    {databaseOwner}vw_Users U
+					WHERE U.PortalId IS NULL
+						AND LOWER(U.Email) LIKE LOWER(@EmailToMatch)
+						AND U.IsDeleted = 0
+			end 
+		else if @EmailToMatch IS NULL 
+			begin
+				SELECT count(*) as TotalRecords
+					FROM    {databaseOwner}vw_Users U
+					WHERE U.PortalId = @PortalID
+						AND U.IsDeleted = 0
+			end 
+		else 
+			begin
+				SELECT count(*) as TotalRecords
+					FROM    {databaseOwner}vw_Users U
+					WHERE U.PortalId = @PortalID
+						AND LOWER(U.Email) LIKE LOWER(@EmailToMatch)
+						AND U.IsDeleted = 0
+		end
+	END
+GO
+
+/* DNN-13430 - Adjust GetAllUsers for performance */
+/**************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetAllUsers"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetAllUsers
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetAllUsers"
+	@PortalID  int,
+	@PageIndex int,
+	@PageSize  int
+
+AS
+	BEGIN
+		-- Set the page bounds
+		DECLARE 
+			@PageLowerBound INT, 
+			@PageUpperBound INT, 
+			@RowsToReturn int
+
+		exec {databaseOwner}"CalculatePagingInformation" @PageIndex, @PageSize, @RowsToReturn output, @PageLowerBound output, @PageUpperBound output
+
+		if @PortalID is null
+			begin
+				with "tmpUsers" as (
+					select U.*, row_number() over (order by U.UserName) AS rowid
+						FROM {databaseOwner}vw_Users u
+						where U.PortalID IS NULL AND U.IsDeleted = 0
+				)
+				select * from "tmpUsers"
+					where rowid > @PageLowerBound and rowid < @PageUpperBound
+					order by rowid
+			end 
+		else 
+			begin
+				with "tmpUsers" as (
+					select U.*, row_number() over (order by U.UserName) AS rowid
+						FROM {databaseOwner}vw_Users u
+						WHERE U.PortalID = @PortalID AND U.IsDeleted = 0
+				)
+				select * from "tmpUsers"
+					where rowid > @PageLowerBound and rowid < @PageUpperBound
+					order by rowid
+			end
+
+		set rowcount 0
+ 
+		if @PortalId is null
+			begin
+				SELECT COUNT(*) as TotalRecords
+					FROM   {databaseOwner}Users as U
+					WHERE U.IsDeleted = 0
+						AND NOT EXISTS (
+							select 1 from {databaseOwner}UserPortals UP where U.UserId = UP.UserId
+						)
+			end 
+		else 
+			begin
+				SELECT COUNT(*) as TotalRecords
+					FROM   {databaseOwner}Users U
+					INNER JOIN {databaseOwner}UserPortals UP ON U.UserId = UP.UserId
+						WHERE UP.PortalId = @PortalId
+							AND UP.IsDeleted = 0
+			end
+	END
+GO
+
+/* DNN-13803 - Adding index on table "Tabs"  */
+/*********************************************/
+
+if not exists (select * from dbo.sysindexes where name='IX_Tabs_ContentID')
+	begin
+		create index IX_Tabs_ContentID
+			on {databaseOwner}"Tabs" (ContentItemID) on "PRIMARY"
+	end
+go
+
+/* DNN-13811 - Adjust GetOnlineUser for performance */
+/**************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetOnlineUser"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetOnlineUser
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetOnlineUser"
+	@UserID int
+AS
+
+	SELECT
+		U.UserID,
+		U.UserName
+	FROM {databaseOwner}Users U
+	WHERE U.UserID = @UserID
+		AND EXISTS (
+			select 1 from {databaseOwner}UsersOnline UO where UO.UserID = U.UserID
+		)
+GO
+
+/* DNN-13825 - More Indexes for table "Users"  */
+/***********************************************/
+
+if not exists (select * from dbo.sysindexes where name='IX_Users_IsDeleted_DisplayName')
+	begin
+		create index IX_Users_IsDeleted_DisplayName
+			on {databaseOwner}"Users" (IsDeleted ASC, DisplayName ASC) on "PRIMARY"
+	end
+go
+
+if not exists (select * from dbo.sysindexes where name='IX_UserProfile_UserID_PropertyDefinitionID')
+	begin
+		create index IX_UserProfile_UserID_PropertyDefinitionID
+			on {databaseOwner}"UserProfile" (UserID ASC, PropertyDefinitionID ASC) on "PRIMARY"
+	end
+go
+
+/* DNN-13821 - Adjusting Messaging_GetInbox for performance and to bring paging inline with other procedures */
+/*************************************************************************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"Messaging_GetInbox"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}Messaging_GetInbox
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Messaging_GetInbox"
+	@PortalID int,
+	@UserID int,
+	@PageNumber int,
+	@PageSize int
+AS
+	-- Set the page bounds
+	DECLARE 
+		@PageLowerBound INT, 
+		@PageUpperBound INT, 
+		@RowsToReturn int, 
+		@PageIndex int
+
+		/* this is 1-based rather than 0-based indexing. Accomodating so that we are consistent with paging */
+		SET @PageIndex = @PageNumber - 1
+
+		exec {databaseOwner}"CalculatePagingInformation" @PageIndex, @PageSize, @RowsToReturn output, @PageLowerBound output, @PageUpperBound output
+
+		begin 
+			with UserInbox as (
+				select * , ROW_NUMBER() over (order by Date desc) as RowNumber
+					from {databaseOwner}Messaging_Messages 
+					where (ToUserID = @UserID AND Status IN (1,2) AND SkipPortal = '0') 
+						OR (FromUserID = @UserID AND Status = 0)
+			)
+			select * from UserInbox
+				where RowNumber > @PageLowerBound AND RowNumber < @PageUpperBound
+				order by RowNumber
+		end
+GO
+
+/* Add SearchTabId to PortalLocalization Table */
+/*************************************************/
+
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='PortalLocalization' AND COLUMN_NAME='SearchTabId')
+	BEGIN
+		-- Add new SearchTabId Column
+		ALTER TABLE {databaseOwner}PortalLocalization
+			ADD SearchTabId int NULL
+	END
+GO
+
+/* Add vw_PortalsDefaultLanguage View */
+/**************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"vw_PortalsDefaultLanguage"') AND 0 = 1)
+	DROP VIEW {databaseOwner}"vw_PortalsDefaultLanguage"
+GO
+
+CREATE VIEW {databaseOwner}"vw_PortalsDefaultLanguage"
+AS
+    SELECT DISTINCT    
+        P.PortalID,   
+        PL.PortalName as PortalName, 
+        CASE WHEN LEFT(LOWER(PL.LogoFile), 7) = 'fileid=' THEN  
+                      (SELECT Folder + FileName  
+                        FROM  {databaseOwner}Files  
+                        WHERE fileid = CAST((RIGHT(LOWER(PL.LogoFile), LENGTH(PL.LogoFile) - 7)) AS int)) ELSE PL.LogoFile END AS LogoFile,       
+        PL.FooterText as FooterText,   
+        P.ExpiryDate,   
+        P.UserRegistration,   
+        P.BannerAdvertising,   
+        P.AdministratorId,   
+        P.Currency,   
+        P.HostFee,   
+        P.HostSpace,   
+        P.PageQuota,   
+        P.UserQuota,   
+        P.AdministratorRoleId,   
+        P.RegisteredRoleId,   
+        PL.Description as Description,   
+        PL.KeyWords as KeyWords,   
+         CASE WHEN LEFT(LOWER(PL.BackgroundFile), 7) = 'fileid=' THEN  
+                          (SELECT Folder + FileName  
+                            FROM {databaseOwner}Files  
+                            WHERE fileid = CAST((RIGHT(LOWER(PL.BackgroundFile), LENGTH(PL.BackgroundFile) - 7)) AS int)) ELSE PL.BackgroundFile END AS BackgroundFile,   
+        P.GUID,   
+        P.PaymentProcessor,   
+        P.ProcessorUserId,   
+        P.ProcessorPassword,   
+        P.SiteLogHistory,   
+        U.Email,   
+        P.DefaultLanguage,   
+        P.TimezoneOffset,   
+        PL.AdminTabId as AdminTabId,   
+        P.HomeDirectory,   
+        PL.SplashTabId as SplashTabId,   
+        PL.HomeTabId as HomeTabId,   
+        PL.LoginTabId as LoginTabId,   
+        PL.RegisterTabId as RegisterTabId,   
+        PL.UserTabId as UserTabId,  
+        PL.SearchTabId as SearchTabId,  
+        (SELECT /* TOP 1 -> add LIMIT */ TabID FROM {databaseOwner}Tabs WHERE (PortalID IS NULL) AND (ParentId IS NULL)) AS SuperTabId,
+        P.CreatedByUserID, 
+        P.CreatedOnDate, 
+        P.LastModifiedByUserID, 
+        P.LastModifiedOnDate,
+        PL.CultureCode
+	FROM  {databaseOwner}Portals AS P 
+		INNER JOIN {databaseOwner}PortalLocalization AS PL ON P.PortalID = PL.PortalID AND PL.CultureCode = P.DefaultLanguage 
+        LEFT OUTER JOIN {databaseOwner}Users AS U ON P.AdministratorId = U.UserID
+
+GO
+
+/* Update vw_Portals View */
+/**************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"vw_Portals"') AND 0 = 1)
+	DROP VIEW {databaseOwner}"vw_Portals"
+GO
+
+CREATE VIEW {databaseOwner}"vw_Portals"  
+AS  
+    SELECT DISTINCT    
+        P.PortalID,   
+        PL.PortalName as PortalName, 
+        CASE WHEN LEFT(LOWER(PL.LogoFile), 7) = 'fileid=' THEN  
+                      (SELECT Folder + FileName  
+                        FROM  {databaseOwner}Files  
+                        WHERE fileid = CAST((RIGHT(LOWER(PL.LogoFile), LENGTH(PL.LogoFile) - 7)) AS int)) ELSE PL.LogoFile END AS LogoFile,       
+        PL.FooterText as FooterText,   
+        P.ExpiryDate,   
+        P.UserRegistration,   
+        P.BannerAdvertising,   
+        P.AdministratorId,   
+        P.Currency,   
+        P.HostFee,   
+        P.HostSpace,   
+        P.PageQuota,   
+        P.UserQuota,   
+        P.AdministratorRoleId,   
+        P.RegisteredRoleId,   
+        PL.Description as Description,   
+        PL.KeyWords as KeyWords,   
+         CASE WHEN LEFT(LOWER(PL.BackgroundFile), 7) = 'fileid=' THEN  
+                          (SELECT Folder + FileName  
+                            FROM {databaseOwner}Files  
+                            WHERE fileid = CAST((RIGHT(LOWER(PL.BackgroundFile), LENGTH(PL.BackgroundFile) - 7)) AS int)) ELSE PL.BackgroundFile END AS BackgroundFile,   
+        P.GUID,   
+        P.PaymentProcessor,   
+        P.ProcessorUserId,   
+        P.ProcessorPassword,   
+        P.SiteLogHistory,   
+        U.Email,   
+        P.DefaultLanguage,   
+        P.TimezoneOffset,   
+        PL.AdminTabId as AdminTabId,   
+        P.HomeDirectory,   
+        PL.SplashTabId as SplashTabId,   
+        PL.HomeTabId as HomeTabId,   
+        PL.LoginTabId as LoginTabId,   
+        PL.RegisterTabId as RegisterTabId,   
+        PL.UserTabId as UserTabId,  
+        PL.SearchTabId as SearchTabId,  
+        (SELECT /* TOP 1 -> add LIMIT */ TabID FROM {databaseOwner}Tabs WHERE (PortalID IS NULL) AND (ParentId IS NULL)) AS SuperTabId,
+        P.CreatedByUserID, 
+        P.CreatedOnDate, 
+        P.LastModifiedByUserID, 
+        P.LastModifiedOnDate,
+        PL.CultureCode
+	FROM  {databaseOwner}Portals AS P 
+		INNER JOIN {databaseOwner}PortalLocalization AS PL ON P.PortalID = PL.PortalID
+        LEFT OUTER JOIN {databaseOwner}Users AS U ON P.AdministratorId = U.UserID
+
+GO
+
+/* Update UpdatePortalInfo Stored Procedure */
+/********************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdatePortalInfo"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdatePortalInfo
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdatePortalInfo
+	@PortalID           int,
+	@PortalName         varchar(128),
+	@LogoFile           varchar(50),
+	@FooterText         varchar(100),
+	@ExpiryDate         timestamp,
+	@UserRegistration   int,
+	@BannerAdvertising  int,
+	@Currency           char(3),
+	@AdministratorId    int,
+	@HostFee            numeric(19,4),
+	@HostSpace          int,
+	@PageQuota          int,
+	@UserQuota          int,
+	@PaymentProcessor   varchar(50),
+	@ProcessorUserId    varchar(50),
+	@ProcessorPassword  varchar(50),
+	@Description        varchar(500),
+	@KeyWords           varchar(500),
+	@BackgroundFile     varchar(50),
+	@SiteLogHistory     int,
+	@SplashTabId        int,
+	@HomeTabId          int,
+	@LoginTabId         int,
+	@RegisterTabId      int,
+	@UserTabId          int,
+	@SearchTabId          int,
+	@DefaultLanguage    varchar(10),
+	@TimeZoneOffset	    int,
+	@HomeDirectory		varchar(100),
+	@LastModifiedByUserID	int,
+	@CultureCode   varchar(50)
+
+AS
+
+	UPDATE {databaseOwner}Portals
+		SET    
+		   ExpiryDate = @ExpiryDate,
+		   UserRegistration = @UserRegistration,
+		   BannerAdvertising = @BannerAdvertising,
+		   Currency = @Currency,
+		   AdministratorId = @AdministratorId,
+		   HostFee = @HostFee,
+		   HostSpace = @HostSpace,
+		   PageQuota = @PageQuota,
+		   UserQuota = @UserQuota,
+		   PaymentProcessor = @PaymentProcessor,
+		   ProcessorUserId = @ProcessorUserId,
+		   ProcessorPassword = @ProcessorPassword,
+		   SiteLogHistory = @SiteLogHistory,
+		   DefaultLanguage = @DefaultLanguage,
+		   TimeZoneOffset = @TimeZoneOffset,
+		   HomeDirectory = @HomeDirectory,
+		   LastModifiedByUserID = @LastModifiedByUserID,
+		   LastModifiedOnDate = NOW()
+	WHERE  PortalId = @PortalID
+
+IF EXISTS (SELECT * FROM {databaseOwner}PortalLocalization WHERE PortalId = @PortalID AND CultureCode = @CultureCode)
+	BEGIN 
+		UPDATE {databaseOwner}PortalLocalization
+		SET
+			PortalName = @PortalName,
+			LogoFile = @LogoFile,
+			FooterText = @FooterText,
+			Description = @Description,
+			KeyWords = @KeyWords,
+			BackgroundFile = @BackgroundFile,
+			HomeTabId = @HomeTabId,
+			LoginTabId = @LoginTabId,
+			RegisterTabId = @RegisterTabId,
+			UserTabId = @UserTabId,
+			SplashTabId = @SplashTabId,
+			SearchTabId = @SearchTabId,
+			LastModifiedByUserID = @LastModifiedByUserID,
+			LastModifiedOnDate = NOW()
+		WHERE	PortalId = @PortalID AND CultureCode = @CultureCode
+	END 
+ELSE
+	BEGIN 
+		DECLARE @AdminTabId int
+		SET @AdminTabId = (SELECT AdminTabId 
+								FROM {databaseOwner}PortalLocalization 
+								WHERE PortalID = @PortalID and CultureCode='en-US')
+
+		INSERT INTO {databaseOwner}PortalLocalization (
+			"PortalID",
+			"CultureCode",
+			"PortalName",
+			"LogoFile",
+			"FooterText",
+			"Description",
+			"KeyWords",
+			"BackgroundFile",
+			"HomeTabId",
+			"LoginTabId",
+			"UserTabId",
+			"AdminTabId",
+			"SplashTabId",
+			"SearchTabId",
+			"CreatedByUserID",
+			"CreatedOnDate",
+			"LastModifiedByUserID",
+			"LastModifiedOnDate"
+		)
+		VALUES (
+			@PortalID,
+			@CultureCode,
+			@PortalName,
+			@LogoFile, 
+			@FooterText,
+			@Description,
+			@KeyWords,
+			@BackgroundFile,
+			@HomeTabId ,
+			@LoginTabId ,
+			@UserTabId,
+			@AdminTabid,
+			@SplashTabId  ,
+			@SearchTabId,
+			-1,
+			NOW(),
+			-1,
+			NOW()
+		)
+	END 
+GO
+
+/* Update UpdatePortalSetup Stored Procedure */
+/********************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdatePortalSetup"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdatePortalSetup
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdatePortalSetup
+	@PortalId				int,
+	@AdministratorId		int,
+	@AdministratorRoleId	int,
+	@RegisteredRoleId		int,
+	@SplashTabId			int,
+	@HomeTabId				int,
+	@LoginTabId				int,
+	@RegisterTabId			int,
+	@UserTabId				int,
+	@SearchTabId          int,
+	@AdminTabId				int,
+	@CultureCode			varchar(50)
+
+AS
+	UPDATE {databaseOwner}Portals
+		SET    
+			AdministratorId = @AdministratorId, 
+			AdministratorRoleId = @AdministratorRoleId, 
+			RegisteredRoleId = @RegisteredRoleId
+	WHERE  PortalId = @PortalId
+
+	UPDATE {databaseOwner}PortalLocalization
+		SET 
+			HomeTabId = @HomeTabId,
+			LoginTabId = @LoginTabId,
+			UserTabId = @UserTabId,
+			RegisterTabId = @RegisterTabId,
+			AdminTabId = @AdminTabId,
+			SplashTabId = @SplashTabId,
+			SearchTabId = @SearchTabId
+      WHERE portalID = @PortalID
+GO
+
+/* DNN-13599 - Indexes on Lists needs work  */
+/********************************************/
+
+if not exists (select * from pg_catalog.pg_class where id = to_regclass(N'PK_{databaseOwner}"Lists"') and 0 = 1)
+	begin
+		alter table {databaseOwner}"Lists" 
+			drop constraint PK_Lists
+
+		alter table {databaseOwner}"Lists" 
+			add constraint PK_Lists 
+				primary key clustered ( "EntryID" asc ) WITH (PAD_INDEX  = OFF, STATISTICS_NORECOMPUTE  = OFF, SORT_IN_TEMPDB = OFF, IGNORE_DUP_KEY = OFF, ONLINE = OFF, ALLOW_ROW_LOCKS  = ON, ALLOW_PAGE_LOCKS  = ON) ON "PRIMARY"
+	end
+go
+
+IF  EXISTS (SELECT * FROM sys.indexes WHERE name = N'IX_Lists_ListName_Value_Text_ParentID')
+	ALTER TABLE {databaseOwner}"Lists" 
+		DROP CONSTRAINT "IX_Lists_ListName_Value_Text_ParentID"
+GO
+
+ALTER TABLE {databaseOwner}"Lists" 
+	ADD  CONSTRAINT "IX_Lists_ListName_Value_Text_ParentID" UNIQUE NONCLUSTERED 
+		( "ListName" ASC,
+		"Value" ASC,
+		"Text" ASC,
+		"ParentID" ASC
+		) WITH (FILLFACTOR = 90, PAD_INDEX  = OFF, STATISTICS_NORECOMPUTE  = OFF, SORT_IN_TEMPDB = OFF, IGNORE_DUP_KEY = OFF, ONLINE = OFF, ALLOW_ROW_LOCKS  = ON, ALLOW_PAGE_LOCKS  = ON) ON "PRIMARY"
+GO
+
+IF  EXISTS (SELECT * FROM sys.indexes WHERE name = N'IX_Lists_ParentID')
+	ALTER TABLE {databaseOwner}"Lists" 
+		DROP CONSTRAINT "IX_Lists_ParentID"
+GO
+
+CREATE INDEX IX_Lists_ParentID on "Lists" (ParentID ASC) on "PRIMARY"
+GO
+
+IF  EXISTS (SELECT * FROM sys.indexes WHERE name = N'IX_Lists_ListName_ParentID')
+	ALTER TABLE {databaseOwner}"Lists" 
+		DROP CONSTRAINT "IX_Lists_ListName_ParentID"
+GO
+
+CREATE INDEX IX_Lists_ListName_ParentID on "Lists" (ListName ASC, ParentID ASC) on "PRIMARY"
+GO
+
+/*DNN-13736 -  Missing FKs in DB */
+/*********************************/
+
+/*SkinPackages<-->Package*/
+IF NOT EXISTS (select * from sys.foreign_keys where name ='FK_SkinPackages_Packages')
+BEGIN
+		ALTER TABLE {databaseOwner}SkinPackages WITH NOCHECK ADD CONSTRAINT
+			FK_SkinPackages_Packages FOREIGN KEY (PackageID) REFERENCES {databaseOwner}Packages(PackageID) 
+			ON UPDATE  CASCADE 
+			ON DELETE  CASCADE 
+END
+GO
+
+/*Dashboard_Controls<-->Package*/
+IF NOT EXISTS (select * from sys.foreign_keys where name ='FK_Dashboard_Controls_Packages')
+BEGIN
+	ALTER TABLE {databaseOwner}Dashboard_Controls WITH NOCHECK ADD CONSTRAINT
+		FK_Dashboard_Controls_Packages FOREIGN KEY(PackageID) REFERENCES {databaseOwner}Packages(PackageID) 
+		ON UPDATE  CASCADE 
+		ON DELETE  CASCADE 
+END
+GO
+
+/*Authentication<-->Package*/
+IF NOT EXISTS (select * from sys.foreign_keys where name ='FK_Authentication_Packages')
+BEGIN
+	ALTER TABLE {databaseOwner}Authentication WITH NOCHECK ADD CONSTRAINT
+		FK_Authentication_Packages FOREIGN KEY(PackageID) REFERENCES {databaseOwner}Packages(PackageID) 
+		ON UPDATE  CASCADE 
+		ON DELETE  CASCADE 
+END
+GO
+
+/*SkinControls<-->Package*/
+IF NOT EXISTS (select * from sys.foreign_keys where name ='FK_SkinControls_Packages')
+BEGIN
+	ALTER TABLE {databaseOwner}SkinControls WITH NOCHECK ADD CONSTRAINT
+		FK_SkinControls_Packages FOREIGN KEY(PackageID) REFERENCES {databaseOwner}Packages(PackageID) 
+		ON UPDATE  CASCADE 
+		ON DELETE  CASCADE 
+END
+GO
+
+/*Package<-->PackageTypes*/
+IF NOT EXISTS (select * from sys.foreign_keys where name ='FK_Packages_PackageTypes')
+BEGIN
+	ALTER TABLE {databaseOwner}Packages WITH NOCHECK ADD CONSTRAINT
+		FK_Packages_PackageTypes FOREIGN KEY(PackageType) REFERENCES {databaseOwner}PackageTypes(PackageType) 
+		ON UPDATE  CASCADE 
+		ON DELETE  CASCADE 
+END
+GO
+
+/* Fix title of Login control */
+/******************************/
+
+UPDATE {databaseOwner}"ModuleControls" 
+	SET ControlTitle = 'Account Login' 
+	WHERE ModuleDefID is NULL AND
+	ControlKey = 'Login' AND
+	ControlSrc = 'DesktopModules/Admin/Authentication/Login.ascx'
+
+GO
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

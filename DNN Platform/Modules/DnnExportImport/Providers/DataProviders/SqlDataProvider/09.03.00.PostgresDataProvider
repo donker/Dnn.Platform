@@ -1,0 +1,168 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* Implement cookie consent */
+/*******************************************/
+UPDATE {databaseOwner}"ExportImportSettings" 
+SET "SettingValue"="SettingValue"+',ShowCookieConsent,CookieMoreLink'
+WHERE "SettingName" = 'PortalSettingExportList';
+GO
+
+/***** DNN-26546: check the deleted mark for exported modules. *****/
+IF to_regclass(N'{databaseOwner}"Export_GetActiveTabModules"', 'TF') IS NOT NULL
+    DROP FUNCTION {databaseOwner}"Export_GetActiveTabModules"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Export_GetActiveTabModules"
+(
+	@TabID int,
+    @IncludeDeleted boolean
+)
+RETURNS @ModuleIds TABLE
+(
+	ModuleId INT
+)
+AS
+BEGIN 
+	DECLARE @StateId int;
+	SELECT @StateId=StateID FROM  {databaseOwner}"ContentItems" WHERE TabID=@TabID AND ModuleID=-1;
+	--IF there is versioninig with the tab
+	IF(@StateId IS NOT NULL)
+	BEGIN
+		-- Get all distinct module ids which belong to any published version of the tab
+		INSERT INTO @ModuleIds (ModuleId)
+		SELECT DISTINCT TM.ModuleId From {databaseOwner}"TabModules" TM
+		LEFT JOIN {databaseOwner}"TabVersions" TV ON TM.TabID=TV.TabId
+		LEFT JOIN {databaseOwner}"TabVersionDetails" TVD ON TV.TabVersionId=TVD.TabVersionId 
+		WHERE TM.TabId=@TabID AND (TV.IsPublished=1 OR TV.IsPublished IS NULL) AND (@IncludeDeleted = 1 OR TM.IsDeleted = 0)
+	END
+	ELSE
+	BEGIN
+		INSERT INTO @ModuleIds (ModuleId) SELECT DISTINCT ModuleId FROM {databaseOwner}"TabModules" 
+            WHERE TabID=@TabID AND (@IncludeDeleted = 1 OR IsDeleted = 0)
+	END
+
+	RETURN;
+END
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_TabModules"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_TabModules"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Export_TabModules"
+	@TabID          int,
+	@IncludeDeleted boolean,
+	@ToDate         timestamp,
+	@FromDate       timestamp=NULL
+AS
+BEGIN
+	DECLARE @Now timestamp = NOW()
+	SELECT ModuleId INTO #ActiveModuleIds FROM {databaseOwner}"Export_GetActiveTabModules"(@TabID, @IncludeDeleted)
+
+	SELECT
+		tm.*, md.FriendlyName,m.InheritViewPermissions,m.IsShareable,m.IsShareableViewOnly, u1.Username AS CreatedByUserName, u2.Username AS LastModifiedByUserName
+	FROM
+		{databaseOwner}TabModules AS tm
+			INNER JOIN {databaseOwner}Tabs              AS t  ON tm.TabID = t.TabID
+			INNER JOIN {databaseOwner}Modules           AS m  ON tm.ModuleID = m.ModuleID 
+			INNER JOIN {databaseOwner}ModuleDefinitions AS md ON md.ModuleDefID = m.ModuleDefID 
+			LEFT OUTER JOIN {databaseOwner}Users        AS u1 ON tm.CreatedByUserID = u1.UserID
+			LEFT OUTER JOIN {databaseOwner}Users        AS u2 ON tm.LastModifiedByUserID = u2.UserID
+	WHERE
+		tm.TabID = @TabID AND tm.ModuleID IN (SELECT ModuleId FROM #ActiveModuleIds)
+	AND
+		(@IncludeDeleted = 1 OR tm.IsDeleted = 0)
+	AND
+		COALESCE(tm.LastModifiedOnDate, tm.CreatedOnDate, @Now) <= @ToDate
+	AND
+		(@FromDate IS NULL OR COALESCE(tm.LastModifiedOnDate, tm.CreatedOnDate) >= @FromDate)
+	
+	DROP TABLE #ActiveModuleIds
+END
+GO
+
+
+IF to_regclass(N'{databaseOwner}"Export_TabModuleSettings"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_TabModuleSettings"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Export_TabModuleSettings"
+	@TabID          int,
+    @IncludeDeleted boolean,
+	@ToDate         timestamp,
+	@FromDate       timestamp=NULL
+AS
+BEGIN
+	DECLARE @Now timestamp = NOW()
+	SELECT ModuleId INTO #ActiveModuleIds FROM {databaseOwner}"Export_GetActiveTabModules"(@TabID, @IncludeDeleted)
+
+	SELECT
+		tms.*, u1.Username AS CreatedByUserName, u2.Username AS LastModifiedByUserName
+	FROM
+		{databaseOwner}TabModuleSettings AS tms
+			INNER JOIN {databaseOwner}TabModules AS tm ON tm.TabModuleID = tms.TabModuleID
+			INNER JOIN {databaseOwner}Tabs       AS t  ON tm.TabID = t.TabID
+			LEFT OUTER JOIN {databaseOwner}Users AS u1 ON tm.CreatedByUserID = u1.UserID
+			LEFT OUTER JOIN {databaseOwner}Users AS u2 ON tm.LastModifiedByUserID = u2.UserID
+	WHERE
+		t.TabID = @TabID AND tm.ModuleID IN (SELECT ModuleId FROM #ActiveModuleIds)
+	AND
+		COALESCE(tms.LastModifiedOnDate, tms.CreatedOnDate, @Now) <= @ToDate
+	AND
+		(@FromDate IS NULL OR COALESCE(tms.LastModifiedOnDate, tms.CreatedOnDate) >= @FromDate)
+
+	DROP TABLE #ActiveModuleIds
+END
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_Modules"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_Modules"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Export_Modules"
+	@TabID          int,
+	@IncludeDeleted boolean,
+	@ToDate         timestamp,
+	@FromDate       timestamp=NULL
+AS
+BEGIN
+	DECLARE @Now timestamp = NOW()
+	SELECT ModuleId INTO #ActiveModuleIds FROM {databaseOwner}"Export_GetActiveTabModules"(@TabID, @IncludeDeleted)
+
+	SELECT DISTINCT
+		m.*, md.FriendlyName, u1.Username AS CreatedByUserName, u2.Username AS LastModifiedByUserName
+	FROM
+		{databaseOwner}Modules AS m
+			INNER JOIN {databaseOwner}TabModules        AS tm ON tm.ModuleID = m.ModuleID
+			INNER JOIN {databaseOwner}ModuleDefinitions AS md ON md.ModuleDefID = m.ModuleDefID
+			LEFT OUTER JOIN {databaseOwner}Users        AS u1 ON tm.CreatedByUserID = u1.UserID
+			LEFT OUTER JOIN {databaseOwner}Users        AS u2 ON tm.LastModifiedByUserID = u2.UserID
+	WHERE
+		tm.TabID = @TabID AND tm.ModuleID IN (SELECT ModuleId FROM #ActiveModuleIds)
+	AND
+		(@IncludeDeleted = 1 OR m.IsDeleted = 0)
+	AND (
+			COALESCE(m.LastModifiedOnDate, m.CreatedOnDate, @Now) <= @ToDate AND (@FromDate IS NULL OR COALESCE(m.LastModifiedOnDate, m.CreatedOnDate) >= @FromDate)
+		OR
+			COALESCE(tm.LastModifiedOnDate, tm.CreatedOnDate, @Now) <= @ToDate AND (@FromDate IS NULL OR COALESCE(tm.LastModifiedOnDate, tm.CreatedOnDate) >= @FromDate)
+		)
+	DROP TABLE #ActiveModuleIds
+END
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

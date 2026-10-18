@@ -1,0 +1,99 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/****************************************************************
+ * SPROC: UpdatePortalSetting 
+ ****************************************************************/
+IF (to_regclass(N'{databaseOwner}"UpdatePortalSetting"') IS NOT NULL)
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdatePortalSetting"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdatePortalSetting"
+	@PortalID       int,
+	@SettingName    varchar(50),
+	@SettingValue   text,
+	@UserID			int,
+	@CultureCode    varchar(10),
+	@IsSecure       boolean = 0
+AS
+BEGIN
+	-- Define parameter null
+	SELECT	 @PortalID = COALESCE(@PortalID, -1)
+			,@SettingName = COALESCE(@SettingName, N'')
+			,@SettingValue = COALESCE(@SettingValue, N'')
+			,@UserID = COALESCE(@UserID, -1)
+			,@CultureCode = COALESCE(@CultureCode, N'')
+
+	-- Remove setting when value is null
+	IF @SettingValue = N'' AND @SettingName != N''
+		DELETE FROM {databaseOwner}"PortalSettings"
+			WHERE COALESCE(PortalID, -1) = @PortalID
+			AND (CultureCode = @CultureCode OR @CultureCode = N'')
+		 	AND SettingName = @SettingName;
+	ELSE IF @SettingName != N'' AND @PortalID != -1  
+	BEGIN
+		MERGE INTO {databaseOwner}"PortalSettings" settings
+		 USING (SELECT 
+			@PortalID PortalID, 
+			@CultureCode CultureCode, 
+			@SettingName SettingName, 
+			@SettingValue SettingValue, 
+			@IsSecure IsSecure) input
+		 ON (settings.PortalID = input.PortalID 
+			AND COALESCE(settings.CultureCode, N'') = input.CultureCode
+			AND settings.SettingName = input.SettingName)
+		 WHEN MATCHED 
+			AND COALESCE(settings.SettingValue, N'') != input.SettingValue THEN 
+			-- Update if SettingValue has been modified
+			UPDATE SET 
+				 "SettingValue" = input.SettingValue
+				,"LastModifiedByUserID" = @UserID
+				,"LastModifiedOnDate" = NOW()
+				,"IsSecure" = input.IsSecure
+		 WHEN NOT MATCHED THEN
+			-- Add new portal setting
+		    INSERT 
+				(PortalID
+				,SettingName
+				,SettingValue
+				,CultureCode
+				,CreatedByUserID
+				,CreatedOnDate
+				,LastModifiedByUserID
+				,LastModifiedOnDate
+				,IsSecure)
+			VALUES 
+				(@PortalID
+				,@SettingName
+				,@SettingValue
+				,NullIf(@CultureCode, N'')
+				,@UserID
+				,NOW()
+				,@UserID
+				,NOW()
+				,@IsSecure);
+		-- Saving a neutral setting overwrites all localized settings with same name
+		IF @CultureCode = N''
+			DELETE FROM {databaseOwner}"PortalSettings"
+			 WHERE PortalID = @PortalID 
+				AND SettingName = @SettingName 
+				AND CultureCode IS NOT null;
+	END; --ELSE IF
+END; --PROCEDURE
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

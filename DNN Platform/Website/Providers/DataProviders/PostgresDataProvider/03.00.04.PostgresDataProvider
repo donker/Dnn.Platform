@@ -1,0 +1,1202 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+ALTER TABLE {databaseOwner}Vendors
+	ADD Cell VARCHAR(50) NULL
+GO
+
+ALTER TABLE {databaseOwner}SearchItem 
+	ALTER COLUMN Guid varchar(200)
+GO
+
+ALTER TABLE {databaseOwner}SearchItem 
+	ADD ImageFileId int
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetSearchResults
+GO
+
+/*****************************************************************************
+ *  This procedure applies filters to the SearchItems to make sure that only
+ *  active Search content is returned.  All security checks will be done in 
+ *  the Business Logic.
+ *****************************************************************************/
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSearchResults
+	@PortalID	int,
+	@Word 	varchar(100)
+AS
+	DECLARE @TempList table
+	(
+		Word varchar(100),
+		Occurences int,
+		Relevance int,
+		ModuleID int,
+		TabID int,
+		ModStartDate timestamp,
+		ModEndDate timestamp,
+		TabStartDate timestamp,
+		TabEndDate timestamp,
+		Title varchar(200),
+		Description varchar(500),
+		Author int,
+		PubDate timestamp,
+		SearchKey varchar(100),
+		Guid varchar(200),
+		ImageFileId int
+	)
+
+	INSERT @TempList
+	SELECT  sw.Word, 
+			siw.Occurrences, 
+			siw.Occurrences + 1000 as Relevance, 
+			m.ModuleID, 
+			tm.TabID,
+			COALESCE(m.StartDate, NOW() - 1) AS ModStartDate, 
+			COALESCE(m.EndDate, NOW() + 1) AS ModEndDate, 
+			COALESCE(t.StartDate, NOW() - 1) AS TabStartDate, 
+			COALESCE(t.EndDate, NOW() + 1) AS TabEndDate, 
+			si.Title, 
+			si.Description, 
+			si.Author, 
+			si.PubDate, 
+			si.SearchKey,
+			si.Guid,
+			si.ImageFileId
+	FROM   {databaseOwner}SearchWord sw INNER JOIN
+	         	{databaseOwner}SearchItemWord siw ON sw.SearchWordsID = siw.SearchWordsID INNER JOIN
+	          	{databaseOwner}SearchItem si ON siw.SearchItemID = si.SearchItemID INNER JOIN
+	         	{databaseOwner}Modules m ON si.ModuleId = m.ModuleID LEFT OUTER JOIN
+	          	{databaseOwner}TabModules tm ON si.ModuleId = tm.ModuleID INNER JOIN
+	          	{databaseOwner}Tabs t ON tm.TabID = t.TabID
+	WHERE     (sw.Word = @Word) 
+		AND (t.IsDeleted = 0) 
+		AND (m.IsDeleted = 0)
+		AND (t.PortalID = @PortalID)
+
+	SELECT 	Word, 
+			Occurences, 
+			Relevance, 
+			ModuleID, 
+			TabID, 
+			Title, 
+			Description,
+			Author,
+			Pubdate, 
+			SearchKey,
+			Guid,
+			ImageFileId
+	FROM @TempList 
+	WHERE NOW() between ModStartDate and ModEndDate
+	AND NOW() between TabStartDate and TabEndDate
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSearchSettings
+
+	@ModuleID	int
+
+AS
+
+select     	tm.ModuleID, 
+			settings.SettingName, 
+			settings.SettingValue
+from	Tabs searchTabs INNER JOIN
+		TabModules searchTabModules ON searchTabs.TabID = searchTabModules.TabID INNER JOIN
+        Portals p ON searchTabs.PortalID = p.PortalID INNER JOIN
+        Tabs t ON p.PortalID = t.PortalID INNER JOIN
+        TabModules tm ON t.TabID = tm.TabID INNER JOIN
+        ModuleSettings settings ON searchTabModules.ModuleID = settings.ModuleID
+where   searchTabs.TabName = N'Search Admin'
+and		tm.ModuleID = @ModuleID
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}UserLogin
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetSiteLog3
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSiteLog3
+
+	@PortalId int,
+	@PortalAlias varchar(50),
+	@StartDate timestamp,
+	@EndDate timestamp
+
+as
+
+select 'Name' = Users.FirstName + ' ' + Users.LastName,
+	'Requests' = count(*),
+	'LastRequest' = max(timestamp)
+from SiteLog
+inner join Users on SiteLog.UserId = Users.UserId
+where SiteLog.PortalId = @PortalId
+and SiteLog.timestamp between @StartDate and @EndDate
+and SiteLog.UserId is not null
+group by Users.FirstName + ' ' + Users.LastName
+order by Requests desc
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}AddSearchItem
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddSearchItem
+
+	@Title varchar(200),
+	@Description varchar(2000),
+	@Author int,
+	@PubDate timestamp,
+	@ModuleId int,
+	@SearchKey varchar(100),
+	@Guid varchar(200), 
+	@ImageFileId int
+
+as
+
+insert into SearchItem (
+	Title,
+	Description,
+	Author,
+	PubDate,
+	ModuleId,
+ 	SearchKey,
+	Guid,
+	HitCount,
+	ImageFileId
+) 
+values (
+	@Title,
+	@Description,
+	@Author,
+	@PubDate,
+	@ModuleId,
+	@SearchKey,
+	@Guid,
+	0,
+	@ImageFileId
+)
+
+select lastval()
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteSearchItemWords
+	@SearchItemID int
+AS
+
+delete from {databaseOwner}SearchItemWord
+where
+	"SearchItemID" = @SearchItemID
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetSearchItem
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSearchItem
+	@ModuleId int,
+	@SearchKey varchar(100) 
+AS
+
+select
+	"SearchItemID",
+	"Title",
+	"Description",
+	"Author",
+	"PubDate",
+	"ModuleId",
+	"SearchKey",
+	"Guid",
+	"HitCount",
+	ImageFileId
+from
+	SearchItem
+where
+	"ModuleID" = @ModuleID AND
+	"SearchKey" = @SearchKey
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}ListSearchItem
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}ListSearchItem
+
+AS
+
+select
+	"SearchItemID",
+	"Title",
+	"Description",
+	"Author",
+	"PubDate",
+	"ModuleId",
+	"SearchKey",
+	"Guid",
+	"HitCount",
+	ImageFileId
+from
+	SearchItem
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}UpdateSearchItem
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateSearchItem
+	@SearchItemID int, 
+	@Title varchar(200), 
+	@Description varchar(500), 
+	@Author int, 
+	@PubDate timestamp, 
+	@ModuleId int, 
+	@SearchKey varchar(100), 
+	@Guid varchar(200), 
+	@HitCount int, 
+	@ImageFileId int
+AS
+
+UPDATE SearchItem SET
+	"Title" = @Title,
+	"Description" = @Description,
+	"Author" = @Author,
+	"PubDate" = @PubDate,
+	"ModuleId" = @ModuleId,
+	"SearchKey" = @SearchKey,
+	"Guid" = @Guid,
+	"HitCount" = @HitCount,
+	ImageFileId = 	@ImageFileId
+WHERE
+	"SearchItemID" = @SearchItemID
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}AddVendor
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddVendor
+
+@PortalId 	int,
+@VendorName varchar(50),
+@Unit    	varchar(50),
+@Street 	varchar(50),
+@City		varchar(50),
+@Region	    varchar(50),
+@Country	varchar(50),
+@PostalCode	varchar(50),
+@Telephone	varchar(50),
+@Fax   	    varchar(50),
+@Cell   	varchar(50),
+@Email    	varchar(50),
+@Website	varchar(100),
+@FirstName	varchar(50),
+@LastName	varchar(50),
+@UserName   varchar(100),
+@LogoFile   varchar(100),
+@KeyWords   text,
+@Authorized boolean
+
+as
+
+insert into Vendors (
+  VendorName,
+  Unit,
+  Street,
+  City,
+  Region,
+  Country,
+  PostalCode,
+  Telephone,
+  PortalId,
+  Fax,
+  Cell,
+  Email,
+  Website,
+  FirstName,
+  Lastname,
+  ClickThroughs,
+  Views,
+  CreatedByUser,
+  CreatedDate,
+  LogoFile,
+  KeyWords,
+  Authorized
+)
+values (
+  @VendorName,
+  @Unit,
+  @Street,
+  @City,
+  @Region,
+  @Country,
+  @PostalCode,
+  @Telephone,
+  @PortalId,
+  @Fax,
+  @Cell,
+  @Email,
+  @Website,
+  @FirstName,
+  @LastName,
+  0,
+  0,
+  @UserName,
+  NOW(), 
+  @LogoFile,
+  @KeyWords,
+  @Authorized
+)
+
+select lastval()
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}UpdateVendor
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateVendor
+
+@VendorId	int,
+@VendorName varchar(50),
+@Unit	 	varchar(50),
+@Street 	varchar(50),
+@City		varchar(50),
+@Region	    varchar(50),
+@Country	varchar(50),
+@PostalCode	varchar(50),
+@Telephone	varchar(50),
+@Fax		varchar(50),
+@Cell		varchar(50),
+@Email		varchar(50),
+@Website	varchar(100),
+@FirstName	varchar(50),
+@LastName	varchar(50),
+@UserName   varchar(100),
+@LogoFile   varchar(100),
+@KeyWords   text,
+@Authorized boolean
+
+as
+
+update Vendors
+set    VendorName    = @VendorName,
+       Unit          = @Unit,
+       Street        = @Street,
+       City          = @City,
+       Region        = @Region,
+       Country       = @Country,
+       PostalCode    = @PostalCode,
+       Telephone     = @Telephone,
+       Fax           = @Fax,
+       Cell          = @Cell,
+       Email         = @Email,
+       Website       = @Website,
+       FirstName     = @FirstName,
+       LastName      = @LastName,
+       CreatedByUser = @UserName,
+       CreatedDate   = NOW(),
+       LogoFile      = @LogoFile,
+       KeyWords      = @KeyWords,
+       Authorized    = @Authorized
+where  VendorId = @VendorId
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetVendor
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetVendor
+
+@VendorId int
+
+as
+
+select Vendors.VendorName, 
+       Vendors.Unit, 
+       Vendors.Street, 
+       Vendors.City, 
+       Vendors.Region, 
+       Vendors.Country, 
+       Vendors.PostalCode, 
+       Vendors.Telephone,
+       Vendors.Fax,
+       Vendors.Cell,
+       Vendors.Email,
+       Vendors.Website,
+       Vendors.FirstName,
+       Vendors.LastName,
+       Vendors.ClickThroughs,
+       Vendors.Views,
+       'CreatedByUser' = Users.FirstName + ' ' + Users.LastName,
+       Vendors.CreatedDate,
+      'LogoFile' = case when Files.FileName is null then Vendors.LogoFile else Files.Folder + Files.FileName end,
+       Vendors.KeyWords,
+       Vendors.Authorized
+from Vendors
+left outer join Users on Vendors.CreatedByUser = Users.UserId
+left outer join Files on Vendors.LogoFile = 'fileid=' + convert(varchar,Files.FileID)
+where  VendorId = @VendorId
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetThreadMessages
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetThreadMessages
+
+@Parent varchar(750)
+
+as
+
+select ItemId,
+       DisplayOrder,
+       'Indent' = ((LENGTH( DisplayOrder ) / 19 ) - 1 ) * 5,
+       Title,  
+       'CreatedByUser' = Users.FirstName + ' ' + Users.LastName,
+       Discussion.CreatedDate,
+       Body
+from Discussion
+left outer join Users on Discussion.CreatedByUser = Users.UserId
+where  LEFT(DisplayOrder, 19) = @Parent
+and    (LENGTH( DisplayOrder ) / 19 ) > 1
+order by DisplayOrder
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetTopLevelMessages
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetTopLevelMessages
+
+@ModuleId int
+
+as
+
+select ItemId,
+       DisplayOrder,
+       'Parent' = LEFT(DisplayOrder, 19),    
+       'ChildCount' = (SELECT COUNT(*) -1  from Discussion Disc2 WHERE LEFT(Disc2.DisplayOrder,LENGTH(RTRIM(Discussion.DisplayOrder))) = Discussion.DisplayOrder),
+       Title,  
+       'CreatedByUser' = Users.FirstName + ' ' + Users.LastName,
+       Discussion.CreatedDate
+from Discussion
+left outer join Users on Discussion.CreatedByUser = Users.UserId
+where  ModuleId = @ModuleId
+and    (LENGTH( DisplayOrder ) / 19 ) = 1
+order by DisplayOrder
+
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}AddUser
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddUser
+
+@PortalID	int,
+@Username	varchar(100),
+@FirstName	varchar(50),
+@LastName	varchar(50),
+@AffiliateId    int,
+@IsSuperUser    boolean
+
+as
+
+declare @UserID int
+
+select @UserID = UserID
+from   Users
+where  Username = @Username
+
+if @UserID is null
+begin
+  insert into Users (
+    Username,
+    FirstName, 
+    LastName, 
+    AffiliateId,
+    IsSuperUser
+  )
+  values (
+    @Username,
+    @FirstName, 
+    @LastName, 
+    @AffiliateId,
+    @IsSuperUser
+  )
+
+  select @UserID = lastval()
+end
+
+if not exists ( select 1 from UserPortals where UserID = @UserID and PortalID = @PortalID )
+begin
+  insert into UserPortals (
+    UserID,
+    PortalID
+  )
+  values (
+    @UserID,
+    @PortalID
+  )
+end
+
+select @UserID
+
+GO
+
+ALTER TABLE {databaseOwner}Portals ADD
+	SplashTabId int NULL
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetPortal
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPortal
+
+@PortalId  int
+
+as
+
+select Portals.PortalID,
+       Portals.PortalName,
+       'LogoFile' = case when Files.FileName is null then Portals.LogoFile else Files.Folder + Files.FileName end,
+       Portals.FooterText,
+       Portals.ExpiryDate,
+       Portals.UserRegistration,
+       Portals.BannerAdvertising,
+       Portals.AdministratorID,
+       Portals.Currency,
+       Portals.HostFee,
+       Portals.HostSpace,
+       Portals.AdministratorRoleID,
+       Portals.RegisteredRoleID,
+       Portals.Description,
+       Portals.KeyWords,
+       'BackGroundFile' = case when Files2.FileName is null then Portals.BackGroundFile else Files2.Folder + Files2.FileName end,
+       Portals.GUID,
+       Portals.PaymentProcessor,
+       Portals.ProcessorPassword,
+       Portals.SiteLogHistory,
+       Portals.SplashTabID,
+       Portals.HomeTabID,
+       Portals.LoginTabID,
+       Portals.UserTabID,
+       Portals.DefaultLanguage,
+       Portals.TimeZoneOffset,
+       Portals.AdminTabID,
+       Portals.HomeDirectory,
+       'SuperTabId' = ( select TabId from Tabs where PortalId is null and ParentId is null ),
+       'AdministratorRoleName' = ( select RoleName from Roles where RoleId = Portals.AdministratorRoleID ),
+       'RegisteredRoleName' = ( select RoleName from Roles where RoleId = Portals.RegisteredRoleID )
+from Portals
+left outer join Files on Portals.LogoFile = 'fileid=' + convert(varchar,Files.FileID)
+left outer join Files as Files2 on Portals.BackGroundFile = 'fileid=' +convert(varchar,Files2.FileID)
+where Portals.PortalId = @PortalId
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}UpdatePortalInfo
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdatePortalInfo
+
+@PortalId           int,
+@PortalName         varchar(128),
+@LogoFile           varchar(50),
+@FooterText         varchar(100),
+@ExpiryDate         timestamp,
+@UserRegistration   int,
+@BannerAdvertising  int,
+@Currency           char(3),
+@AdministratorId    int,
+@HostFee            numeric(19,4),
+@HostSpace          int,
+@PaymentProcessor   varchar(50),
+@ProcessorUserId    varchar(50),
+@ProcessorPassword  varchar(50),
+@Description        varchar(500),
+@KeyWords           varchar(500),
+@BackgroundFile     varchar(50),
+@SiteLogHistory     int,
+@SplashTabId          int,
+@HomeTabId          int,
+@LoginTabId         int,
+@UserTabId          int,
+@DefaultLanguage    varchar(6),
+@TimeZoneOffset	    int,
+@HomeDirectory varchar(100)
+
+as
+
+update {databaseOwner}Portals
+set    PortalName = @PortalName,
+       LogoFile = @LogoFile,
+       FooterText = @FooterText,
+       ExpiryDate = @ExpiryDate,
+       UserRegistration = @UserRegistration,
+       BannerAdvertising = @BannerAdvertising,
+       Currency = @Currency,
+       AdministratorId = @AdministratorId,
+       HostFee = @HostFee,
+       HostSpace = @HostSpace,
+       PaymentProcessor = @PaymentProcessor,
+       ProcessorUserId = @ProcessorUserId,
+       ProcessorPassword = @ProcessorPassword,
+       Description = @Description,
+       KeyWords = @KeyWords,
+       BackgroundFile = @BackgroundFile,
+       SiteLogHistory = @SiteLogHistory,
+       SplashTabId = @SplashTabId,
+       HomeTabId = @HomeTabId,
+       LoginTabId = @LoginTabId,
+       UserTabId = @UserTabId,
+       DefaultLanguage = @DefaultLanguage,
+       TimeZoneOffset = @TimeZoneOffset,
+       HomeDirectory = @HomeDirectory
+where  PortalId = @PortalId
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}UpdatePortalSetup
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdatePortalSetup
+
+@PortalId            int,
+@AdministratorId     int,
+@AdministratorRoleId int,
+@RegisteredRoleId    int,
+@SplashTabId         int,
+@HomeTabId           int,
+@LoginTabId          int,
+@UserTabId           int,
+@AdminTabId          int
+
+as
+
+update Portals
+set    AdministratorId = @AdministratorId, 
+       AdministratorRoleId = @AdministratorRoleId, 
+       RegisteredRoleId = @RegisteredRoleId,
+       SplashTabId = @SplashTabId,
+       HomeTabId = @HomeTabId,
+       LoginTabId = @LoginTabId,
+       UserTabId = @UserTabId,
+       AdminTabId = @AdminTabId
+where  PortalId = @PortalId
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetPortalByPortalAliasID
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPortalByPortalAliasID
+
+@PortalAliasId  int
+
+as
+
+select Portals.PortalID,
+       Portals.PortalName,
+       'LogoFile' = case when Files.FileName is null then Portals.LogoFile else Files.Folder + Files.FileName end,
+       Portals.FooterText,
+       Portals.ExpiryDate,
+       Portals.UserRegistration,
+       Portals.BannerAdvertising,
+       Portals.AdministratorID,
+       Portals.Currency,
+       Portals.HostFee,
+       Portals.HostSpace,
+       Portals.AdministratorRoleID,
+       Portals.RegisteredRoleID,
+       Portals.Description,
+       Portals.KeyWords,
+       'BackGroundFile' = case when Files2.FileName is null then Portals.BackGroundFile else Files2.Folder + Files2.FileName end,
+       Portals.GUID,
+       Portals.PaymentProcessor,
+       Portals.ProcessorPassword,
+       Portals.SiteLogHistory,
+       Portals.SplashTabID,
+       Portals.HomeTabID,
+       Portals.LoginTabID,
+       Portals.UserTabID,
+       Portals.DefaultLanguage,
+       Portals.TimeZoneOffset,
+       Portals.AdminTabID,
+       Portals.HomeDirectory, 
+       PA.HTTPAlias, 
+       PA.PortalAliasID, 
+       'SuperTabId' = ( select TabId from Tabs where PortalId is null and ParentId is null )
+from Portals
+INNER JOIN PortalAlias PA ON Portals.PortalID = PA.PortalID
+left outer join Files on Portals.LogoFile = 'fileid=' + convert(varchar,Files.FileID)
+left outer join Files as Files2 on Portals.BackGroundFile = 'fileid=' +convert(varchar,Files2.FileID)
+where PA.PortalAliasId = @PortalAliasId
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetPortals
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPortals
+
+as
+
+select Portals.PortalID,
+       Portals.PortalName,
+       'LogoFile' = case when Files.FileName is null then Portals.LogoFile else Files.Folder + Files.FileName end,
+       Portals.FooterText,
+       Portals.ExpiryDate,
+       Portals.UserRegistration,
+       Portals.BannerAdvertising,
+       Portals.AdministratorID,
+       Portals.Currency,
+       Portals.HostFee,
+       Portals.HostSpace,
+       Portals.AdministratorRoleID,
+       Portals.RegisteredRoleID,
+       Portals.Description,
+       Portals.KeyWords,
+       'BackGroundFile' = case when Files2.FileName is null then Portals.BackGroundFile else Files2.Folder + Files2.FileName end,
+       Portals.GUID,
+       Portals.PaymentProcessor,
+       Portals.ProcessorPassword,
+       Portals.SiteLogHistory,
+       Portals.SplashTabID,
+       Portals.HomeTabID,
+       Portals.LoginTabID,
+       Portals.UserTabID,
+       Portals.DefaultLanguage,
+       Portals.TimeZoneOffset,
+       Portals.AdminTabID,
+       Portals.HomeDirectory,
+       'Users' = ( select count(*) from UserPortals where UserPortals.PortalId = Portals.PortalId )
+from Portals
+left outer join Files on Portals.LogoFile = 'fileid=' + convert(varchar,Files.FileID)
+left outer join Files as Files2 on Portals.BackGroundFile = 'fileid=' +convert(varchar,Files2.FileID)
+order by Portals.PortalName
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetModule
+
+@ModuleId int,
+@TabId    int
+
+as
+
+select	Modules.ModuleID,
+		Modules.ModuleDefID,
+		Modules.ModuleTitle,
+		Modules.AllTabs,
+		Modules.IsDeleted,
+		Modules.InheritViewPermissions,
+		Modules.Header,
+		Modules.Footer,
+		Modules.StartDate,
+		Modules.EndDate,
+		Modules.PortalID,
+		TabModules.TabID,
+        TabModules.PaneName,
+		TabModules.ModuleOrder,
+		TabModules.CacheTime,
+		TabModules.Alignment,
+		TabModules.Color,
+		TabModules.Border,
+		'IconFile' = case when Files.FileName is null then TabModules.IconFile else Files.Folder + Files.FileName end,
+		TabModules.Visibility,
+		TabModules.ContainerSrc,
+        DesktopModules.DesktopModuleID,
+		DesktopModules.FriendlyName,
+		DesktopModules.Description,
+		DesktopModules.Version,
+		DesktopModules.IsPremium,
+		DesktopModules.IsAdmin,
+		DesktopModules.BusinessControllerClass
+from	Modules
+inner join ModuleDefinitions on Modules.ModuleDefID = ModuleDefinitions.ModuleDefID
+inner join DesktopModules on ModuleDefinitions.DesktopModuleID = DesktopModules.DesktopModuleID
+left outer join TabModules on Modules.ModuleId = TabModules.ModuleId
+left outer join Files on TabModules.IconFile = 'fileid=' + convert(varchar,Files.FileID)
+where   Modules.ModuleId = @ModuleId
+and     (TabModules.TabId = @TabId or @TabId is null)
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetPortalTabModules
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPortalTabModules
+
+@PortalId int, 
+@TabId int
+
+as
+
+select M.ModuleID,
+       M.PortalID,
+       M.ModuleDefId,
+       M.ModuleTitle,
+       M.AllTabs,
+       M.Header,
+       M.Footer,
+       M.StartDate,
+       M.EndDate,
+       M.InheritViewPermissions,
+       M.IsDeleted,
+       TM.TabModuleId,
+       TM.TabId,
+       TM.ModuleOrder,
+       TM.PaneName,
+       TM.CacheTime,
+       TM.Alignment,
+       TM.Color,
+       TM.Border,
+       'IconFile' = case when F.FileName is null then TM.IconFile else F.Folder + F.FileName end,
+       TM.Visibility,
+       TM.ContainerSrc,
+       MC.ModuleControlId,
+       MC.ControlSrc,
+       MC.ControlType,
+       MC.ControlTitle,
+       MC.HelpURL,
+       DM.*
+from Modules M
+inner join TabModules TM on M.ModuleId = TM.ModuleId
+inner join Tabs T on TM.TabId = T.TabId
+inner join ModuleDefinitions MD on M.ModuleDefId = MD.ModuleDefId
+inner join ModuleControls MC on MD.ModuleDefId = MC.ModuleDefId
+inner join DesktopModules DM on MD.DesktopModuleId = DM.DesktopModuleId
+left outer join Files F on TM.IconFile = 'fileid=' + convert(varchar,F.FileID)
+where  TM.TabId = @TabId
+and    ControlKey is null
+order by TM.ModuleOrder
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetModuleByDefinition
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetModuleByDefinition
+
+@PortalId int,
+@FriendlyName varchar(128)
+
+as
+
+select	Modules.ModuleID,
+		Modules.ModuleDefID,
+		Modules.ModuleTitle,
+		Modules.AllTabs,
+		Modules.IsDeleted,
+		Modules.InheritViewPermissions,
+		Modules.Header,
+		Modules.Footer,
+		Modules.StartDate,
+		Modules.EndDate,
+		Modules.PortalID,
+       	TabModules.PaneName,
+		TabModules.TabModuleID,
+		TabModules.TabID,
+		TabModules.ModuleID,
+		TabModules.ModuleOrder,
+		TabModules.CacheTime,
+		TabModules.Alignment,
+		TabModules.Color,
+		TabModules.Border,
+		'IconFile' = case when Files.FileName is null then TabModules.IconFile else Files.Folder + Files.FileName end,
+		TabModules.Visibility,
+		TabModules.ContainerSrc,
+       	DesktopModules.DesktopModuleID,
+		DesktopModules.FriendlyName,
+		DesktopModules.Description,
+		DesktopModules.Version,
+		DesktopModules.IsPremium,
+		DesktopModules.IsAdmin,
+		DesktopModules.BusinessControllerClass
+from   Modules
+inner join ModuleDefinitions on Modules.ModuleDefId = ModuleDefinitions.ModuleDefId
+inner join DesktopModules on ModuleDefinitions.DesktopModuleId = DesktopModules.DesktopModuleId
+left outer join TabModules on Modules.ModuleID = TabModules.ModuleID
+left outer join Files on TabModules.IconFile = 'fileid=' + convert(varchar,Files.FileID)
+where  ((Modules.PortalId = @PortalId) or (Modules.PortalId is null and @PortalID is null))
+and    ModuleDefinitions.FriendlyName = @FriendlyName
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetEvent
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetEvent
+
+@ItemId   int,
+@ModuleId int
+
+as
+
+select Events.ItemId,
+       Events.Description,
+       Events.timestamp,
+       Events.Title,
+       Events.ExpireDate,
+       'CreatedByUser' = Users.FirstName + ' ' + Users.LastName,
+       Events.CreatedDate,
+       Events.Every,
+       Events.Period,
+       'IconFile' = case when Files.FileName is null then Events.IconFile else Files.Folder + Files.FileName end,
+       Events.AltText
+from   Events
+left outer join Users on Events.CreatedByUser = Users.UserId
+left outer join Files on Events.IconFile = 'fileid=' + convert(varchar,Files.FileID)
+where  ItemId = @ItemId
+and    ModuleId = @ModuleId
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetEvents
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetEvents
+
+@ModuleId int
+
+as
+
+select Events.ItemId,
+       Events.Description,
+       Events.timestamp,
+       Events.Title,
+       Events.ExpireDate,
+       Events.CreatedByUser,
+       Events.CreatedDate,
+       'IconFile' = case when Files.FileName is null then Events.IconFile else Files.Folder + Files.FileName end,
+       Events.AltText,
+       'MaxWIdth' = (select max(WIdth) from Events left outer join Files on Events.IconFile = 'fileid=' + convert(varchar,Files.FileID) where ModuleId = @ModuleId and (ExpireDate > NOW() or ExpireDate is null))
+from   Events
+left outer join Files on Events.IconFile = 'fileid=' + convert(varchar,Files.FileID)
+where  ModuleId = @ModuleId
+and    (ExpireDate > NOW() or ExpireDate is null)
+order by timestamp
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetEventsByDate
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetEventsByDate
+
+@ModuleId int,
+@StartDate timestamp,
+@EndDate timestamp
+
+as
+
+select Events.ItemId,
+       Events.Description,
+       Events.timestamp,
+       Events.Title,
+       Events.ExpireDate,
+       Events.CreatedByUser,
+       Events.CreatedDate,
+       Events.Every,
+       Events.Period,
+       'IconFile' = case when Files.FileName is null then Events.IconFile else Files.Folder + Files.FileName end,
+       Events.AltText
+from   Events
+left outer join Files on Events.IconFile = 'fileid=' + convert(varchar,Files.FileID)
+where  ModuleId = @ModuleId
+and    ( (Period is null and (timestamp >= @StartDate and timestamp <= @EndDate)) or Period is not null )
+order by timestamp
+GO
+
+
+/* Remove Vendor Feedback */
+delete from {databaseOwner}ModuleControls
+where ControlSrc = 'Admin/Vendors/VendorFeedback.ascx'
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetTabByName
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetTabByName
+
+@TabName  varchar(50),
+@PortalId int
+
+as
+
+select TabID, 
+TabOrder, 
+Tabs.PortalID, 
+TabName, 
+IsVisible, 
+ParentId, 
+"Level", 
+DisableLink, 
+Title, 
+Description, 
+KeyWords, 
+IsDeleted, 
+Url, 
+SkinSrc, 
+ContainerSrc, 
+TabPath, 
+StartDate, 
+EndDate,
+ 'IconFile' = case when Files_1.FileName is null then Tabs.IconFile else Files_1.Folder + Files_1.FileName end,
+'HasChildren' = case when exists (select 1 from Tabs T2 where T2.ParentId = Tabs.TabId) then 'true' else 'false' end
+from   Tabs
+left outer join Files on Tabs.IconFile = 'fileid=' + convert(varchar,Files.FileID)
+LEFT OUTER JOIN Files Files_1 ON Tabs.IconFile = 'fileid=' + convert(varchar,Files_1.FileID)
+where  TabName = @TabName
+and    ((Tabs.PortalId = @PortalId) or (@PortalId is null AND Tabs.PortalId is null))
+order by TabID
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetAllTabs
+
+as
+
+select TabID, 
+       TabOrder, 
+       Tabs.PortalID, 
+       TabName, 
+       IsVisible, 
+       ParentId, 
+       "Level", 
+       'IconFile' = case when Files_1.FileName is null then Tabs.IconFile else Files_1.Folder + Files_1.FileName end,
+       DisableLink, 
+       Title, 
+       Description, 
+       KeyWords, 
+       IsDeleted,
+       SkinSrc,
+       ContainerSrc,
+       TabPath,
+       StartDate,
+       EndDate,
+       'URL' = case when Files.FileName is null then Tabs.URL else Files.Folder + Files.FileName end,
+       'HasChildren' = case when exists (select 1 from Tabs T2 where T2.ParentId = Tabs.TabId) then 'true' else 'false' end
+from   Tabs
+left outer join Files on Tabs.URL = 'fileid=' + convert(varchar,Files.FileID)
+LEFT OUTER JOIN dbo.Files Files_1 ON Tabs.IconFile = 'fileid=' + convert(varchar,Files_1.FileID)
+order by TabOrder, TabName
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetTab
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetTab
+
+@TabId    int
+
+as
+
+select TabID, 
+TabOrder, 
+Tabs.PortalID, 
+TabName, 
+IsVisible, 
+ParentId, 
+"Level", 
+DisableLink, 
+Title, 
+Description, 
+KeyWords, 
+IsDeleted, 
+Url, 
+SkinSrc, 
+ContainerSrc, 
+TabPath, 
+StartDate, 
+EndDate,
+'IconFile' = case when Files.FileName is null then Tabs.IconFile else Files.Folder + Files.FileName end,
+'HasChildren' = case when exists (select 1 from Tabs T2 where T2.ParentId = Tabs.TabId) then 'true' else 'false' end
+from   Tabs
+left outer join Files on Tabs.IconFile = 'fileid=' + convert(varchar,Files.FileID)
+where  TabId = @TabId
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetRole
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetRole
+
+@RoleId   int,
+@PortalId int
+
+as
+
+select RoleId,
+       PortalId,
+       RoleName,
+       Description,
+       ServiceFee,
+       BillingPeriod,
+       BillingFrequency,
+       TrialFee,
+       TrialPeriod,
+       TrialFrequency,
+       IsPublic,
+       AutoAssignment
+from   Roles
+where  RoleId = @RoleId
+and    PortalId = @PortalId
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetVendor
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetVendor
+
+@VendorId int,
+@PortalId int
+
+as
+
+select Vendors.VendorName, 
+       Vendors.Unit, 
+       Vendors.Street, 
+       Vendors.City, 
+       Vendors.Region, 
+       Vendors.Country, 
+       Vendors.PostalCode, 
+       Vendors.Telephone,
+       Vendors.Fax,
+       Vendors.Cell,
+       Vendors.Email,
+       Vendors.Website,
+       Vendors.FirstName,
+       Vendors.LastName,
+       Vendors.ClickThroughs,
+       Vendors.Views,
+       'CreatedByUser' = Users.FirstName + ' ' + Users.LastName,
+       Vendors.CreatedDate,
+      'LogoFile' = case when Files.FileName is null then Vendors.LogoFile else Files.Folder + Files.FileName end,
+       Vendors.KeyWords,
+       Vendors.Authorized,
+       Vendors.PortalId
+from Vendors
+left outer join Users on Vendors.CreatedByUser = Users.UserId
+left outer join Files on Vendors.LogoFile = 'fileid=' + convert(varchar,Files.FileID)
+where  VendorId = @VendorId
+and    ((Vendors.PortalId = @PortalId) or (Vendors.PortalId is null and @PortalId is null))
+
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/
+
+
+
+

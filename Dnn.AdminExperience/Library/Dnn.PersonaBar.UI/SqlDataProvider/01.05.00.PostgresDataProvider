@@ -1,0 +1,55 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/***** DNN-9960: Increase RoleNames Column Length for PersonaBarDefaultPermissions. *****/
+ALTER TABLE {databaseOwner}"PersonaBarMenuDefaultPermissions" ALTER COLUMN "RoleNames" varchar(1024) NOT NULL
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}PersonaBar_SavePersonaBarMenuDefaultPermissions') and 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}PersonaBar_SavePersonaBarMenuDefaultPermissions
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"PersonaBar_SavePersonaBarMenuDefaultPermissions"
+    @MenuId                     INT,
+    @RoleNames                  varchar(1024)
+AS
+BEGIN
+    IF EXISTS(SELECT MenuId FROM {databaseOwner}"PersonaBarMenuDefaultPermissions" WHERE MenuId = @MenuId)
+    BEGIN
+        UPDATE {databaseOwner}"PersonaBarMenuDefaultPermissions"
+            SET 
+                RoleNames = @RoleNames
+            WHERE MenuId = @MenuId
+
+            SELECT Id FROM {databaseOwner}"PersonaBarMenuDefaultPermissions" WHERE MenuId = @MenuId
+    END
+    ELSE
+    BEGIN
+        INSERT INTO {databaseOwner}"PersonaBarMenuDefaultPermissions" (
+            "MenuId",
+            "RoleNames"
+        ) VALUES (
+            @MenuId,
+            @RoleNames
+        )
+
+        SELECT lastval()
+    END
+END
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

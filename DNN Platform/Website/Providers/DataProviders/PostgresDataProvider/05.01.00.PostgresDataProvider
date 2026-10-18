@@ -1,0 +1,4987 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* change default logging to off */
+/********************************/
+UPDATE {databaseOwner}"EventLogConfig" set "LoggingIsActive"=0 where "LogTypeKey" is null and "LogTypePortalID" is null
+GO
+
+/* add helper proc to create/update core audit events */
+/********************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"SaveCoreAuditTypes"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}SaveCoreAuditTypes
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}SaveCoreAuditTypes
+	@LogTypeKey varchar(35),  
+	@LogTypeFriendlyName varchar(50),  
+	@LogTypeOwner varchar(100),  
+	@LogTypeCSSClass varchar(40) ,
+	@LoggingIsActive boolean,  
+	@KeepMostRecent int,  
+	@EmailNotificationIsActive boolean  
+
+AS  
+ IF NOT EXISTS (SELECT * FROM {databaseOwner}EventLogTypes WHERE LogTypeKey = @LogTypeKey)  
+	BEGIN  
+		-- Add new Event Type  
+		EXEC {databaseOwner}AddEventLogType @LogTypeKey, @LogTypeFriendlyName, N'', @LogTypeOwner, @LogTypeCSSClass  
+
+		-- Add new Event Type Config  
+		EXEC {databaseOwner}AddEventLogConfig @LogTypeKey, NULL, @LoggingIsActive, @KeepMostRecent, @EmailNotificationIsActive, 1, 1, 1, N'', N''  
+		  
+		-- exit  
+		Return
+	END
+  ELSE
+
+		UPDATE {databaseOwner}EventLogTypes SET LogTypeFriendlyName = @LogTypeFriendlyName WHERE LogTypeKey = @LogTypeKey  
+
+		UPDATE {databaseOwner}EventLogConfig
+		SET LoggingIsActive=@LoggingIsActive,
+		KeepMostRecent=@KeepMostRecent,
+		EmailNotificationIsActive=@EmailNotificationIsActive
+		WHERE LogTypeKey = @LogTypeKey  
+
+GO		
+/* save friendly names and states of core audit events */
+/********************************/
+
+delete from {databaseOwner}EventLogConfig where LogTypeKey = 'CACHE_ERROR'
+GO
+delete from {databaseOwner}EventLog where LogTypeKey = 'CACHE_ERROR'
+GO
+delete from {databaseOwner}EventLogTypes where LogTypeKey = 'CACHE_ERROR'
+GO
+delete from {databaseOwner}EventLogConfig where LogTypeKey = 'CACHE_REFRESH'
+GO
+delete from {databaseOwner}EventLog where LogTypeKey = 'CACHE_REFRESH'
+GO
+delete from {databaseOwner}EventLogTypes where LogTypeKey = 'CACHE_REFRESH'
+GO
+delete from {databaseOwner}EventLogConfig where LogTypeKey = 'CACHE_REFRESHED'
+GO
+delete from {databaseOwner}EventLog where LogTypeKey = 'CACHE_REFRESHED'
+GO
+delete from {databaseOwner}EventLogTypes where LogTypeKey = 'CACHE_REFRESHED'
+GO
+
+EXEC {databaseOwner}SaveCoreAuditTypes N'LISTENTRY_CREATED',N'List entry created',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'LISTENTRY_UPDATED',N'List entry updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'LISTENTRY_DELETED',N'List entry deleted',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'DESKTOPMODULE_CREATED',N'Desktop module created',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'DESKTOPMODULE_UPDATED',N'Desktop module updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'DESKTOPMODULE_DELETED',N'Desktop module deleted',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'SKINCONTROL_CREATED',N'Skin control created',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'SKINCONTROL_UPDATED',N'Skin control updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'SKINCONTROL_DELETED',N'Skin control deleted',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'PORTALALIAS_CREATED',N'Portal alias created',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'PORTALALIAS_UPDATED',N'Portal alias updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'PORTALALIAS_DELETED',N'Portal alias deleted',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'PROFILEPROPERTY_CREATED',N'Profile property created',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'PROFILEPROPERTY_UPDATED',N'Profile property updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'PROFILEPROPERTY_DELETED',N'Profile property deleted',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'USER_UPDATED',N'User updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'DESKTOPMODULEPERMISSION_CREATED',N'Desktop module permission created',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'DESKTOPMODULEPERMISSION_UPDATED',N'Desktop module permission updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'DESKTOPMODULEPERMISSION_DELETED',N'Desktop module permission deleted',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'PERMISSION_CREATED',N'Permission created',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'PERMISSION_UPDATED',N'Permission updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'PERMISSION_DELETED',N'Permission deleted',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'TABPERMISSION_CREATED',N'Tab permission created',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'TABPERMISSION_UPDATED',N'Tab permission updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'TABPERMISSION_DELETED',N'Tab permission deleted',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'AUTHENTICATION_CREATED',N'Authentication system created',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'AUTHENTICATION_UPDATED',N'Authentication system updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'AUTHENTICATION_DELETED',N'Authentication system deleted',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'FOLDER_CREATED',N'Folder created',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'FOLDER_UPDATED',N'Folder updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'FOLDER_DELETED',N'Folder deleted',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'PACKAGE_CREATED',N'Package created',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'PACKAGE_UPDATED',N'Package updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'PACKAGE_DELETED',N'Package deleted',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'LANGUAGEPACK_CREATED',N'Language pack created',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'LANGUAGEPACK_UPDATED',N'Language pack updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'LANGUAGEPACK_DELETED',N'Language pack deleted',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'LANGUAGE_CREATED',N'Language created',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'LANGUAGE_UPDATED',N'Language updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'LANGUAGE_DELETED',N'Language deleted',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'SKINPACKAGE_CREATED',N'Skin package created',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'SKINPACKAGE_UPDATED',N'Skin package updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'SKINPACKAGE_DELETED',N'Skin package deleted',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'SCHEDULE_CREATED',N'Schedule created',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'SCHEDULE_UPDATED',N'Schedule updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'SCHEDULE_DELETED',N'Schedule deleted',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'HOST_SETTING_CREATED',N'Host setting created',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'HOST_SETTING_UPDATED',N'Host setting updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'HOST_SETTING_DELETED',N'Host setting deleted',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'PORTALDESKTOPMODULE_CREATED',N'Portal desktop module created',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'PORTALDESKTOPMODULE_UPDATED',N'Portal desktop module updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'PORTALDESKTOPMODULE_DELETED',N'Portal desktop module deleted',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'TABMODULE_CREATED',N'Tab module created',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'TABMODULE_UPDATED',N'Tab module updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'TABMODULE_DELETED',N'Tab module deleted',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'TABMODULE_SETTING_CREATED',N'Tab module setting created',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'TABMODULE_SETTING_UPDATED',N'Tab module setting updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'TABMODULE_SETTING_DELETED',N'Tab module setting deleted',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'MODULE_SETTING_CREATED',N'Module setting created',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'MODULE_SETTING_UPDATED',N'Module setting updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'MODULE_SETTING_DELETED',N'Module setting deleted',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'PORTAL_SETTING_CREATED',N'Portal setting created',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'PORTAL_SETTING_UPDATED',N'Portal setting updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'PORTAL_SETTING_DELETED',N'Portal setting deleted',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'PORTALINFO_CREATED',N'Portal info created',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'PORTALINFO_UPDATED',N'Portal info updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'PORTALINFO_DELETED',N'Portal info deleted',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'AUTHENTICATION_USER_CREATED',N'User authentication added',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'AUTHENTICATION_USER_UPDATED',N'User authentication updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'AUTHENTICATION_USER_DELETED',N'User authentication deleted',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'LANGUAGETOPORTAL_CREATED',N'Language created on portal',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'LANGUAGETOPORTAL_UPDATED',N'Language updated on portal',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'LANGUAGETOPORTAL_DELETED',N'Language deleted on portal',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'TAB_ORDER_UPDATED',N'Tab order updated',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'CACHE_REMOVED',N'Cache Item Removed',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'CACHE_EXPIRED',N'Cache Item Expired',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'CACHE_UNDERUSED',N'Cache Item Underused',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'CACHE_DEPENDENCYCHANGED',N'Cache Item Dependency Changed',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'CACHE_OVERFLOW',N'Cache Item Overflow',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+EXEC {databaseOwner}SaveCoreAuditTypes N'CACHE_REFRESH',N'Cache Refresh',N'DotNetNuke.Logging.EventLogType',N'GeneralAdminOperation' ,0,-1,0
+GO
+
+/* update AddEventLog Procedure */
+/********************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddEventLog"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddEventLog
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddEventLog  
+	@LogGUID varchar(36),
+	@LogTypeKey varchar(35),
+	@LogUserID int,
+	@LogUserName varchar(50),
+	@LogPortalID int,
+	@LogPortalName varchar(100),
+	@LogCreateDate timestamp,
+	@LogServerName varchar(50),
+	@LogProperties text,
+	@LogConfigID int
+AS
+	IF NOT EXISTS (SELECT * FROM {databaseOwner}EventLogTypes WHERE LogTypeKey = @LogTypeKey)
+		BEGIN
+		-- Add new Event Type
+			EXEC {databaseOwner}AddEventLogType @LogTypeKey, @LogTypeKey, N'', N'DotNetNuke.Logging.EventLogType', N'GeneralAdminOperation'
+
+		-- Add new Event Type Config
+			EXEC {databaseOwner}AddEventLogConfig @LogTypeKey, NULL, 0, -1, 0, 1, 1, 1, N'', N''
+		-- As the new log config is unlogged, exit without logging
+			Return
+		END
+
+	INSERT INTO {databaseOwner}EventLog
+		(LogGUID,
+		LogTypeKey,
+		LogUserID,
+		LogUserName,
+		LogPortalID,
+		LogPortalName,
+		LogCreateDate,
+		LogServerName,
+		LogProperties,
+		LogConfigID)
+	VALUES
+		(@LogGUID,
+		@LogTypeKey,
+		@LogUserID,
+		@LogUserName,
+		@LogPortalID,
+		@LogPortalName,
+		@LogCreateDate,
+		@LogServerName,
+		@LogProperties,
+		@LogConfigID)
+
+	DECLARE @NotificationActive boolean
+	DECLARE @NotificationThreshold boolean
+	DECLARE @ThresholdQueue int
+	DECLARE @NotificationThresholdTime int
+	DECLARE @NotificationThresholdTimeType int
+	DECLARE @MinDateTime timestamp
+	DECLARE @CurrentDateTime timestamp
+
+	SET @CurrentDateTime = NOW()
+
+
+	SELECT /* TOP 1 -> add LIMIT */ @NotificationActive = EmailNotificationIsActive,
+		@NotificationThreshold = NotificationThreshold,
+		@NotificationThresholdTime = NotificationThresholdTime,
+		@NotificationThresholdTimeType = NotificationThresholdTimeType,
+		@MinDateTime = 
+			CASE
+				 --seconds
+				WHEN NotificationThresholdTimeType=1 THEN DateAdd(second, NotificationThresholdTime * -1, @CurrentDateTime)
+				--minutes
+				WHEN NotificationThresholdTimeType=2  THEN DateAdd(minute, NotificationThresholdTime * -1, @CurrentDateTime)
+				--hours
+				WHEN NotificationThresholdTimeType=3  THEN DateAdd(Hour, NotificationThresholdTime * -1, @CurrentDateTime)
+				--days
+				WHEN NotificationThresholdTimeType=4  THEN DateAdd(Day, NotificationThresholdTime * -1, @CurrentDateTime)
+			END
+	FROM {databaseOwner}EventLogConfig
+	WHERE ID = @LogConfigID
+
+	IF @NotificationActive=1
+	BEGIN
+		
+		SELECT @ThresholdQueue = COUNT(*)
+		FROM {databaseOwner}EventLog
+			INNER JOIN {databaseOwner}EventLogConfig
+				ON {databaseOwner}EventLog.LogConfigID = {databaseOwner}EventLogConfig.ID
+		WHERE LogCreateDate > @MinDateTime
+DO $ BEGIN RAISE NOTICE %; END $; -- 'MinDateTime=' + convert(varchar(20), @MinDateTime)
+DO $ BEGIN RAISE NOTICE %; END $; -- 'ThresholdQueue=' + convert(varchar(20), @ThresholdQueue)
+DO $ BEGIN RAISE NOTICE %; END $; -- 'NotificationThreshold=' + convert(varchar(20), @NotificationThreshold)
+
+		IF @ThresholdQueue > @NotificationThreshold
+		BEGIN
+			UPDATE {databaseOwner}EventLog
+			SET LogNotificationPending = 1 
+			WHERE LogConfigID = @LogConfigID
+				AND LogNotificationPending IS NULL		
+				AND LogCreateDate > @MinDateTime
+		END
+	END
+    
+GO
+
+
+/* Add Columns to Portals Table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}Portals ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* Add Columns to UserRoles Table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}UserRoles ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* Add Columns to Users Table */
+/******************************/
+
+ALTER TABLE {databaseOwner}Users ADD
+	IsDeleted boolean NOT NULL CONSTRAINT "DF_Users_IsDeleted"  DEFAULT ((0)),
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* Add Columns to PortalAlias Table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}PortalAlias ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* Add Columns to ModulePermission Table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}ModulePermission ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* Add Columns to TabModules Table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}TabModules ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* Add Columns to TabModuleSettings Table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}TabModuleSettings ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* Add Columns to Permission Table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}Permission ADD
+	ViewOrder int NOT NULL CONSTRAINT DF_Permission_ViewOrder DEFAULT 9999,
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* Add Columns to TabPermission Table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}TabPermission ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* Add Columns to Folders Table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}Folders ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* Add Columns to FolderPermission Table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}FolderPermission ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* Add Columns to Files Table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}Files ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* Add Columns to Modules Table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}Modules ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO	
+
+/* Add Columns to ModuleSettings Table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}ModuleSettings ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO	
+
+/* Add Columns to DesktopModules Table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}DesktopModules ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* Add Columns to ModuleDefinitions Table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}ModuleDefinitions ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* Add Columns to ModuleControls Table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}ModuleControls ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* Add Columns to PortalDesktopModules Table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}PortalDesktopModules ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* Update AddModulePermission Stored Procedure */
+/***********************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddModulePermission"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddModulePermission
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddModulePermission
+	@ModuleID 			int,
+	@PermissionID 		int,
+	@RoleID 			int,
+	@AllowAccess 		boolean,
+	@UserID 			int,
+	@CreatedByUserID	int
+AS
+
+INSERT INTO {databaseOwner}ModulePermission (
+	"ModuleID",
+	"PermissionID",
+	"RoleID",
+	"AllowAccess",
+	"UserID",
+	"CreatedByUserID",
+	"CreatedOnDate",
+	"LastModifiedByUserID",
+	"LastModifiedOnDate"
+) VALUES (
+	@ModuleID,
+	@PermissionID,
+	@RoleID,
+	@AllowAccess,
+	@UserID,
+	@CreatedByUserID,
+	NOW(),
+	@CreatedByUserID,
+	NOW()
+)
+
+select lastval()
+GO
+
+/* Update UpdateModulePermission Stored Procedure */
+/**************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateModulePermission"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateModulePermission
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateModulePermission
+	@ModulePermissionID		int, 
+	@ModuleID				int, 
+	@PermissionID			int, 
+	@RoleID					int ,
+	@AllowAccess			boolean,
+	@LastModifiedByUserID	int
+
+AS
+
+UPDATE {databaseOwner}ModulePermission SET
+	"ModuleID" = @ModuleID,
+	"PermissionID" = @PermissionID,
+	"RoleID" = @RoleID,
+	"AllowAccess" = @AllowAccess,
+	"UserID" = @LastModifiedByUserID,
+	"LastModifiedByUserID" = @LastModifiedByUserID,
+	"LastModifiedOnDate" = NOW()
+WHERE
+	"ModulePermissionID" = @ModulePermissionID
+
+GO
+
+  /* Update AddModule Stored Procedure */
+/***************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddModule"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddModule
+	@PortalID			int,
+	@ModuleDefId		int,
+	@ModuleTitle		varchar(256),
+	@AllTabs			boolean,
+	@Header				text,
+	@Footer				text,
+	@StartDate			timestamp,
+	@EndDate			timestamp,
+	@InheritViewPermissions        boolean,
+	@IsDeleted			boolean,
+	@CreatedByUserID  	int
+	
+AS
+
+INSERT INTO {databaseOwner}Modules ( 
+	PortalId,
+	ModuleDefId,
+	ModuleTitle,
+	AllTabs,
+	Header,
+	Footer, 
+	StartDate,
+	EndDate,
+	InheritViewPermissions,
+	IsDeleted,
+	CreatedByUserID,
+	CreatedOnDate,
+	LastModifiedByUserID,
+	LastModifiedOnDate
+)
+values (
+	@PortalID,
+	@ModuleDefId,
+	@ModuleTitle,
+	@AllTabs,
+	@Header,
+	@Footer, 
+	@StartDate,
+	@EndDate,
+	@InheritViewPermissions,
+	@IsDeleted,
+	@CreatedByUserID,
+	NOW(),
+	@CreatedByUserID,
+	NOW()
+)
+
+select lastval()
+
+GO
+
+/* Update UpdateModule Stored Procedure */
+/****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateModule"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateModule
+	@ModuleId               int,
+	@ModuleTitle            varchar(256),
+	@AllTabs                boolean, 
+	@Header                 text,
+	@Footer                 text,
+	@StartDate              timestamp,
+	@EndDate                timestamp,
+	@InheritViewPermissions	boolean,
+	@IsDeleted              boolean,
+	@LastModifiedByUserID  	int
+
+AS
+
+UPDATE	{databaseOwner}Modules
+SET		ModuleTitle = @ModuleTitle,
+		AllTabs = @AllTabs,
+		Header = @Header,
+		Footer = @Footer, 
+		StartDate = @StartDate,
+		EndDate = @EndDate,
+		InheritViewPermissions = @InheritViewPermissions,
+		IsDeleted = @IsDeleted,
+		LastModifiedByUserID = @LastModifiedByUserID,
+		LastModifiedOnDate = NOW()
+WHERE  ModuleId = @ModuleId
+
+GO
+
+/* Update AddModuleSetting Stored Procedure */
+/********************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddModuleSetting"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddModuleSetting
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddModuleSetting
+	@ModuleId			int,
+	@SettingName		varchar(50),
+	@SettingValue		varchar(2000),
+	@CreatedByUserID	int
+
+as
+
+insert into {databaseOwner}ModuleSettings ( 
+	ModuleId,
+	SettingName,
+	SettingValue,
+	CreatedByUserID,
+	CreatedOnDate,
+	LastModifiedByUserID,
+	LastModifiedOnDate
+) 
+values ( 
+	@ModuleId, 
+	@SettingName, 
+	@SettingValue,
+	@CreatedByUserID,
+	NOW(),
+	@CreatedByUserID,
+	NOW()
+)
+
+GO
+
+/* Update UpdateModuleSetting Stored Procedure */
+/***********************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateModuleSetting"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateModuleSetting
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateModuleSetting
+	@ModuleId				int,
+	@SettingName			varchar(50),
+	@SettingValue			varchar(2000),
+	@LastModifiedByUserID  	int
+AS
+
+UPDATE 	{databaseOwner}ModuleSettings
+SET 	SettingValue = @SettingValue,
+		LastModifiedByUserID = @LastModifiedByUserID,
+		LastModifiedOnDate = NOW()
+WHERE ModuleId = @ModuleId
+AND SettingName = @SettingName
+
+GO
+
+ /* Update AddPermission Stored Procedure */
+/******************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddPermission"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddPermission
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddPermission
+	@ModuleDefID		int,
+	@PermissionCode		varchar(50),
+	@PermissionKey		varchar(50),
+	@PermissionName		varchar(50),
+	@CreatedByUserID	int
+AS
+
+INSERT INTO {databaseOwner}Permission (
+	"ModuleDefID",
+	"PermissionCode",
+	"PermissionKey",
+	"PermissionName",
+	"CreatedByUserID",
+	"CreatedOnDate",
+	"LastModifiedByUserID",
+	"LastModifiedOnDate"
+) VALUES (
+	@ModuleDefID,
+	@PermissionCode,
+	@PermissionKey,
+	@PermissionName,
+	@CreatedByUserID,
+	NOW(),
+	@CreatedByUserID,
+	NOW()
+)
+
+select lastval()
+
+GO
+
+/* Update UpdatePermission Stored Procedure */
+/********************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdatePermission"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdatePermission
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdatePermission
+	@PermissionID			int, 
+	@PermissionCode			varchar(50),
+	@ModuleDefID			int, 
+	@PermissionKey			varchar(50), 
+	@PermissionName			varchar(50),
+	@LastModifiedByUserID	int
+AS
+
+UPDATE {databaseOwner}Permission SET
+	"ModuleDefID" = @ModuleDefID,
+	"PermissionCode" = @PermissionCode,
+	"PermissionKey" = @PermissionKey,
+	"PermissionName" = @PermissionName,
+	"LastModifiedByUserID" = @LastModifiedByUserID,
+	"LastModifiedOnDate" = NOW()
+WHERE
+	"PermissionID" = @PermissionID
+
+GO
+
+/* Update AddPortalAlias Stored Procedure */
+/******************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddPortalAlias"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddPortalAlias
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddPortalAlias
+	@PortalID 			int,
+	@HTTPAlias 			varchar(200),
+	@CreatedByUserID	int
+
+AS
+
+INSERT INTO {databaseOwner}PortalAlias (
+	PortalID, 
+	HTTPAlias,
+	CreatedByUserID,
+	CreatedOnDate,
+	LastModifiedByUserID,
+	LastModifiedOnDate
+)
+VALUES (
+	@PortalID, 
+	@HTTPAlias,
+	@CreatedByUserID,
+	NOW(),
+	@CreatedByUserID,
+	NOW()
+ )
+
+SELECT lastval()
+GO
+
+
+/* Update UpdatePortalAlias Stored Procedure */
+/*********************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdatePortalAlias"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdatePortalAlias
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdatePortalAlias
+	@PortalAliasID			int,
+	@PortalID				int,
+	@HTTPAlias				varchar(200),
+	@LastModifiedByUserID	int
+
+AS
+
+UPDATE {databaseOwner}PortalAlias 
+SET HTTPAlias = @HTTPAlias,
+	LastModifiedByUserID = @LastModifiedByUserID,
+	LastModifiedOnDate = NOW()
+WHERE PortalID = @PortalID
+AND	  PortalAliasID = @PortalAliasID
+GO
+
+/* Update AddPortalDesktopModule Stored Procedure */
+/*************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddPortalDesktopModule"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddPortalDesktopModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddPortalDesktopModule
+	@PortalID			int,
+	@DesktopModuleId	int,
+	@CreatedByUserID	int
+
+as
+
+insert into {databaseOwner}PortalDesktopModules ( 
+	PortalId,
+	DesktopModuleId,
+	CreatedByUserID,
+	CreatedOnDate,
+	LastModifiedByUserID,
+	LastModifiedOnDate
+)
+values (
+	@PortalID,
+	@DesktopModuleId,
+	@CreatedByUserID,
+	NOW(),
+	@CreatedByUserID,
+	NOW()
+)
+
+select lastval()
+
+GO
+
+/*NO AddPortalDesktopModule Stored Procedure */
+/*********************************************/
+
+/* Update AddPortalInfo Stored Procedure */
+/****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddPortalInfo"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddPortalInfo
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddPortalInfo
+	@PortalName         varchar(128),
+	@Currency           char(3),
+	@ExpiryDate         timestamp,
+	@HostFee            numeric(19,4),
+	@HostSpace          int,
+	@PageQuota          int,
+	@UserQuota          int,
+	@SiteLogHistory     int,
+	@HomeDirectory		varchar(100),
+	@CreatedByUserID	int
+AS
+
+DECLARE @PortalID int
+
+insert into {databaseOwner}Portals (
+  PortalName,
+  ExpiryDate,
+  UserRegistration,
+  BannerAdvertising,
+  Currency,
+  HostFee,
+  HostSpace,
+  PageQuota,
+  UserQuota,
+  Description,
+  KeyWords,
+  SiteLogHistory,
+  HomeDirectory,
+  CreatedByUserID,
+  CreatedOnDate,
+  LastModifiedByUserID,
+  LastModifiedOnDate
+)
+values (
+  @PortalName,
+  @ExpiryDate,
+  0,
+  0,
+  @Currency,
+  @HostFee,
+  @HostSpace,
+  @PageQuota,
+  @UserQuota,
+  @PortalName,
+  @PortalName,
+  @SiteLogHistory,
+  @HomeDirectory,
+  @CreatedByUserID,
+  NOW(),
+  @CreatedByUserID,
+  NOW()
+)
+
+SET @PortalID = lastval()
+
+IF @HomeDirectory = ''
+BEGIN
+	UPDATE {databaseOwner}Portals SET HomeDirectory = 'Portals/' + convert(varchar(10), @PortalID) WHERE PortalID = @PortalID
+END
+
+SELECT @PortalID
+
+GO
+
+
+/* Update UpdatePortalInfo Stored Procedure */
+/****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdatePortalInfo"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdatePortalInfo
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdatePortalInfo
+	@PortalID           int,
+	@PortalName         varchar(128),
+	@LogoFile           varchar(50),
+	@FooterText         varchar(100),
+	@ExpiryDate         timestamp,
+	@UserRegistration   int,
+	@BannerAdvertising  int,
+	@Currency           char(3),
+	@AdministratorId    int,
+	@HostFee            numeric(19,4),
+	@HostSpace          int,
+	@PageQuota          int,
+	@UserQuota          int,
+	@PaymentProcessor   varchar(50),
+	@ProcessorUserId    varchar(50),
+	@ProcessorPassword  varchar(50),
+	@Description        varchar(500),
+	@KeyWords           varchar(500),
+	@BackgroundFile     varchar(50),
+	@SiteLogHistory     int,
+	@SplashTabId          int,
+	@HomeTabId          int,
+	@LoginTabId         int,
+	@UserTabId          int,
+	@DefaultLanguage    varchar(10),
+	@TimeZoneOffset	    int,
+	@HomeDirectory		varchar(100),
+	@LastModifiedByUserID	int
+AS
+
+update {databaseOwner}Portals
+set    PortalName = @PortalName,
+       LogoFile = @LogoFile,
+       FooterText = @FooterText,
+       ExpiryDate = @ExpiryDate,
+       UserRegistration = @UserRegistration,
+       BannerAdvertising = @BannerAdvertising,
+       Currency = @Currency,
+       AdministratorId = @AdministratorId,
+       HostFee = @HostFee,
+       HostSpace = @HostSpace,
+       PageQuota = @PageQuota,
+       UserQuota = @UserQuota,
+       PaymentProcessor = @PaymentProcessor,
+       ProcessorUserId = @ProcessorUserId,
+       ProcessorPassword = @ProcessorPassword,
+       Description = @Description,
+       KeyWords = @KeyWords,
+       BackgroundFile = @BackgroundFile,
+       SiteLogHistory = @SiteLogHistory,
+       SplashTabId = @SplashTabId,
+       HomeTabId = @HomeTabId,
+       LoginTabId = @LoginTabId,
+       UserTabId = @UserTabId,
+       DefaultLanguage = @DefaultLanguage,
+       TimeZoneOffset = @TimeZoneOffset,
+       HomeDirectory = @HomeDirectory,
+	   LastModifiedByUserID = @LastModifiedByUserID,
+	   LastModifiedOnDate = NOW()
+where  PortalId = @PortalID
+
+GO
+
+
+ /* Update AddTabModule Stored Procedure */
+/*****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddTabModule"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddTabModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddTabModule
+	@TabId                  int,
+	@ModuleId               int,
+	@ModuleOrder            int,
+	@PaneName               varchar(50),
+	@CacheTime              int,
+	@Alignment              varchar(10),
+	@Color                  varchar(20),
+	@Border                 varchar(1),
+	@IconFile               varchar(100),
+	@Visibility             int,
+	@ContainerSrc           varchar(200),
+	@DisplayTitle           boolean,
+	@DisplayPrint           boolean,
+	@DisplaySyndicate       boolean,
+	@IsWebSlice				boolean,
+	@WebSliceTitle			varchar(256),
+	@WebSliceExpiryDate     timestamp,
+	@WebSliceTTL			int,
+	@CreatedByUserID  		int
+
+AS
+	INSERT INTO {databaseOwner}TabModules ( 
+		TabId,
+		ModuleId,
+		ModuleOrder,
+		PaneName,
+		CacheTime,
+		Alignment,
+		Color,
+		Border,
+		IconFile,
+		Visibility,
+		ContainerSrc,
+		DisplayTitle,
+		DisplayPrint,
+		DisplaySyndicate,
+		IsWebSlice,
+		WebSliceTitle,
+		WebSliceExpiryDate,
+		WebSliceTTL,
+		CreatedByUserID,
+		CreatedOnDate,
+		LastModifiedByUserID,
+		LastModifiedOnDate
+	)
+	VALUES (
+		@TabId,
+		@ModuleId,
+		@ModuleOrder,
+		@PaneName,
+		@CacheTime,
+		@Alignment,
+		@Color,
+		@Border,
+		@IconFile,
+		@Visibility,
+		@ContainerSrc,
+		@DisplayTitle,
+		@DisplayPrint,
+		@DisplaySyndicate,
+		@IsWebSlice,
+		@WebSliceTitle,
+		@WebSliceExpiryDate,
+		@WebSliceTTL,
+		@CreatedByUserID,
+		NOW(),
+		@CreatedByUserID,
+		NOW()
+	)
+GO
+
+/* Update UpdateTabModule Stored Procedure */
+/*******************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateTabModule"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateTabModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateTabModule
+	@TabId               int,
+	@ModuleId            int,
+	@ModuleOrder         int,
+	@PaneName            varchar(50),
+	@CacheTime           int,
+	@Alignment           varchar(10),
+	@Color               varchar(20),
+	@Border              varchar(1),
+	@IconFile            varchar(100),
+	@Visibility          int,
+	@ContainerSrc        varchar(200),
+	@DisplayTitle        boolean,
+	@DisplayPrint        boolean,
+	@DisplaySyndicate    boolean,
+	@IsWebSlice			 boolean,
+	@WebSliceTitle		 varchar(256),
+	@WebSliceExpiryDate  timestamp,
+	@WebSliceTTL		 int,
+	@LastModifiedByUserID	int
+
+AS
+	UPDATE {databaseOwner}TabModules
+		SET    
+			ModuleOrder = @ModuleOrder,
+			PaneName = @PaneName,
+			CacheTime = @CacheTime,
+			Alignment = @Alignment,
+			Color = @Color,
+			Border = @Border,
+			IconFile = @IconFile,
+			Visibility = @Visibility,
+			ContainerSrc = @ContainerSrc,
+			DisplayTitle = @DisplayTitle,
+			DisplayPrint = @DisplayPrint,
+			DisplaySyndicate = @DisplaySyndicate,
+			IsWebSlice = @IsWebSlice,
+			WebSliceTitle = @WebSliceTitle,
+			WebSliceExpiryDate = @WebSliceExpiryDate,
+			WebSliceTTL = @WebSliceTTL,
+			LastModifiedByUserID = @LastModifiedByUserID,
+			LastModifiedOnDate = NOW()
+		WHERE  TabId = @TabId
+		AND    ModuleId = @ModuleId
+
+GO
+
+ /* Update AddTabModuleSetting Stored Procedure */
+/************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddTabModuleSetting"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddTabModuleSetting
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddTabModuleSetting
+	@TabModuleId   		int,
+	@SettingName   		varchar(50),
+	@SettingValue  		varchar(2000),
+	@CreatedByUserID  	int
+	
+AS
+
+INSERT INTO {databaseOwner}TabModuleSettings ( 
+	TabModuleId,
+	SettingName, 
+	SettingValue,
+	CreatedByUserID,
+	CreatedOnDate,
+	LastModifiedByUserID,
+	LastModifiedOnDate
+) 
+VALUES ( 
+	@TabModuleId,
+	@SettingName, 
+	@SettingValue,
+	@CreatedByUserID,
+	NOW(),
+	@CreatedByUserID,
+	NOW()
+)
+
+GO
+
+/* Update UpdateTabModuleSetting Stored Procedure */
+/**************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateTabModuleSetting"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateTabModuleSetting
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateTabModuleSetting
+	@TabModuleId   INT,
+	@SettingName   varchar(50),
+	@SettingValue  varchar(2000),
+	@LastModifiedByUserID  INT
+
+AS
+
+UPDATE {databaseOwner}TabModuleSettings
+SET    SettingValue = @SettingValue,
+	   LastModifiedByUserID = @LastModifiedByUserID,
+	   LastModifiedOnDate = NOW()
+WHERE  TabModuleId = @TabModuleId
+AND    SettingName = @SettingName
+
+GO
+
+ /* Update AddTabPermission Stored Procedure */
+/*********************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddTabPermission"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddTabPermission
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddTabPermission
+	@TabID int,
+	@PermissionID int,
+	@RoleID int,
+	@AllowAccess boolean,
+    @UserID int,
+	@CreatedByUserID  int
+AS
+
+	INSERT INTO {databaseOwner}TabPermission (
+		"TabID",
+		"PermissionID",
+		"RoleID",
+		"AllowAccess",
+		"UserID",
+		"CreatedByUserID",
+		"CreatedOnDate",
+		"LastModifiedByUserID",
+		"LastModifiedOnDate"
+	) VALUES (
+		@TabID,
+		@PermissionID,
+		@RoleID,
+		@AllowAccess,
+		@UserID,
+		@CreatedByUserID,
+		NOW(),
+		@CreatedByUserID,
+		NOW()
+	)
+
+	select lastval()
+
+GO
+
+/* Update UpdateTabPermission Stored Procedure */
+/********************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateTabPermission"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateTabPermission
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateTabPermission
+	@TabPermissionID int, 
+	@TabID int, 
+	@PermissionID int, 
+	@RoleID int ,
+	@AllowAccess boolean,
+    @UserID int,
+	@LastModifiedByUserID  int
+AS
+
+UPDATE {databaseOwner}TabPermission 
+SET     
+	"TabID" = @TabID,
+	"PermissionID" = @PermissionID,
+	"RoleID" = @RoleID,
+	"AllowAccess" = @AllowAccess,
+    "UserID" = @UserID,
+	"LastModifiedByUserID" = @LastModifiedByUserID,
+	"LastModifiedOnDate" = NOW()
+WHERE   "TabPermissionID" = @TabPermissionID
+
+
+GO
+
+
+
+/* Update AddUserRole Stored Procedure */
+/****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddUserRole"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddUserRole
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddUserRole
+	@PortalID		int,
+	@UserID			int,
+	@RoleId			int,
+	@EffectiveDate	timestamp = null,
+	@ExpiryDate		timestamp = null,
+	@CreatedByUserID  int
+AS
+
+DECLARE @UserRoleId int
+
+SELECT @UserRoleId = null
+
+SELECT @UserRoleId = UserRoleId
+	FROM {databaseOwner}UserRoles
+	WHERE  UserId = @UserID AND RoleId = @RoleId
+ 
+IF @UserRoleId IS NOT NULL
+	BEGIN
+		UPDATE {databaseOwner}UserRoles
+			SET ExpiryDate = @ExpiryDate,
+				EffectiveDate = @EffectiveDate,
+				IsTrialUsed = 1,
+				LastModifiedByUserID = @CreatedByUserID,
+				LastModifiedOnDate = NOW()
+			WHERE  UserRoleId = @UserRoleId
+		SELECT @UserRoleId
+	END
+ELSE
+	BEGIN
+		INSERT INTO {databaseOwner}UserRoles (
+			UserId,
+			RoleId,
+			EffectiveDate,
+			ExpiryDate,
+			IsTrialUsed,
+			CreatedByUserID,
+			CreatedOnDate,
+			LastModifiedByUserID,
+			LastModifiedOnDate
+		  )
+		VALUES (
+			@UserID,
+			@RoleId,
+			@EffectiveDate,
+			@ExpiryDate,
+			1,
+			@CreatedByUserID,
+			NOW(),
+			@CreatedByUserID,
+			NOW()
+		  )
+
+	SELECT lastval()
+    END
+GO
+
+
+	
+/* Update UpdateUserRole Stored Procedure */
+/****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateUserRole"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateUserRole
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateUserRole
+    @UserRoleId int, 
+	@EffectiveDate	timestamp = null,
+	@ExpiryDate		timestamp = null,
+	@LastModifiedByUserID			int
+AS
+
+UPDATE {databaseOwner}UserRoles 
+	SET ExpiryDate = @ExpiryDate,
+		EffectiveDate = @EffectiveDate,
+		IsTrialUsed = 1,
+		LastModifiedByUserID = @LastModifiedByUserID,
+		LastModifiedOnDate = NOW()
+	WHERE  UserRoleId = @UserRoleId
+	
+GO
+
+/* Update AddUser Stored Procedure */
+/*************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddUser"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddUser
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddUser
+
+	@PortalID		int,
+	@Username		varchar(100),
+	@FirstName		varchar(50),
+	@LastName		varchar(50),
+	@AffiliateId    int,
+	@IsSuperUser    boolean,
+	@Email          varchar(256),
+	@DisplayName    varchar(100),
+	@UpdatePassword	boolean,
+	@Authorised		boolean,
+	@CreatedByUserID int
+AS
+
+DECLARE @UserID int
+
+SELECT @UserID = UserID
+	FROM {databaseOwner}Users
+	WHERE  Username = @Username
+
+IF @UserID is null
+	BEGIN
+		INSERT INTO {databaseOwner}Users (
+			Username,
+			FirstName, 
+			LastName, 
+			AffiliateId,
+			IsSuperUser,
+			Email,
+			DisplayName,
+			UpdatePassword,
+			CreatedByUserID,
+			CreatedOnDate,
+			LastModifiedByUserID,
+			LastModifiedOnDate
+		  )
+		VALUES (
+			@Username,
+			@FirstName, 
+			@LastName, 
+			@AffiliateId,
+			@IsSuperUser,
+			@Email,
+			@DisplayName,
+			@UpdatePassword,
+			@CreatedByUserID,
+			NOW(),
+			@CreatedByUserID,
+			NOW()
+		)
+
+		SELECT @UserID = lastval()
+	END
+
+IF @IsSuperUser = 0
+	BEGIN
+		IF not exists ( SELECT 1 FROM {databaseOwner}UserPortals WHERE UserID = @UserID AND PortalID = @PortalID )
+			BEGIN
+				INSERT INTO {databaseOwner}UserPortals (
+					UserID,
+					PortalID,
+					Authorised,
+					CreatedDate
+				)
+				VALUES (
+					@UserID,
+					@PortalID,
+					@Authorised,
+					NOW()
+				)
+			END
+	END
+
+SELECT @UserID
+GO
+
+  /* Update AddDesktopModule Stored Procedure */
+/**********************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddDesktopModule"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddDesktopModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddDesktopModule
+	@PackageID			int,
+	@ModuleName			varchar(128),
+	@FolderName			varchar(128),
+	@FriendlyName		varchar(128),
+	@Description		varchar(2000),
+	@Version			varchar(8),
+	@IsPremium			boolean,
+	@IsAdmin			boolean,
+	@BusinessController varchar(200),
+	@SupportedFeatures	int,
+	@CompatibleVersions	varchar(500),
+    @Dependencies       varchar(400),
+    @Permissions		varchar(400),
+	@CreatedByUserID	int
+
+AS
+	INSERT INTO {databaseOwner}DesktopModules (
+		PackageID,
+		ModuleName,
+		FolderName,
+		FriendlyName,
+		Description,
+		Version,
+		IsPremium,
+		IsAdmin,
+		BusinessControllerClass,
+		SupportedFeatures,
+		CompatibleVersions,
+		Dependencies,
+		Permissions,
+		CreatedByUserID,
+		CreatedOnDate,
+		LastModifiedByUserID,
+		LastModifiedOnDate
+	)
+	VALUES (
+		@PackageID,
+		@ModuleName,
+		@FolderName,
+		@FriendlyName,
+		@Description,
+		@Version,
+		@IsPremium,
+		@IsAdmin,
+		@BusinessController,
+		@SupportedFeatures,
+		@CompatibleVersions,
+		@Dependencies,
+		@Permissions,
+		@CreatedByUserID,
+		NOW(),
+		@CreatedByUserID,
+		NOW()
+	)
+
+	SELECT lastval()
+
+GO
+
+/* Update UpdateDesktopModule Stored Procedure */
+/***********************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateDesktopModule"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateDesktopModule
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateDesktopModule
+	@DesktopModuleId	int,    
+	@PackageID			int,
+	@ModuleName			varchar(128),
+	@FolderName			varchar(128),
+	@FriendlyName		varchar(128),
+	@Description		varchar(2000),
+	@Version			varchar(8),
+	@IsPremium			boolean,
+	@IsAdmin			boolean,
+	@BusinessController varchar(200),
+	@SupportedFeatures	int,
+	@CompatibleVersions varchar(500),
+    @Dependencies       varchar(400),
+    @Permissions		varchar(400),
+	@LastModifiedByUserID  int
+
+AS
+	UPDATE 	                    {databaseOwner}DesktopModules
+		SET    	
+			PackageID = @PackageID,
+			ModuleName = @ModuleName,
+			FolderName = @FolderName,
+			FriendlyName = @FriendlyName,
+			Description = @Description,
+			Version = @Version,
+			IsPremium = @IsPremium,
+			IsAdmin = @IsAdmin,
+			BusinessControllerClass = @BusinessController,
+			SupportedFeatures = @SupportedFeatures,
+			CompatibleVersions = @CompatibleVersions,
+			Dependencies = @Dependencies,
+			Permissions = @Permissions,
+			LastModifiedByUserID = @LastModifiedByUserID,
+			LastModifiedOnDate = NOW()
+	WHERE  DesktopModuleId = @DesktopModuleId
+
+GO
+
+ /* Update AddFolderPermission Stored Procedure */
+/************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddFolderPermission"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddFolderPermission
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddFolderPermission
+	@FolderID 		int,
+	@PermissionID 	int,
+	@RoleID 		int,
+	@AllowAccess 	boolean,
+    @UserID 		int,
+	@CreatedByUserID  	int
+AS
+
+INSERT INTO {databaseOwner}FolderPermission (
+	"FolderID",
+	"PermissionID",
+	"RoleID",
+	"AllowAccess",
+	"UserID",
+	"CreatedByUserID",
+	"CreatedOnDate",
+	"LastModifiedByUserID",
+	"LastModifiedOnDate"
+) VALUES (
+	@FolderID,
+	@PermissionID,
+	@RoleID,
+	@AllowAccess,
+	@UserID,
+	@CreatedByUserID,
+	NOW(),
+	@CreatedByUserID,
+	NOW()
+)
+
+select lastval()
+
+GO
+
+/* Update UpdateFolderPermission Stored Procedure */
+/**************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateFolderPermission"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateFolderPermission
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateFolderPermission
+	@FolderPermissionID int, 
+	@FolderID int, 
+	@PermissionID int, 
+	@RoleID int ,
+	@AllowAccess boolean,
+	@UserID int,
+	@LastModifiedByUserID  int
+AS
+
+UPDATE {databaseOwner}FolderPermission SET
+	"FolderID" = @FolderID,
+	"PermissionID" = @PermissionID,
+	"RoleID" = @RoleID,
+	"AllowAccess" = @AllowAccess,
+	"UserID" = @UserID,
+	"LastModifiedByUserID" = @LastModifiedByUserID,
+	"LastModifiedOnDate" = NOW()
+WHERE
+	"FolderPermissionID" = @FolderPermissionID
+
+GO
+
+ /* Update AddFolder Stored Procedure */
+/**************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddFolder"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddFolder
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddFolder
+	@PortalID int,
+	@FolderPath varchar(300),
+	@StorageLocation int,
+	@IsProtected boolean,
+	@IsCached boolean,
+	@LastUpdated timestamp,
+	@CreatedByUserID  int
+
+AS
+
+INSERT INTO {databaseOwner}Folders (
+	PortalID, 
+	FolderPath, 
+	StorageLocation, 
+	IsProtected, 
+	IsCached, 
+	LastUpdated,
+	CreatedByUserID,
+	CreatedOnDate,
+	LastModifiedByUserID,
+	LastModifiedOnDate
+)
+VALUES (
+	@PortalID, 
+	@FolderPath, 
+	@StorageLocation, 
+	@IsProtected, 
+	@IsCached, 
+	@LastUpdated,
+	@CreatedByUserID,
+	NOW(),
+	@CreatedByUserID,
+	NOW()
+)
+
+SELECT lastval()
+
+GO
+
+/* Update UpdateFolder Stored Procedure */
+/****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateFolder"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateFolder
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateFolder
+
+	@PortalID int,
+	@FolderID int,
+	@FolderPath varchar(300),
+	@StorageLocation int,
+	@IsProtected boolean,
+	@IsCached boolean,
+	@LastUpdated timestamp,
+	@LastModifiedByUserID  int
+
+AS
+
+UPDATE {databaseOwner}Folders
+SET    FolderPath = @FolderPath,
+       StorageLocation = @StorageLocation,
+       IsProtected = @IsProtected,
+       IsCached = @IsCached,
+       LastUpdated = @LastUpdated,
+	   LastModifiedByUserID = @LastModifiedByUserID,
+	   LastModifiedOnDate = NOW()
+WHERE  ((PortalID = @PortalID) OR (PortalID IS Null AND @PortalID IS Null))
+AND    FolderID = @FolderID
+
+
+GO
+
+/* Update AddModuleControl Stored Procedure */
+/** *****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddModuleControl"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddModuleControl
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddModuleControl
+	
+	@ModuleDefID                int,
+	@ControlKey                 varchar(50),
+	@ControlTitle               varchar(50),
+	@ControlSrc                 varchar(256),
+	@IconFile                   varchar(100),
+	@ControlType                int,
+	@ViewOrder                  int,
+	@HelpUrl                    varchar(200),
+	@SupportsPartialRendering   boolean,
+	@CreatedByUserID			int
+
+AS
+	INSERT INTO {databaseOwner}ModuleControls (
+		ModuleDefID,
+		ControlKey,
+		ControlTitle,
+		ControlSrc,
+		IconFile,
+		ControlType,
+		ViewOrder,
+		HelpUrl,
+		SupportsPartialRendering,
+		CreatedByUserID,
+		CreatedOnDate,
+		LastModifiedByUserID,
+		LastModifiedOnDate
+	)
+	VALUES (
+		@ModuleDefID,
+		@ControlKey,
+		@ControlTitle,
+		@ControlSrc,
+		@IconFile,
+		@ControlType,
+		@ViewOrder,
+		@HelpUrl,
+		@SupportsPartialRendering,
+		@CreatedByUserID,
+		NOW(),
+		@CreatedByUserID,
+		NOW()
+	)
+
+	SELECT lastval()
+
+
+GO
+
+/* Update UpdateModuleControl Stored Procedure */
+/**************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateModuleControl"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateModuleControl
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateModuleControl
+	@ModuleControlId				int,
+	@ModuleDefID					int,
+	@ControlKey						varchar(50),
+	@ControlTitle					varchar(50),
+	@ControlSrc						varchar(256),
+	@IconFile						varchar(100),
+	@ControlType					int,
+	@ViewOrder						int,
+	@HelpUrl						varchar(200),
+	@SupportsPartialRendering		boolean,
+	@LastModifiedByUserID  			int
+
+AS
+	UPDATE {databaseOwner}ModuleControls
+	SET    
+		ModuleDefId = @ModuleDefId,
+		ControlKey = @ControlKey,
+		ControlTitle = @ControlTitle,
+		ControlSrc = @ControlSrc,
+		IconFile = @IconFile,
+		ControlType = @ControlType,
+		ViewOrder = ViewOrder,
+		HelpUrl = @HelpUrl,
+		SupportsPartialRendering = @SupportsPartialRendering,
+		LastModifiedByUserID = @LastModifiedByUserID,
+		LastModifiedOnDate = NOW()
+	WHERE  ModuleControlId = @ModuleControlId
+
+
+GO
+
+/* Update AddModuleDefinition Stored Procedure */
+/** ********************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddModuleDefinition"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddModuleDefinition
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddModuleDefinition
+
+	@DesktopModuleId int,    
+	@FriendlyName    varchar(128),
+	@DefaultCacheTime int,
+	@CreatedByUserID  int
+
+as
+
+insert into {databaseOwner}ModuleDefinitions (
+	DesktopModuleId,
+	FriendlyName,
+	DefaultCacheTime,
+	CreatedByUserID,
+	CreatedOnDate,
+	LastModifiedByUserID,
+	LastModifiedOnDate
+)
+values (
+	@DesktopModuleId,
+	@FriendlyName,
+	@DefaultCacheTime,
+	@CreatedByUserID,
+	NOW(),
+	@CreatedByUserID,
+	NOW()
+)
+
+select lastval()
+
+GO
+
+/* Update UpdateModuleDefinition Stored Procedure */
+/**************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateModuleDefinition"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateModuleDefinition
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateModuleDefinition
+
+	@ModuleDefId			int,    
+	@FriendlyName			varchar(128),
+	@DefaultCacheTime		int,
+	@LastModifiedByUserID	int
+
+as
+
+update {databaseOwner}ModuleDefinitions 
+	SET FriendlyName = @FriendlyName,
+		DefaultCacheTime = @DefaultCacheTime,
+		LastModifiedByUserID = @LastModifiedByUserID,
+		LastModifiedOnDate = NOW()
+	WHERE ModuleDefId = @ModuleDefId
+
+GO
+
+/* updated various views to include audit fields */
+/*************************************************/
+
+
+/* Update Users View */
+/*********************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"vw_Users"') AND 0 = 1)
+  DROP VIEW {databaseOwner}vw_Users
+GO
+
+CREATE VIEW {databaseOwner}vw_Users  
+
+AS
+	SELECT     
+		U.UserID, 
+		UP.PortalId, 
+		U.Username, 
+		U.FirstName, 
+		U.LastName, 
+		U.DisplayName, 
+		U.IsSuperUser, 
+		U.Email, 
+		U.AffiliateId, 
+		U.UpdatePassword, 
+		UP.Authorised, 
+        (CASE WHEN UP.PortalId IS NULL THEN U.IsDeleted ELSE UP.IsDeleted END) AS IsDeleted, 
+        UP.RefreshRoles, 
+        U.LastIPAddress,
+		U.CreatedByUserID, 
+		U.CreatedOnDate, 
+		U.LastModifiedByUserID, 
+		U.LastModifiedOnDate
+	FROM {databaseOwner}Users AS U 
+		LEFT OUTER JOIN {databaseOwner}UserPortals AS UP ON U.UserID = UP.UserId  
+GO
+
+
+/* update UserRoles View */
+/*************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_UserRoles"') and 0 = 1)
+	DROP VIEW {databaseOwner}"vw_UserRoles"
+GO
+
+CREATE VIEW {databaseOwner}"vw_UserRoles"
+AS
+    SELECT     
+        UR.UserRoleID, 
+        R.RoleID, 
+        U.UserID, 
+        R.PortalID, 
+        R.RoleName, 
+        U.Username, 
+        R.Description, 
+        U.DisplayName, 
+        U.Email, 
+        R.ServiceFee, 
+        R.BillingFrequency, 
+        R.TrialPeriod, 
+        R.TrialFrequency, 
+        R.BillingPeriod, 
+        R.TrialFee, 
+        R.IsPublic, 
+        R.AutoAssignment, 
+        R.RoleGroupID, 
+        R.RSVPCode, 
+        R.IconFile, 
+        UR.EffectiveDate, 
+        UR.ExpiryDate, 
+        UR.IsTrialUsed, UR.CreatedByUserID, UR.CreatedOnDate, UR.LastModifiedByUserID, UR.LastModifiedOnDate
+    FROM {databaseOwner}UserRoles AS UR 
+        INNER JOIN {databaseOwner}Users AS U ON UR.UserID = U.UserID 
+        INNER JOIN {databaseOwner}Roles AS R ON UR.RoleID = R.RoleID
+GO
+
+
+/* Update vw_Portals */
+/*********************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_Portals"') and 0 = 1)
+	DROP VIEW {databaseOwner}"vw_Portals"
+GO
+
+CREATE VIEW {databaseOwner}"vw_Portals"
+AS
+    SELECT     
+        P.PortalID, 
+        P.PortalName, 
+         CASE WHEN LEFT(LOWER(LogoFile), 7) = 'fileid=' THEN
+                          (SELECT Folder + FileName
+                            FROM  {databaseOwner}Files
+                            WHERE fileid = CAST((RIGHT(LOWER(LogoFile), LENGTH(LogoFile) - 7)) AS int)) ELSE LogoFile END AS LogoFile, 
+        P.FooterText, 
+        P.ExpiryDate, 
+        P.UserRegistration, 
+        P.BannerAdvertising, 
+        P.AdministratorId, 
+        P.Currency, 
+        P.HostFee, 
+        P.HostSpace, 
+        P.PageQuota, 
+        P.UserQuota, 
+        P.AdministratorRoleId, 
+        P.RegisteredRoleId, 
+        P.Description, 
+        P.KeyWords, 
+         CASE WHEN LEFT(LOWER(BackgroundFile), 7) = 'fileid=' THEN
+                          (SELECT Folder + FileName
+                            FROM {databaseOwner}Files
+                            WHERE fileid = CAST((RIGHT(LOWER(BackgroundFile), LENGTH(BackgroundFile) - 7)) AS int)) ELSE BackgroundFile END AS BackgroundFile, 
+        P.GUID, 
+        P.PaymentProcessor, 
+        P.ProcessorUserId, 
+        P.ProcessorPassword, 
+        P.SiteLogHistory, 
+        U.Email, 
+        P.DefaultLanguage, 
+        P.TimezoneOffset, 
+        P.AdminTabId, 
+        P.HomeDirectory, 
+        P.SplashTabId, 
+        P.HomeTabId, 
+        P.LoginTabId, 
+        P.UserTabId,
+        (SELECT /* TOP 1 -> add LIMIT */ TabID FROM {databaseOwner}Tabs WHERE (PortalID IS NULL) AND (ParentId IS NULL)) AS SuperTabId,P.CreatedByUserID, P.CreatedOnDate, P.LastModifiedByUserID, P.LastModifiedOnDate
+    FROM  {databaseOwner}Portals AS P 
+        LEFT OUTER JOIN {databaseOwner}Users AS U ON P.AdministratorId = U.UserID
+       
+GO
+
+
+/* Update vw_FolderPermissions */
+/*******************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_FolderPermissions"') and 0 = 1)
+	DROP VIEW {databaseOwner}"vw_FolderPermissions"
+GO
+
+CREATE VIEW {databaseOwner}"vw_FolderPermissions"
+AS
+    SELECT     
+        FP.FolderPermissionID, 
+        F.FolderID, 
+        F.FolderPath, 
+        P.PermissionID, 
+        FP.RoleID, 
+        CASE FP.RoleID WHEN - 1 THEN 'All Users' WHEN - 2 THEN 'Superuser' WHEN - 3 THEN 'Unauthenticated Users' ELSE R.RoleName END AS RoleName, 
+        FP.AllowAccess, 
+        FP.UserID, 
+        U.Username, 
+        U.DisplayName, 
+        P.PermissionCode, 
+        P.ModuleDefID, 
+        P.PermissionKey, 
+        P.PermissionName, 
+        F.PortalID,FP.CreatedByUserID, 
+                      FP.CreatedOnDate, FP.LastModifiedByUserID, FP.LastModifiedOnDate
+    FROM    {databaseOwner}FolderPermission AS FP 
+        LEFT OUTER JOIN {databaseOwner}Folders AS F ON FP.FolderID = F.FolderID 
+        LEFT OUTER JOIN {databaseOwner}Permission AS P ON FP.PermissionID = P.PermissionID 
+        LEFT OUTER JOIN {databaseOwner}Roles AS R ON FP.RoleID = R.RoleID 
+        LEFT OUTER JOIN {databaseOwner}Users AS U ON FP.UserID = U.UserID
+GO
+
+
+/* Update ModulePermissions View */
+/*********************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_ModulePermissions"') and 0 = 1)
+	DROP VIEW {databaseOwner}"vw_ModulePermissions"
+GO
+
+CREATE VIEW {databaseOwner}vw_ModulePermissions
+AS
+SELECT     
+	MP.ModulePermissionID, 
+	MP.ModuleID, 
+	P.PermissionID, 
+	MP.RoleID,
+	CASE MP.RoleID
+		when -1 then 'All Users'
+		when -2 then 'Superuser'
+		when -3 then 'Unauthenticated Users'
+		else 	R.RoleName
+	END AS 'RoleName',
+	MP.AllowAccess, 
+	MP.UserID,
+	U.Username,
+	U.DisplayName, 
+	P.PermissionCode, 
+	P.ModuleDefID, 
+	P.PermissionKey, 
+	P.PermissionName,
+	MP.CreatedByUserID, 
+    MP.CreatedOnDate, 
+    MP.LastModifiedByUserID, 
+    MP.LastModifiedOnDate
+FROM {databaseOwner}ModulePermission AS MP 
+	LEFT OUTER JOIN {databaseOwner}Permission AS P ON MP.PermissionID = P.PermissionID 
+	LEFT OUTER JOIN {databaseOwner}Roles AS R ON MP.RoleID = R.RoleID
+	LEFT OUTER JOIN {databaseOwner}Users AS U ON MP.UserID = U.UserID
+
+GO
+
+
+/* Update TabPermissions View */
+/******************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_TabPermissions"') and 0 = 1)
+	DROP VIEW {databaseOwner}"vw_TabPermissions"
+GO
+
+CREATE VIEW {databaseOwner}vw_TabPermissions
+
+AS
+
+	SELECT  TP.TabPermissionID, 
+		TP.TabID, 
+		P.PermissionID, 
+		TP.RoleID, 
+		CASE TP.RoleID
+			when -1 then 'All Users'
+			when -2 then 'Superuser'
+			when -3 then 'Unauthenticated Users'
+			else 	R.RoleName
+		END AS 'RoleName',
+		TP.AllowAccess, 
+		TP.UserID,
+		U.Username,
+		U.DisplayName, 
+		P.PermissionCode, 
+		P.ModuleDefID, 
+		P.PermissionKey, 
+		P.PermissionName,
+		T.PortalId,
+		TP.CreatedByUserID, 
+		TP.CreatedOnDate,
+		TP.LastModifiedByUserID,
+		TP.LastModifiedOnDate
+
+	FROM {databaseOwner}TabPermission AS TP 
+		INNER JOIN {databaseOwner}Tabs AS T ON TP.TabID = T.TabID	
+		LEFT OUTER JOIN {databaseOwner}Permission AS P ON TP.PermissionID = P.PermissionID 
+		LEFT OUTER JOIN {databaseOwner}Roles AS R ON TP.RoleID = R.RoleID
+		LEFT OUTER JOIN {databaseOwner}Users AS U ON TP.UserID = U.UserID
+
+GO
+
+
+/* Update DeletePortalInfo Procedure */
+/*************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"DeletePortalInfo"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}DeletePortalInfo
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeletePortalInfo  
+	@PortalID int
+
+AS
+	/* Delete all the Portal Modules */
+	DELETE
+	FROM {databaseOwner}Modules
+	WHERE PortalId = @PortalID
+
+	/* Delete Portal */
+	DELETE
+	FROM {databaseOwner}Portals
+	WHERE  PortalId = @PortalID
+    
+GO
+
+/* Add Columns to Tabs Table */
+/*****************************/
+
+ALTER TABLE {databaseOwner}Tabs ADD
+	SiteMapPriority double precision NOT NULL CONSTRAINT DF_Tabs_SiteMapPriority DEFAULT 0.5,
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL,
+	IconFileLarge varchar(100) NULL
+GO
+
+/* Update Tabs View */
+/********************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"vw_Tabs"') AND 0 = 1)
+  DROP VIEW {databaseOwner}vw_Tabs
+GO
+
+CREATE VIEW {databaseOwner}vw_Tabs
+AS
+	SELECT     
+		TabID, 
+		TabOrder, 
+		PortalID, 
+		TabName, 
+		IsVisible, 
+		ParentId, 
+		"Level", 
+        CASE WHEN LEFT(LOWER(T.IconFile), 7) = 'fileid=' THEN
+                  (SELECT Folder + FileName
+                    FROM  {databaseOwner}Files
+                    WHERE fileid = CAST((RIGHT(LOWER(T.IconFile), LENGTH(T.IconFile) - 7)) AS int)) ELSE T.IconFile END AS IconFile, 
+        CASE WHEN LEFT(LOWER(T.IconFileLarge), 7) = 'fileid=' THEN
+                  (SELECT Folder + FileName
+                    FROM  {databaseOwner}Files
+                    WHERE fileid = CAST((RIGHT(LOWER(T.IconFileLarge), LENGTH(T.IconFileLarge) - 7)) AS int)) ELSE T.IconFileLarge END AS IconFileLarge, 
+		DisableLink, 
+		Title, 
+		Description, 
+		KeyWords, 
+		IsDeleted, 
+		SkinSrc, 
+		ContainerSrc, 
+		TabPath, 
+		StartDate, 
+		EndDate, 
+		Url, 
+		CASE WHEN EXISTS (SELECT  1 FROM {databaseOwner}Tabs T2 WHERE T2.ParentId = T.TabId) THEN 'true' ELSE 'false' END AS HasChildren, 
+		RefreshInterval, 
+		PageHeadText, 
+		IsSecure, 
+		PermanentRedirect, 
+		SiteMapPriority,
+		CreatedByUserID, 
+		CreatedOnDate, 
+		LastModifiedByUserID, 
+		LastModifiedOnDate
+	FROM {databaseOwner}Tabs AS T
+
+GO
+
+ /* Update AddTab Stored Procedure */
+/***********************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddTab"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddTab
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddTab
+	@PortalId           int,
+	@TabName            varchar(50),
+	@IsVisible          boolean,
+	@DisableLink        boolean,
+	@ParentId           int,
+	@IconFile           varchar(100),
+	@IconFileLarge      varchar(100),
+	@Title              varchar(200),
+	@Description        varchar(500),
+	@KeyWords           varchar(500),
+	@Url                varchar(255),
+	@SkinSrc            varchar(200),
+	@ContainerSrc       varchar(200),
+	@TabPath            varchar(255),
+	@StartDate          timestamp,
+	@EndDate            timestamp,
+	@RefreshInterval    int,
+	@PageHeadText	    varchar(500),
+	@IsSecure           boolean,
+	@PermanentRedirect	boolean,
+	@SiteMapPriority	double precision,
+	@CreatedByUserID	int
+
+AS
+
+	INSERT INTO {databaseOwner}Tabs (
+		PortalId,
+		TabName,
+		IsVisible,
+		DisableLink,
+		ParentId,
+		IconFile,
+		IconFileLarge,
+		Title,
+		Description,
+		KeyWords,
+		IsDeleted,
+		Url,
+		SkinSrc,
+		ContainerSrc,
+		TabPath,
+		StartDate,
+		EndDate,
+		RefreshInterval,
+		PageHeadText,
+		IsSecure,
+		PermanentRedirect,
+		SiteMapPriority,
+		CreatedByUserID,
+		CreatedOnDate,
+		LastModifiedByUserID,
+		LastModifiedOnDate
+	)
+	VALUES (
+		@PortalId,
+		@TabName,
+		@IsVisible,
+		@DisableLink,
+		@ParentId,
+		@IconFile,
+		@IconFileLarge,
+		@Title,
+		@Description,
+		@KeyWords,
+		0,
+		@Url,
+		@SkinSrc,
+		@ContainerSrc,
+		@TabPath,
+		@StartDate,
+		@EndDate,
+		@RefreshInterval,
+		@PageHeadText,
+		@IsSecure,
+		@PermanentRedirect,
+		@SiteMapPriority,
+		@CreatedByUserID,
+		NOW(),
+		@CreatedByUserID,
+		NOW()
+	)
+
+	SELECT lastval()
+GO
+
+/* Update UpdateTab Stored Procedure */
+/*************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateTab"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateTab
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateTab
+	@TabId					int,
+	@PortalId				int,
+	@TabName				varchar(50),
+	@IsVisible				boolean,
+	@DisableLink			boolean,
+	@ParentId				int,
+	@IconFile				varchar(100),
+	@IconFileLarge			varchar(100),
+	@Title					varchar(200),
+	@Description			varchar(500),
+	@KeyWords				varchar(500),
+	@IsDeleted				boolean,
+	@Url					varchar(255),
+	@SkinSrc				varchar(200),
+	@ContainerSrc			varchar(200),
+	@TabPath				varchar(255),
+	@StartDate				timestamp,
+	@EndDate				timestamp,
+	@RefreshInterval		int,
+	@PageHeadText			varchar(500),
+	@IsSecure				boolean,
+	@PermanentRedirect		boolean,
+	@SiteMapPriority		double precision,
+	@LastModifiedByUserID	int
+AS
+
+	UPDATE {databaseOwner}Tabs
+		SET
+		    PortalId				= @PortalId,
+		    TabName					= @TabName,
+			IsVisible				= @IsVisible,
+			DisableLink				= @DisableLink,
+			ParentId				= @ParentId,
+			IconFile				= @IconFile,
+			IconFileLarge			= @IconFileLarge,
+			Title					= @Title,
+			Description				= @Description,
+			KeyWords				= @KeyWords,
+			IsDeleted				= @IsDeleted,
+			Url						= @Url,
+			SkinSrc					= @SkinSrc,
+			ContainerSrc			= @ContainerSrc,
+			TabPath					= @TabPath,
+			StartDate				= @StartDate,
+			EndDate					= @EndDate,
+			RefreshInterval			= @RefreshInterval,
+			PageHeadText			= @PageHeadText,
+			IsSecure				= @IsSecure,
+			PermanentRedirect		= @PermanentRedirect,
+			SiteMapPriority			= @SiteMapPriority,
+			LastModifiedByUserID	= @LastModifiedByUserID,
+			LastModifiedOnDate		= NOW()
+	WHERE  TabId = @TabId
+
+GO
+
+/* Update UpdateTabOrder Stored Procedure */
+/******************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateTabOrder"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateTabOrder
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateTabOrder
+	@TabId					int,
+	@TabOrder				int,
+	@Level					int,
+	@ParentId				int,
+	@TabPath				varchar(255),
+	@LastModifiedByUserID	int
+AS
+
+	UPDATE {databaseOwner}Tabs
+		SET
+		TabOrder				= @TabOrder,
+		"Level"					= @Level,
+		ParentId				= @ParentId,
+		TabPath					= @TabPath,
+		LastModifiedByUserID	= @LastModifiedByUserID,
+		LastModifiedOnDate		= NOW()
+	WHERE  TabId = @TabId
+
+GO
+
+/* Add Columns to Roles Table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}Roles ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* Update AddRole Stored Procedure */
+/***********************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddRole"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddRole
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddRole 
+	@PortalID         int,
+	@RoleGroupId      int,
+	@RoleName         varchar(50),
+	@Description      varchar(1000),
+	@ServiceFee       numeric(19,4),
+	@BillingPeriod    int,
+	@BillingFrequency char(1),
+	@TrialFee         numeric(19,4),
+	@TrialPeriod      int,
+	@TrialFrequency   char(1),
+	@IsPublic         boolean,
+	@AutoAssignment   boolean,
+	@RSVPCode         varchar(50),
+	@IconFile         varchar(100),
+	@CreatedByUserID  int
+AS
+
+	INSERT INTO {databaseOwner}Roles (
+	  PortalId,
+	  RoleGroupId,
+	  RoleName,
+	  Description,
+	  ServiceFee,
+	  BillingPeriod,
+	  BillingFrequency,
+	  TrialFee,
+	  TrialPeriod,
+	  TrialFrequency,
+	  IsPublic,
+	  AutoAssignment,
+	  RSVPCode,
+	  IconFile,
+	  CreatedByUserID,
+	  CreatedOnDate,
+	  LastModifiedByUserID,
+	  LastModifiedOnDate
+	)
+
+	VALUES (
+	  @PortalID,
+	  @RoleGroupId,
+	  @RoleName,
+	  @Description,
+	  @ServiceFee,
+	  @BillingPeriod,
+	  @BillingFrequency,
+	  @TrialFee,
+	  @TrialPeriod,
+	  @TrialFrequency,
+	  @IsPublic,
+	  @AutoAssignment,
+	  @RSVPCode,
+	  @IconFile,
+	  @CreatedByUserID,
+	  NOW(),
+	  @CreatedByUserID,
+	  NOW()
+	)
+
+	SELECT lastval()
+GO
+
+/* Update UpdateRole Stored Procedure */
+/**************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateRole"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateRole
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateRole 
+	@RoleId					int,
+	@RoleGroupId			int,
+	@Description			varchar(1000),
+	@ServiceFee				numeric(19,4),
+	@BillingPeriod			int,
+	@BillingFrequency		char(1),
+	@TrialFee				numeric(19,4),
+	@TrialPeriod			int,
+	@TrialFrequency			char(1),
+	@IsPublic				boolean,
+	@AutoAssignment			boolean,
+	@RSVPCode				varchar(50),
+	@IconFile				varchar(100),
+	@LastModifiedByUserID	int
+AS
+
+	UPDATE {databaseOwner}Roles
+	SET    RoleGroupId			= @RoleGroupId,
+		   Description			= @Description,
+		   ServiceFee			= @ServiceFee,
+		   BillingPeriod		= @BillingPeriod,
+		   BillingFrequency		= @BillingFrequency,
+		   TrialFee				= @TrialFee,
+		   TrialPeriod			= @TrialPeriod,
+		   TrialFrequency		= @TrialFrequency,
+		   IsPublic				= @IsPublic,
+		   AutoAssignment		= @AutoAssignment,
+		   RSVPCode				= @RSVPCode,
+		   IconFile				= @IconFile,
+		   LastModifiedByUserID = @LastModifiedByUserID,
+		   LastModifiedOnDate		= NOW()
+	WHERE  RoleId = @RoleId
+
+GO
+
+/* Add Columns to RoleGroups Table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}RoleGroups ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* Update AddRoleGroup Stored Procedure */
+/****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddRoleGroup"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddRoleGroup
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddRoleGroup 
+	@PortalID         int,
+	@RoleGroupName    varchar(50),
+	@Description      varchar(1000),
+	@CreatedByUserID  int
+AS
+
+	INSERT INTO {databaseOwner}RoleGroups (
+	  PortalId,
+	  RoleGroupName,
+	  Description,
+	  CreatedByUserID,
+	  CreatedOnDate,
+	  LastModifiedByUserID,
+	  LastModifiedOnDate
+	)
+	VALUES (
+	  @PortalID,
+	  @RoleGroupName,
+	  @Description,
+	  @CreatedByUserID,
+	  NOW(),
+	  @CreatedByUserID,
+	  NOW()
+	)
+
+SELECT lastval()
+GO
+
+/* Update UpdateRoleGroup Stored Procedure */
+/*******************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateRoleGroup"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateRoleGroup
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateRoleGroup 
+	@RoleGroupId		int,
+	@RoleGroupName		varchar(50),
+	@Description		varchar(1000),
+	@LastModifiedUserID int
+AS
+
+	UPDATE {databaseOwner}RoleGroups
+	SET    RoleGroupName		= @RoleGroupName,
+		   Description			= @Description,
+		   LastModifiedByUserID = @LastModifiedUserID,
+		   LastModifiedOnDate		= NOW()
+	WHERE  RoleGroupId = @RoleGroupId
+
+GO
+
+/* Update UpdateUser Stored Procedure */
+/**************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateUser"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateUser
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateUser 
+	@UserID         int,
+	@PortalID		int,
+	@FirstName		varchar(50),
+	@LastName		varchar(50),
+	@Email          varchar(256),
+	@DisplayName    varchar(100),
+	@UpdatePassword	boolean,
+	@Authorised		boolean,
+	@RefreshRoles	boolean,
+	@LastIPAddress	varchar(50),
+	@IsDeleted		boolean,
+	@LastModifiedByUserID int
+AS
+	UPDATE {databaseOwner}Users
+		SET
+			FirstName = @FirstName,
+			LastName = @LastName,
+			Email = @Email,
+			DisplayName = @DisplayName,
+			UpdatePassword = @UpdatePassword,
+			LastIPAddress = @LastIPAddress,
+			LastModifiedByUserID = @LastModifiedByUserID,
+			LastModifiedOnDate = NOW()
+		WHERE  UserId = @UserID
+	
+	IF @PortalID IS NULL
+		BEGIN
+			UPDATE {databaseOwner}Users
+				SET
+					IsDeleted = @IsDeleted
+				WHERE  UserId = @UserID
+		END
+	ELSE
+		BEGIN
+			UPDATE {databaseOwner}UserPortals
+				SET
+					Authorised = @Authorised,
+					RefreshRoles = @RefreshRoles,
+					IsDeleted = @IsDeleted
+				WHERE  UserId = @UserID
+					AND PortalId = @PortalID
+		END
+GO
+
+/* Update Pages Module Title */
+/*****************************/
+
+UPDATE {databaseOwner}Modules
+	SET ModuleTitle = 'Pages'
+FROM {databaseOwner}Modules M
+	INNER JOIN {databaseOwner}ModuleDefinitions D ON M.ModuleDefID = D.ModuleDefID
+WHERE D.FriendlyName = 'Tabs'
+
+GO
+
+/* Update Size of PackageType Column in Packages Table */
+/*******************************************************/
+
+ALTER TABLE {databaseOwner}Packages
+	ALTER COLUMN PackageType varchar(100) NOT NULL
+GO
+
+/* Add Foreign Key to PAckages/DesktopModules */
+/**********************************************/
+
+ALTER TABLE {databaseOwner}DesktopModules WITH NOCHECK 
+	ADD CONSTRAINT FK_DesktopModules_Packages FOREIGN KEY ( PackageID ) REFERENCES {databaseOwner}Packages ( PackageID ) ON UPDATE  CASCADE  ON DELETE  CASCADE 
+GO
+
+/* Add Foreign Key to Packages/PackageTypes */
+/**********************************************/
+
+ALTER TABLE {databaseOwner}Packages 
+	ADD CONSTRAINT FK_Packages_PackageTypes FOREIGN KEY ( PackageType ) REFERENCES {databaseOwner}PackageTypes ( PackageType ) ON UPDATE  CASCADE ON DELETE  CASCADE 
+GO
+
+/* Update Friendly Name of Security Module */
+/*******************************************/
+
+UPDATE {databaseOwner}Packages
+	SET FriendlyName = 'Users and Roles'
+WHERE "Name" = 'DotNetNuke.Security'
+GO
+
+/* Update Description of Extensions Module */
+/*******************************************/
+
+UPDATE {databaseOwner}Packages
+	SET Description = 'Allows a Super User to manage the various extensions, such as Skins, Modules Language Packs, providers etc.'
+WHERE "Name" = 'DotNetNuke.Extensions'
+GO
+
+/* Update TabModules Table */
+/***************************/
+
+ALTER TABLE {databaseOwner}TabModules
+	ADD IsDeleted boolean NOT NULL CONSTRAINT DF_TabModules_IsDeleted DEFAULT 0
+GO
+
+/* Update Modules View */
+/***********************/
+
+IF EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_Modules"') and 0 = 1)
+    DROP VIEW {databaseOwner}"vw_Modules"
+GO
+
+CREATE VIEW {databaseOwner}vw_Modules
+AS
+	SELECT     
+		M.PortalID, 
+		TM.TabID, 
+		TM.TabModuleID, 
+		M.ModuleID, 
+		M.ModuleDefID, 
+		TM.ModuleOrder, 
+		TM.PaneName, 
+		M.ModuleTitle, 
+		TM.CacheTime, 
+		TM.Alignment, 
+		TM.Color, 
+		TM.Border, 
+		CASE WHEN LEFT(LOWER(TM.IconFile), 6) = 'fileid' THEN (SELECT Folder + FileName FROM {databaseOwner}Files WHERE 'fileid=' + CONVERT(varchar, {databaseOwner}Files.FileID) = TM.IconFile) ELSE TM.IconFile END AS IconFile, 
+		M.AllTabs, 
+		TM.Visibility, 
+		TM.IsDeleted, 
+		M.Header, 
+		M.Footer, 
+		M.StartDate, 
+		M.EndDate, 
+		TM.ContainerSrc, 
+		TM.DisplayTitle, 
+		TM.DisplayPrint, 
+		TM.DisplaySyndicate, 
+		TM.IsWebSlice, 
+		TM.WebSliceTitle, 
+		TM.WebSliceExpiryDate, 
+		TM.WebSliceTTL, 
+		M.InheritViewPermissions, 
+		MD.DesktopModuleID, 
+		MD.DefaultCacheTime, 
+		MC.ModuleControlID, 
+		DM.BusinessControllerClass, 
+		DM.IsAdmin, 
+		DM.SupportedFeatures,
+		MD.CreatedByUserID, MD.CreatedOnDate, MD.LastModifiedByUserID, MD.LastModifiedOnDate
+	FROM {databaseOwner}ModuleDefinitions AS MD 
+		INNER JOIN {databaseOwner}Modules AS M ON MD.ModuleDefID = M.ModuleDefID 
+		INNER JOIN {databaseOwner}ModuleControls AS MC ON MD.ModuleDefID = MC.ModuleDefID 
+		INNER JOIN {databaseOwner}DesktopModules AS DM ON MD.DesktopModuleID = DM.DesktopModuleID 
+		LEFT OUTER JOIN {databaseOwner}TabModules AS TM ON M.ModuleID = TM.ModuleID
+	WHERE (MC.ControlKey IS NULL)
+GO
+
+/* Update DeleteTabModule Stored Procedure */
+/*******************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"DeleteTabModule"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}DeleteTabModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteTabModule 
+	@TabId      int,
+	@ModuleId   int,
+	@SoftDelete	boolean
+AS
+	IF @SoftDelete = 1
+		UPDATE {databaseOwner}TabModules
+			SET IsDeleted = 1
+		WHERE  TabId = @TabId
+			AND    ModuleId = @ModuleId
+	ELSE
+		DELETE
+		FROM   {databaseOwner}TabModules 
+		WHERE  TabId = @TabId
+			AND    ModuleId = @ModuleId
+GO
+
+/* Add RestoreTabModule Stored Procedure */
+/*******************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"RestoreTabModule"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}RestoreTabModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}RestoreTabModule 
+	@TabId      int,
+	@ModuleId   int
+AS
+	UPDATE {databaseOwner}TabModules
+		SET IsDeleted = 0
+	WHERE  TabId = @TabId
+		AND    ModuleId = @ModuleId
+GO
+
+/* Update WebServers Table */
+/***************************/
+
+ALTER TABLE {databaseOwner}WebServers ADD
+	IISAppName varchar(200) NOT NULL CONSTRAINT DF_WebServers_IISAppName DEFAULT '',
+	Enabled boolean NOT NULL CONSTRAINT DF_WebServers_Enabled DEFAULT 1
+GO
+
+/* Add GetServers Procedure */
+/****************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetServers"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetServers
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetServers 
+AS
+	SELECT *
+	FROM {databaseOwner}WebServers
+	ORDER BY ServerName, IISAppName
+GO
+
+/* Add UpdateServerActivity Procedure */
+/**************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateServerActivity"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateServerActivity
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateServerActivity 
+    @ServerName			varchar(50),
+    @IISAppName			varchar(200),
+    @CreatedDate		timestamp,
+    @LastActivityDate	timestamp 
+AS
+
+	DECLARE @ServerID int
+	SET @ServerID = (SELECT ServerID FROM {databaseOwner}WebServers WHERE ServerName = @ServerName AND IISAppName = @IISAppName)
+
+	IF @ServerID IS NULL
+		BEGIN
+			-- Insert
+			INSERT INTO {databaseOwner}WebServers (
+				ServerName,
+				IISAppName,
+				CreatedDate,
+				LastActivityDate
+			)
+			VALUES (
+				@ServerName,
+				@IISAppName,
+				@CreatedDate,
+				@LastActivityDate
+			)
+		END
+	ELSE
+		BEGIN
+			-- Update
+			UPDATE {databaseOwner}WebServers 
+				SET 
+					LastActivityDate = @LastActivityDate
+				WHERE  ServerName = @ServerName AND IISAppName = @IISAppName
+		END
+GO
+
+/* Update UpdateServer Procedure */
+/*********************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateServer"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateServer
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateServer 
+    @ServerID			int,
+    @URL				varchar(255),
+    @Enabled			boolean
+AS
+	UPDATE {databaseOwner}WebServers 
+		SET 
+			URL = @URL,
+			Enabled = @Enabled
+		WHERE  ServerID = @ServerID
+GO
+
+/* Add docx, xlsx, pptx to File Extensions */
+/*******************************************/
+
+IF NOT EXISTS (SELECT * FROM {databaseOwner}HostSettings WHERE SettingName='FileExtensions' AND SettingValue LIKE '%docx%')
+	UPDATE {databaseOwner}HostSettings
+		SET SettingValue = SettingValue + ',docx'
+		WHERE SettingName='FileExtensions'
+GO
+
+IF NOT EXISTS (SELECT * FROM {databaseOwner}HostSettings WHERE SettingName='FileExtensions' AND SettingValue LIKE '%xlsx%')
+	UPDATE {databaseOwner}HostSettings
+		SET SettingValue = SettingValue + ',xlsx'
+		WHERE SettingName='FileExtensions'
+GO
+
+IF NOT EXISTS (SELECT * FROM {databaseOwner}HostSettings WHERE SettingName='FileExtensions' AND SettingValue LIKE '%pptx%')
+	UPDATE {databaseOwner}HostSettings
+		SET SettingValue = SettingValue + ',pptx'
+		WHERE SettingName='FileExtensions'
+GO
+
+/* Update Schedule Table */
+/*************************/
+
+ALTER TABLE {databaseOwner}Schedule 
+	ALTER COLUMN Servers varchar(2000) NULL
+GO
+
+/* Add GetServerConfiguration Procedure */
+/****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetServerConfiguration"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetServerConfiguration
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetServerConfiguration 
+AS
+	SELECT 
+		CASE WHEN COUNT(ServerName) > 1 THEN 1 ELSE 0 END As IsWebFarm,
+		CASE WHEN COUNT(DISTINCT ServerName+IISAppName) > COUNT(DISTINCT ServerName) THEN 1 ELSE 0 END As UseAppName
+	 FROM {databaseOwner}WebServers
+	WHERE Enabled = 1
+GO
+
+/* Update Access for Tab Controls */
+/*********************************/
+
+UPDATE {databaseOwner}ModuleControls
+	SET ControlType = 0
+WHERE ControlSrc = 'DesktopModules/Admin/Tabs/ManageTabs.ascx'
+	OR ControlSrc = 'Admin/Tabs/Import.ascx'
+	OR ControlSrc = 'Admin/Tabs/Export.ascx'
+GO
+
+
+/* Update Tab IconFileLarge */
+/****************************/
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_hostsettings_32px.gif' WHERE IconFile='~/images/icon_hostsettings_16px.gif'
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_sitesettings_32px.gif' WHERE IconFile='~/images/icon_sitesettings_16px.gif'
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_moduledefinitions_32px.gif' WHERE IconFile='~/images/icon_moduledefinitions_16px.gif'
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_filemanager_32px.gif' WHERE IconFile='~/images/icon_filemanager_16px.gif'
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_vendors_32px.gif' WHERE IconFile='~/images/icon_vendors_16px.gif'
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_sql_32px.gif' WHERE IconFile='~/images/icon_sql_16px.gif'
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_scheduler_32px.gif' WHERE IconFile='~/images/icon_scheduler_16px.gif'
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_language_32px.gif' WHERE IconFile='~/images/icon_language_16px.gif'
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_search_32px.gif' WHERE IconFile='~/images/icon_search_16px.gif'
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_lists_32px.gif' WHERE IconFile='~/images/icon_lists_16px.gif'
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_hostusers_32px.gif' WHERE IconFile='~/images/icon_hostusers_16px.gif'
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_skins_32px.gif' WHERE IconFile='~/images/icon_skins_16px.gif'
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_moduledefinitions_32px.gif' WHERE IconFile='~/images/icon_moduledefinitions_16px.gif'
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_lists_32px.gif' WHERE IconFile='~/images/icon_lists_16px.gif'
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_whatsnew_32px.gif' WHERE IconFile='~/images/icon_whatsnew_16px.gif'
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_tabs_32px.gif' WHERE IconFile='~/images/icon_tabs_16px.gif'
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_securityroles_32px.gif' WHERE IconFile='~/images/icon_securityroles_16px.gif'
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_users_32px.gif' WHERE IconFile='~/images/icon_users_16px.gif'
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_sitelog_32px.gif' WHERE IconFile='~/images/icon_sitelog_16px.gif'
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_bulkmail_32px.gif' WHERE IconFile='~/images/icon_bulkmail_16px.gif'
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_recyclebin_32px.gif' WHERE IconFile='~/images/icon_recyclebin_16px.gif'
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_viewstats_32px.gif' WHERE IconFile='~/images/icon_viewstats_16px.gif'
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_wizard_32px.gif' WHERE IconFile='~/images/icon_wizard_16px.gif'
+UPDATE {databaseOwner}Tabs SET IconFileLarge='~/images/icon_solutions_32px.gif' WHERE IconFile='~/images/icon_solutions_16px.gif'
+
+/* Add Host and Admin Page Descriptions */
+/****************************/
+UPDATE {databaseOwner}Tabs SET Description='Manage configuration settings which apply to all portals.' WHERE TabPath='//Host//Host Settings' AND PortalID IS NULL
+UPDATE {databaseOwner}Tabs SET Description='Add, modify, and delete portals.' WHERE TabPath='//Host//Portals' AND PortalID IS NULL
+UPDATE {databaseOwner}Tabs SET Description='Install, add, modify and delete modules.' WHERE TabPath='//Host//Module Definitions' AND PortalID IS NULL
+UPDATE {databaseOwner}Tabs SET Description='Manage files.' WHERE TabPath='//Host//File Manager' AND PortalID IS NULL
+UPDATE {databaseOwner}Tabs SET Description='Manage vendor accounts, banner advertising and affiliate referrals.' WHERE TabPath='//Host//Vendors' AND PortalID IS NULL
+UPDATE {databaseOwner}Tabs SET Description='Execute SQL queries against the database.' WHERE TabPath='//Host//SQL' AND PortalID IS NULL
+UPDATE {databaseOwner}Tabs SET Description='Add, modify and delete scheduled tasks to be run at specified intervals.' WHERE TabPath='//Host//Schedule' AND PortalID IS NULL
+UPDATE {databaseOwner}Tabs SET Description='Manage localization for differing time zones and languages across all portals.' WHERE TabPath='//Host//Languages' AND PortalID IS NULL
+UPDATE {databaseOwner}Tabs SET Description='Manage search settings associated with DotNetNuke''s search capability.' WHERE TabPath='//Host//Search Admin' AND PortalID IS NULL
+UPDATE {databaseOwner}Tabs SET Description='Manage common lists.' WHERE TabPath='//Host//Lists' AND PortalID IS NULL
+UPDATE {databaseOwner}Tabs SET Description='Manage host user accounts.' WHERE TabPath='//Host//Superuser Accounts' AND PortalID IS NULL
+UPDATE {databaseOwner}Tabs SET Description='Manage skins and containers for all portals.' WHERE TabPath='//Host//Skins' AND PortalID IS NULL
+UPDATE {databaseOwner}Tabs SET Description='Install, add, modify and delete extensions, such as modules, skins and language packs.' WHERE TabPath='//Host//Extensions' AND PortalID IS NULL
+UPDATE {databaseOwner}Tabs SET Description='Provides a summary of the major features for each release.' WHERE TabPath='//Host//WhatsNew' AND PortalID IS NULL
+UPDATE {databaseOwner}Tabs SET Description='Summary view of application and site settings.' WHERE TabPath='//Host//Dashboard' AND PortalID IS NULL
+
+UPDATE {databaseOwner}Tabs SET Description='Manage configuration settings for the portal.' WHERE TabPath='//Admin//SiteSettings' 
+UPDATE {databaseOwner}Tabs SET Description='Manage pages within the portal.' WHERE TabPath='//Admin//Tabs' 
+UPDATE {databaseOwner}Tabs SET Description='Install, add, modify and delete extensions, such as modules, skins and language packs.' WHERE TabPath='//Admin//Extensions' 
+UPDATE {databaseOwner}Tabs SET Description='Manage security roles for the portal.' WHERE TabPath='//Admin//SecurityRoles' 
+UPDATE {databaseOwner}Tabs SET Description='Manage user accounts for the portal.' WHERE TabPath='//Admin//UserAccounts' 
+UPDATE {databaseOwner}Tabs SET Description='Manage vendor accounts, banner advertising and affiliate referrals within the portal.' WHERE TabPath='//Admin//Vendors' 
+UPDATE {databaseOwner}Tabs SET Description='View statistical reports on site activity for the portal.' WHERE TabPath='//Admin//SiteLog' 
+UPDATE {databaseOwner}Tabs SET Description='Send email messages to users, security roles and specific email addresses.' WHERE TabPath='//Admin//Newsletters' 
+UPDATE {databaseOwner}Tabs SET Description='Manage files within the portal.' WHERE TabPath='//Admin//FileManager' 
+UPDATE {databaseOwner}Tabs SET Description='View, restore or permanently recycle pages and modules that have been deleted from the portal.' WHERE TabPath='//Admin//RecycleBin' 
+UPDATE {databaseOwner}Tabs SET Description='View a historical log of database events such as event schedules, exceptions, account logins, module and page changes, user account activities, security role activities, etc.' WHERE TabPath='//Admin//LogViewer' 
+UPDATE {databaseOwner}Tabs SET Description='Configure portal settings, page design and apply a site template using a step-by-step wizard.' WHERE TabPath='//Admin//SiteWizard' 
+UPDATE {databaseOwner}Tabs SET Description='DotNetNuke Solutions Explorer page provides easy access to locate free and commercial DotNetNuke modules, skin and more.' WHERE TabPath='//Admin//Solutions' 
+
+GO
+
+UPDATE {databaseOwner}Tabs SET Title='Pages', TabName='Pages' WHERE TabPath='//Admin//Tabs' 
+
+/* Enable link of Admin, Host tabs */
+UPDATE {databaseOwner}Tabs SET DisableLink=0 WHERE TabPath='//Admin' OR TabPath='//Host'
+
+GO
+
+/* Update icons */
+UPDATE {databaseOwner}Tabs SET IconFile='~/images/icon_dashboard_16px.gif', IconFileLarge='~/images/icon_dashboard_32px.gif' WHERE TabPath='//Host//Dashboard'
+UPDATE {databaseOwner}Tabs SET IconFile='~/images/icon_extensions_16px.gif', IconFileLarge='~/images/icon_extensions_32px.gif' WHERE TabPath='//Host//Extensions'
+UPDATE {databaseOwner}Tabs SET IconFile='~/images/icon_extensions_16px.gif', IconFileLarge='~/images/icon_extensions_32px.gif' WHERE TabPath='//Admin//Extensions'
+
+UPDATE {databaseOwner}ModuleControls SET IconFile='~/images/icon_extensions_32px.gif' WHERE ControlSrc='DesktopModules/Admin/Extensions/Extensions.ascx'
+UPDATE {databaseOwner}ModuleControls SET IconFile='~/images/icon_extensions_32px.gif' WHERE ControlSrc='DesktopModules/Admin/Extensions/EditExtension.ascx'
+UPDATE {databaseOwner}ModuleControls SET IconFile='~/images/icon_extensions_32px.gif' WHERE ControlSrc='DesktopModules/Admin/Extensions/PackageWriter.ascx'
+UPDATE {databaseOwner}ModuleControls SET IconFile='~/images/icon_extensions_32px.gif' WHERE ControlSrc='DesktopModules/Admin/Extensions/Editors/EditModuleControl.ascx'
+UPDATE {databaseOwner}ModuleControls SET IconFile='~/images/icon_extensions_32px.gif' WHERE ControlSrc='DesktopModules/Admin/Extensions/Editors/ImportModuleDefinition.ascx'
+UPDATE {databaseOwner}ModuleControls SET IconFile='~/images/icon_extensions_32px.gif' WHERE ControlSrc='DesktopModules/Admin/Extensions/BatchInstall.ascx'
+UPDATE {databaseOwner}ModuleControls SET IconFile='~/images/icon_extensions_32px.gif' WHERE ControlSrc='DesktopModules/Admin/Extensions/ExtensionWizard.ascx'
+UPDATE {databaseOwner}ModuleControls SET IconFile='~/images/icon_extensions_32px.gif' WHERE ControlSrc='DesktopModules/Admin/Extensions/UsageDetails.ascx'
+
+UPDATE {databaseOwner}ModuleControls SET IconFile='~/images/icon_dashboard_32px.gif' WHERE ControlSrc='DesktopModules/Admin/Dashboard/Dashboard.ascx'
+
+GO
+
+UPDATE {databaseOwner}TabModules SET IconFile='~/images/icon_extensions_32px.gif' 
+WHERE TabID IN (
+SELECT TM.TabID FROM {databaseOwner}TabModules TM INNER JOIN {databaseOwner}Tabs T ON TM.TabID = T.TabID
+WHERE TabPath='//Host//Extensions' OR TabPath='//Admin//Extensions')
+
+UPDATE {databaseOwner}TabModules SET IconFile='~/images/icon_dashboard_32px.gif' 
+WHERE TabID IN (
+SELECT TM.TabID FROM {databaseOwner}TabModules TM INNER JOIN {databaseOwner}Tabs T ON TM.TabID = T.TabID
+WHERE TabPath='//Host//Dashboard')
+
+UPDATE {databaseOwner}TabModules SET IconFile='~/images/icon_language_32px.gif' 
+WHERE TabID IN (
+SELECT TM.TabID FROM {databaseOwner}TabModules TM INNER JOIN {databaseOwner}Tabs T ON TM.TabID = T.TabID
+WHERE TabPath='//Admin//Languages')
+
+UPDATE {databaseOwner}TabModules SET IconFile='~/images/icon_skins_32px.gif' 
+WHERE TabID IN (
+SELECT TM.TabID FROM {databaseOwner}TabModules TM INNER JOIN {databaseOwner}Tabs T ON TM.TabID = T.TabID
+WHERE TabPath='//Admin//Skins')
+
+GO
+
+
+/* Update DeleteUserPortal Procedure */
+/****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"DeleteUserPortal"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}DeleteUserPortal
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteUserPortal 
+	@UserID		int,
+	@PortalID   int
+AS
+	IF @PortalID IS NULL
+		BEGIN
+			UPDATE {databaseOwner}Users
+				SET
+					IsDeleted = 1
+				WHERE  UserId = @UserID
+		END
+	ELSE
+		BEGIN
+			UPDATE {databaseOwner}UserPortals
+				SET
+					IsDeleted = 1
+				WHERE  UserId = @UserID
+					AND PortalId = @PortalID
+		END
+GO
+
+/* Update GetUnAuthorizedUsers Procedure */
+/****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetUnAuthorizedUsers"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetUnAuthorizedUsers
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetUnAuthorizedUsers 
+    @PortalID			int
+AS
+	SELECT  *
+	FROM	{databaseOwner}vw_Users
+	WHERE  PortalId = @PortalID
+		AND Authorised = 0
+		AND IsDeleted = 0
+	ORDER BY UserName
+GO
+
+
+/* Add GetTabsByModuleID */
+/*************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetTabsByModuleID"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetTabsByModuleID"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabsByModuleID"
+	@ModuleID int
+AS
+BEGIN
+
+SELECT * FROM {databaseOwner}vw_Tabs VT
+	INNER JOIN {databaseOwner}TabModules TM 
+		ON VT.TabID=TM.TabID 
+WHERE TM.ModuleID = @ModuleID
+	AND TM.IsDeleted = 0
+	AND VT.IsDeleted = 0
+ORDER BY VT.Level, VT.ParentID, VT.TabOrder
+
+END
+GO
+
+/* Add Columns to DesktopModulesPermissions view */
+/***********************************/
+
+ALTER TABLE {databaseOwner}DesktopModulePermission ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* update DesktopModulePermission View */
+/************************************/
+
+IF EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_DesktopModulePermissions"') and 0 = 1)
+    DROP VIEW {databaseOwner}"vw_DesktopModulePermissions"
+GO
+
+CREATE VIEW {databaseOwner}"vw_DesktopModulePermissions"
+AS
+    SELECT     
+	    PP.DesktopModulePermissionID, 
+	    PP.PortalDesktopModuleID, 
+	    P.PermissionID, 
+	    PP.RoleID,
+	    CASE PP.RoleID
+		    when -1 then 'All Users'
+		    when -2 then 'Superuser'
+		    when -3 then 'Unauthenticated Users'
+		    else 	R.RoleName
+	    END AS 'RoleName',
+	    PP.AllowAccess, 
+	    PP.UserID,
+	    U.Username,
+	    U.DisplayName, 
+	    P.PermissionCode, 
+	    P.ModuleDefID, 
+	    P.PermissionKey, 
+	    P.PermissionName,
+	PP.CreatedByUserID,
+	PP.CreatedOnDate,
+	PP.LastModifiedByUserID,
+	PP.LastModifiedOnDate
+    FROM {databaseOwner}DesktopModulePermission AS PP 
+	    LEFT OUTER JOIN {databaseOwner}Permission AS P ON PP.PermissionID = P.PermissionID 
+	    LEFT OUTER JOIN {databaseOwner}Roles AS R ON PP.RoleID = R.RoleID
+	    LEFT OUTER JOIN {databaseOwner}Users AS U ON PP.UserID = U.UserID
+GO
+
+/* update AddDesktopModulePermission */
+/**********************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"AddDesktopModulePermission"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddDesktopModulePermission"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddDesktopModulePermission"
+	@PortalDesktopModuleID int,
+	@PermissionID int,
+	@RoleID int,
+	@AllowAccess boolean,
+   	@UserID int,
+	@CreatedByUserID	int
+AS
+
+	INSERT INTO {databaseOwner}DesktopModulePermission (
+		"PortalDesktopModuleID",
+		"PermissionID",
+		"RoleID",
+		"AllowAccess",
+		"UserID",
+		"CreatedByUserID",
+		"CreatedOnDate",
+		"LastModifiedByUserID",
+		"LastModifiedOnDate"
+	) VALUES (
+		@PortalDesktopModuleID,
+		@PermissionID,
+		@RoleID,
+		@AllowAccess,
+		@UserID,
+		@CreatedByUserID,
+		NOW(),
+		@CreatedByUserID,
+		NOW()
+	)
+
+	select lastval()
+GO
+
+/* update UpdateDesktopModulePermission */
+/*************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"UpdateDesktopModulePermission"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateDesktopModulePermission"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateDesktopModulePermission"
+	@DesktopModulePermissionID int, 
+	@PortalDesktopModuleID int, 
+	@PermissionID int, 
+	@RoleID int ,
+	@AllowAccess boolean,
+    	@UserID int,
+	@LastModifiedByUserID	int
+AS
+    UPDATE {databaseOwner}DesktopModulePermission 
+    SET     
+	    "PortalDesktopModuleID" = @PortalDesktopModuleID,
+	    "PermissionID" = @PermissionID,
+	    "RoleID" = @RoleID,
+	    "AllowAccess" = @AllowAccess,
+	    "UserID" = @UserID,
+		"LastModifiedByUserID" = @LastModifiedByUserID,
+		"LastModifiedOnDate" = NOW()
+    WHERE   "DesktopModulePermissionID" = @DesktopModulePermissionID
+GO
+
+/* Add Columns to DesktopModulesPermissions view */
+/***********************************/
+
+ALTER TABLE {databaseOwner}HostSettings ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* Update GetHostSettings */
+/**************************/
+
+IF EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetHostSettings"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetHostSettings"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetHostSettings
+AS
+	IF NOT EXISTS ( select 1 from {databaseOwner}HostSettings where SettingName = 'GUID' )
+	  INSERT INTO {databaseOwner}HostSettings ( SettingName, SettingValue, SettingIsSecure ) values ( 'GUID', gen_random_uuid(), 0 )
+
+	SELECT SettingName,
+		   SettingValue,
+		   SettingIsSecure
+		   CreatedByUserID,
+		   CreatedOnDate,
+	       LastModifiedByUserID,
+		   LastModifiedOnDate
+	FROM   {databaseOwner}HostSettings
+GO
+
+/* Update AddHostSetting */
+/*************************/
+
+IF EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"AddHostSetting"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddHostSetting"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddHostSetting
+
+	@SettingName		varchar(50),
+	@SettingValue		varchar(256),
+	@SettingIsSecure	boolean,
+	@CreatedByUserID	int
+AS
+	insert into HostSettings (
+	  SettingName,
+	  SettingValue,
+	  SettingIsSecure,
+	  "CreatedByUserID",
+	  "CreatedOnDate",
+	  "LastModifiedByUserID",
+	  "LastModifiedOnDate"
+	) 
+	values (
+	  @SettingName,
+	  @SettingValue,
+	  @SettingIsSecure,
+	  @CreatedByUserID,
+	  NOW(),
+	  @CreatedByUserID,
+	  NOW()
+	)
+GO
+
+/* Update UpdateHostSetting */
+/*************************/
+
+IF EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"UpdateHostSetting"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateHostSetting"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateHostSetting
+	@SettingName			varchar(50),
+	@SettingValue			varchar(256),
+	@SettingIsSecure		boolean,
+	@LastModifiedByUserID	int
+AS
+	UPDATE HostSettings
+		SET    
+			SettingValue = @SettingValue, 
+			SettingIsSecure = @SettingIsSecure,
+			"LastModifiedByUserID" = @LastModifiedByUserID,	
+			"LastModifiedOnDate" = NOW()
+	WHERE  SettingName = @SettingName
+GO
+
+/* Add Columns to Packages table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}Packages ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+
+/* Update AddPackage */
+/*********************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"AddPackage"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddPackage"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddPackage"
+	@PortalID			int,
+	@Name			    varchar(128),
+	@FriendlyName	    varchar(250),
+	@Description	    varchar(2000),
+	@PackageType	    varchar(50),
+	@Version		    varchar(50),
+	@License		    text,
+	@Manifest		    text,
+	@Owner				varchar(100),
+	@Organization		varchar(100),
+	@Url				varchar(250),
+	@Email				varchar(100),
+	@ReleaseNotes	    text,
+	@IsSystemPackage    boolean,
+	@CreatedByUserID	int
+AS
+	INSERT INTO {databaseOwner}Packages
+	(
+		PortalID,
+		"Name",
+		FriendlyName,
+		"Description",
+		PackageType,
+		Version,
+		License,
+		Manifest,
+		ReleaseNotes,
+		"Owner",
+		Organization,
+		Url,
+		Email,
+		IsSystemPackage,
+		"CreatedByUserID",
+		"CreatedOnDate",
+		"LastModifiedByUserID",
+		"LastModifiedOnDate"
+	)
+	VALUES (
+		@PortalID,
+		@Name,
+		@FriendlyName,
+		@Description,
+		@PackageType,
+		@Version,
+		@License,
+		@Manifest,
+		@ReleaseNotes,
+		@Owner,
+		@Organization,
+		@Url,
+		@Email,
+		@IsSystemPackage,
+		@CreatedByUserID,
+		NOW(),
+		@CreatedByUserID,
+		NOW()
+	)
+	SELECT lastval()
+GO
+
+/* Update UpdatePackage */
+/************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"UpdatePackage"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdatePackage"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdatePackage"
+	@PortalID			int,
+	@Name			    varchar(128),
+	@FriendlyName	    varchar(250),
+	@Description	    varchar(2000),
+	@PackageType	    varchar(50),
+	@Version		    varchar(50),
+	@License		    text,
+	@Manifest		    text,
+	@Owner				varchar(100),
+	@Organization		varchar(100),
+	@Url				varchar(250),
+	@Email				varchar(100),
+	@ReleaseNotes	    text,
+	@IsSystemPackage    boolean,
+	@LastModifiedByUserID	int
+AS
+	UPDATE {databaseOwner}Packages
+		SET	
+			PortalID = @PortalID,
+			FriendlyName = @FriendlyName,
+			"Description" = @Description,
+			PackageType = @PackageType,
+			Version = @Version,
+			License = @License,
+			Manifest = @Manifest,
+			"Owner" = @Owner,
+			Organization = @Organization,
+			Url = @Url,
+			Email = @Email,
+			ReleaseNotes = @ReleaseNotes,
+			IsSystemPackage = @IsSystemPackage,
+			"LastModifiedByUserID" = @LastModifiedByUserID,	"LastModifiedOnDate" = NOW()
+		WHERE  "Name" = @Name
+
+GO
+
+/* Add Columns to PortalSettings table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}PortalSettings ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* update GetPortalSettings */
+/*************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetPortalSettings"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalSettings"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPortalSettings"
+	@PortalID int
+
+AS
+	SELECT 
+		SettingName,
+		CASE WHEN LEFT(LOWER({databaseOwner}PortalSettings.SettingValue), 6) = 'fileid' 
+			THEN
+				(SELECT Folder + FileName  
+					FROM {databaseOwner}Files 
+					WHERE 'fileid=' + convert(varchar,{databaseOwner}Files.FileID) = {databaseOwner}PortalSettings.SettingValue
+				) 
+			ELSE 
+				{databaseOwner}PortalSettings.SettingValue  
+			END 
+		AS SettingValue,
+		{databaseOwner}PortalSettings.CreatedByUserID,
+		{databaseOwner}PortalSettings.CreatedOnDate,
+		{databaseOwner}PortalSettings.LastModifiedByUserID,
+		{databaseOwner}PortalSettings.LastModifiedOnDate
+	FROM {databaseOwner}PortalSettings 
+	WHERE  PortalID = @PortalID
+GO
+
+/* update UpdatePortalSetting */
+/***************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"UpdatePortalSetting"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdatePortalSetting"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdatePortalSetting"
+	@PortalID      int,
+	@SettingName   varchar(50),
+	@SettingValue  varchar(2000),
+	@UserID		int
+
+AS
+	IF (SELECT COUNT(*) FROM {databaseOwner}PortalSettings WHERE PortalID = @PortalID AND SettingName = @SettingName) > 0
+		--Update
+		UPDATE  {databaseOwner}PortalSettings
+			SET SettingValue = @SettingValue,
+		"LastModifiedByUserID"=@UserID,
+		"LastModifiedOnDate"=NOW()
+		WHERE PortalID = @PortalID
+			AND SettingName = @SettingName
+	ELSE
+		--Add
+		INSERT INTO {databaseOwner}PortalSettings ( PortalID, SettingName, SettingValue, CreatedByUserID, CreatedOnDate, LastModifiedByUserID, LastModifiedOnDate ) 
+			VALUES ( @PortalID, @SettingName, @SettingValue ,@UserID ,NOW() ,@UserID ,NOW())
+GO
+
+/* Add Columns to Authentication table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}Authentication ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* update AddAuthentication Procedure */
+/**************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddAuthentication"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddAuthentication
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddAuthentication
+	@PackageID				int,
+	@AuthenticationType     varchar(100),
+	@IsEnabled				boolean,
+	@SettingsControlSrc     varchar(250),
+	@LoginControlSrc		varchar(250),
+	@LogoffControlSrc		varchar(250),
+	@CreatedByUserID	int
+AS
+	INSERT INTO Authentication (
+		PackageID,
+		AuthenticationType,
+		IsEnabled,
+		SettingsControlSrc,
+		LoginControlSrc,
+		LogoffControlSrc,
+		"CreatedByUserID",
+		"CreatedOnDate",
+		"LastModifiedByUserID",
+		"LastModifiedOnDate"
+	)
+	VALUES (
+		@PackageID,
+		@AuthenticationType,
+		@IsEnabled,
+		@SettingsControlSrc,
+		@LoginControlSrc,
+		@LogoffControlSrc,
+		@CreatedByUserID,
+		NOW(),
+		@CreatedByUserID,
+		NOW()
+	)
+
+	SELECT lastval()
+GO
+
+
+/* update UpdateAuthentication Procedure */
+/*****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateAuthentication"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateAuthentication
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateAuthentication
+	@AuthenticationID       int,
+	@PackageID				int,
+	@AuthenticationType     varchar(100),
+	@IsEnabled				boolean,
+	@SettingsControlSrc     varchar(250),
+	@LoginControlSrc		varchar(250),
+	@LogoffControlSrc		varchar(250),
+	@LastModifiedByUserID	int
+AS
+	UPDATE {databaseOwner}Authentication
+	SET    PackageID = @PackageID,
+		   AuthenticationType = @AuthenticationType,
+		   IsEnabled = @IsEnabled,
+		   SettingsControlSrc = @SettingsControlSrc,
+		   LoginControlSrc = @LoginControlSrc,
+		   LogoffControlSrc = @LogoffControlSrc,
+		   "LastModifiedByUserID" = @LastModifiedByUserID,	
+		   "LastModifiedOnDate" = NOW()
+	WHERE  AuthenticationID = @AuthenticationID
+
+GO
+
+/* Add Columns to UserAuthentication table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}UserAuthentication ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+
+/* update AddUserAuthentication Procedure */
+/******************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddUserAuthentication"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddUserAuthentication
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddUserAuthentication
+	@UserID					int,
+	@AuthenticationType     varchar(100),
+	@AuthenticationToken    varchar(1000),
+	@CreatedByUserID	int
+
+AS
+	INSERT INTO {databaseOwner}UserAuthentication (
+		UserID,
+		AuthenticationType,
+		AuthenticationToken,
+		"CreatedByUserID",
+		"CreatedOnDate",
+		"LastModifiedByUserID",
+		"LastModifiedOnDate"
+
+	)
+	values (
+		@UserID,
+		@AuthenticationType,
+		@AuthenticationToken,
+		@CreatedByUserID,
+		NOW(),
+		@CreatedByUserID,
+		NOW()
+
+	)
+
+	SELECT lastval()
+GO
+
+/* Add Columns to skincontrols table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}SkinControls ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* update AddSkinControl */
+/**********************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"AddSkinControl"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddSkinControl"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddSkinControl"
+	
+	@PackageID					int,
+	@ControlKey                 varchar(50),
+	@ControlSrc                 varchar(256),
+	@SupportsPartialRendering   boolean,
+	@CreatedByUserID	int
+
+AS
+	INSERT INTO {databaseOwner}SkinControls (
+	  PackageID,
+	  ControlKey,
+	  ControlSrc,
+      SupportsPartialRendering,
+		"CreatedByUserID",
+		"CreatedOnDate",
+		"LastModifiedByUserID",
+		"LastModifiedOnDate"
+	)
+	VALUES (
+	  @PackageID,
+	  @ControlKey,
+	  @ControlSrc,
+      @SupportsPartialRendering,
+		@CreatedByUserID,
+		NOW(),
+		@CreatedByUserID,
+		NOW()
+	)
+
+	SELECT lastval()
+GO
+
+/* update UpdateSkinControl */
+/*************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"UpdateSkinControl"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateSkinControl"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateSkinControl"
+	
+	@SkinControlID					int,
+	@PackageID						int,
+	@ControlKey						varchar(50),
+	@ControlSrc						varchar(256),
+	@SupportsPartialRendering		boolean,
+	@LastModifiedByUserID	int
+
+AS
+	UPDATE {databaseOwner}SkinControls
+	SET    
+		PackageID = @PackageID,
+		ControlKey = @ControlKey,
+		ControlSrc = @ControlSrc,
+		SupportsPartialRendering = @SupportsPartialRendering,
+ 		"LastModifiedByUserID" = @LastModifiedByUserID,	
+		"LastModifiedOnDate" = NOW()
+	WHERE  SkinControlID = @SkinControlID
+GO
+
+/* Add Columns to SkinPackages table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}SkinPackages ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* update AddSkinPackage */
+/**********************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"AddSkinPackage"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddSkinPackage"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddSkinPackage"
+	@PackageID  int,
+	@PortalID   int,
+	@SkinName   varchar(50),
+	@SkinType   varchar(20),
+	@CreatedByUserID	int
+AS
+	INSERT INTO {databaseOwner}SkinPackages (
+	  PackageID,
+	  PortalID,
+	  SkinName,
+	  SkinType,
+	"CreatedByUserID",
+	"CreatedOnDate",
+	"LastModifiedByUserID",
+	"LastModifiedOnDate"
+	)
+	VALUES (
+	  @PackageID,
+	  @PortalID,
+	  @SkinName,
+	  @SkinType,
+	  @CreatedByUserID,
+	  NOW(),
+	  @CreatedByUserID,
+	  NOW()
+	)
+	SELECT lastval()
+GO
+
+/* update UpdateSkinPackage */
+/*************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"UpdateSkinPackage"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateSkinPackage"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateSkinPackage"
+	@SkinPackageID  int,
+	@PackageID      int,
+	@PortalID       int,
+	@SkinName       varchar(50),
+	@SkinType       varchar(20),
+	@LastModifiedByUserID	int
+AS
+	UPDATE {databaseOwner}SkinPackages
+		SET
+			PackageID = @PackageID,
+			PortalID = @PortalID,
+			SkinName = @SkinName,
+			SkinType = @SkinType,
+ 			"LastModifiedByUserID" = @LastModifiedByUserID,	
+			"LastModifiedOnDate" = NOW()
+	WHERE SkinPackageID = @SkinPackageID
+GO
+
+
+
+/* Add Columns to Lists table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}Lists ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* update List View */
+/*****************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_Lists"') and 0 = 1)
+	DROP VIEW {databaseOwner}"vw_Lists"
+GO
+
+CREATE VIEW {databaseOwner}"vw_Lists"
+AS
+	SELECT     
+		EntryID, 
+		ListName, 
+		Value, 
+		Text, 
+		"Level", 
+		SortOrder, 
+		DefinitionID, 
+		ParentID, 
+		Description,
+		PortalID, 
+		SystemList,
+		{databaseOwner}GetListParentKey(ParentID, ListName, N'ParentKey', 0) AS ParentKey, 
+		{databaseOwner}GetListParentKey(ParentID, ListName, N'Parent', 0) AS Parent, 
+		{databaseOwner}GetListParentKey(ParentID, ListName, N'ParentList', 0) AS ParentList,
+		(SELECT MAX(SortOrder) FROM {databaseOwner}"Lists" WHERE (ListName = L.ListName) AND (ParentID = L.ParentID)) AS MaxSortOrder,
+		(SELECT COUNT(EntryID) FROM {databaseOwner}"Lists" AS Lists_1 WHERE (ListName = L.ListName) AND (ParentID = L.ParentID)) AS EntryCount,
+		(SELECT COUNT(DISTINCT ParentID) FROM {databaseOwner}"Lists" AS Lists_2 WHERE (ParentID = L.EntryID)) AS HasChildren,
+		L.CreatedByUserID,
+		L.CreatedOnDate,
+		L.LastModifiedByUserID,
+		L.LastModifiedOnDate
+	FROM  {databaseOwner}"Lists" AS L
+
+GO
+
+/* Update AddListEntry */
+/***********************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"AddListEntry"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddListEntry"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddListEntry"
+
+	@ListName varchar(50), 
+	@Value varchar(100), 
+	@Text varchar(150),
+	@ParentID int,
+	@Level int, 
+	@EnableSortOrder boolean,
+	@DefinitionID int, 
+	@Description varchar(500),
+	@PortalID int,
+	@CreatedByUserID	int
+
+AS
+	DECLARE @SortOrder int
+
+	IF @EnableSortOrder = 1
+		SET @SortOrder = COALESCE((SELECT MAX ("SortOrder") From {databaseOwner}Lists Where "ListName" = @ListName), 0) + 1
+	ELSE
+		SET @SortOrder = 0
+
+	-- Check if this entry exists
+	If EXISTS (SELECT "EntryID" From {databaseOwner}Lists WHERE "ListName" = @ListName And "Value" = @Value And "Text" = @Text And "ParentID" = @ParentID)
+	BEGIN
+		SELECT -1
+		RETURN 
+	END
+
+	INSERT INTO {databaseOwner}Lists 
+		(
+  		"ListName",
+		"Value",
+		"Text",
+		"Level",
+		"SortOrder",
+		"DefinitionID",
+		"ParentID",
+		"Description",
+		"PortalID",
+		"CreatedByUserID",
+		"CreatedOnDate",
+		"LastModifiedByUserID",
+		"LastModifiedOnDate"
+		)
+	VALUES (
+		@ListName,
+		@Value,
+		@Text,
+		@Level,
+		@SortOrder,
+		@DefinitionID,
+		@ParentID,
+		@Description,
+		@PortalID,
+  		@CreatedByUserID,
+	  	NOW(),
+	  	@CreatedByUserID,
+	  	NOW()	
+		)
+
+	SELECT lastval()
+GO
+
+/* Update UpdateListEntry */
+/**************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"UpdateListEntry"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateListEntry"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateListEntry"
+	
+	@EntryID int, 
+	@Value varchar(100), 
+	@Text varchar(150), 
+	@Description varchar(500),
+	@LastModifiedByUserID	int
+
+AS
+	UPDATE {databaseOwner}Lists
+		SET	
+			"Value" = @Value,
+			"Text" = @Text,	
+			"Description" = @Description,
+			"LastModifiedByUserID" = @LastModifiedByUserID,	
+			"LastModifiedOnDate" = NOW()
+		WHERE 	"EntryID" = @EntryID
+GO
+
+/* Add Columns to Languages table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}Languages ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* update AddLanguage */
+/*******************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"AddLanguage"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddLanguage"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddLanguage"
+
+	@CultureCode		    varchar(50),
+	@CultureName            varchar(200),
+	@FallbackCulture        varchar(50),
+	@CreatedByUserID	int
+
+AS
+	INSERT INTO {databaseOwner}Languages (
+		CultureCode,
+		CultureName,
+		FallbackCulture,
+		"CreatedByUserID",
+		"CreatedOnDate",
+		"LastModifiedByUserID",
+		"LastModifiedOnDate"
+	)
+	VALUES (
+		@CultureCode,
+		@CultureName,
+		@FallbackCulture,
+		@CreatedByUserID,
+	  	NOW(),
+	  	@CreatedByUserID,
+	  	NOW()
+	)
+	SELECT lastval()
+GO
+
+/* update UpdateLanguage */
+/*******************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"UpdateLanguage"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateLanguage"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateLanguage"
+
+	@LanguageID			    int,
+	@CultureCode		    varchar(50),
+	@CultureName            varchar(200),
+	@FallbackCulture        varchar(50),
+	@LastModifiedByUserID	int
+
+AS
+	UPDATE {databaseOwner}Languages
+		SET
+			CultureCode = @CultureCode,
+			CultureName = @CultureName,
+			FallbackCulture = @FallbackCulture,
+			"LastModifiedByUserID" = @LastModifiedByUserID,	
+			"LastModifiedOnDate" = NOW()
+	WHERE LanguageID = @LanguageID
+GO
+
+/* Add Columns to LanguagePacks table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}LanguagePacks ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* update AddLanguagePack */
+/***********************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"AddLanguagePack"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddLanguagePack"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddLanguagePack"
+
+	@PackageID			    int,
+	@LanguageID			    int,
+	@DependentPackageID		int,
+	@CreatedByUserID	int
+
+AS
+	INSERT INTO {databaseOwner}LanguagePacks (
+		PackageID,
+		LanguageID,
+		DependentPackageID,
+		"CreatedByUserID",
+		"CreatedOnDate",
+		"LastModifiedByUserID",
+		"LastModifiedOnDate"
+
+	)
+	VALUES (
+		@PackageID,
+		@LanguageID,
+		@DependentPackageID,
+		@CreatedByUserID,
+	  	NOW(),
+	  	@CreatedByUserID,
+	  	NOW()
+	)
+	SELECT lastval()
+GO
+
+/* update UpdateLanguagePack */
+/**************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"UpdateLanguagePack"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateLanguagePack"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateLanguagePack"
+
+	@LanguagePackID			int,
+	@PackageID			    int,
+	@LanguageID			    int,
+	@DependentPackageID		int,
+	@LastModifiedByUserID	int
+
+AS
+	UPDATE {databaseOwner}LanguagePacks
+		SET
+			PackageID = @PackageID,
+			LanguageID = @LanguageID,
+			DependentPackageID = @DependentPackageID,
+			"LastModifiedByUserID" = @LastModifiedByUserID,	
+			"LastModifiedOnDate" = NOW()
+	WHERE LanguagePackID = @LanguagePackID
+GO
+
+
+/* Add Columns to PortalLanguages table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}PortalLanguages ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+
+/* update AddPortalLanguage */
+/*************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"AddPortalLanguage"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddPortalLanguage"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddPortalLanguage"
+
+	@PortalId int,
+	@LanguageId int,
+	@CreatedByUserID	int
+
+AS
+	INSERT INTO {databaseOwner}PortalLanguages (
+        PortalId,
+        LanguageId,
+	"CreatedByUserID",
+	"CreatedOnDate",
+	"LastModifiedByUserID",
+	"LastModifiedOnDate"
+
+	)
+	VALUES (
+        @PortalId,
+        @LanguageId,
+	@CreatedByUserID,
+  	NOW(),
+  	@CreatedByUserID,
+  	NOW()
+
+	)
+	SELECT lastval()
+GO
+
+
+/* Add Columns to ProfilePropertyDefinition table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}ProfilePropertyDefinition ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+
+
+/* Update AddPropertyDefinition Procedure */
+/******************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddPropertyDefinition"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddPropertyDefinition
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddPropertyDefinition
+	@PortalId int,
+	@ModuleDefId int,
+	@DataType int,
+	@DefaultValue text,
+	@PropertyCategory varchar(50),
+	@PropertyName varchar(50),
+	@Required boolean,
+	@ValidationExpression varchar(2000),
+	@ViewOrder int,
+	@Visible boolean,
+    @Length int,
+	@CreatedByUserID	int
+
+AS
+	DECLARE @PropertyDefinitionId int
+
+	SELECT @PropertyDefinitionId = PropertyDefinitionId
+		FROM   {databaseOwner}ProfilePropertyDefinition
+		WHERE  (PortalId = @PortalId OR (PortalId IS NULL AND @PortalId IS NULL))
+			AND PropertyName = @PropertyName
+			
+	IF @vieworder=-1
+		BEGIN
+			SELECT         @vieworder = MAX(ViewOrder) + 1 
+			FROM           {databaseOwner}ProfilePropertyDefinition
+		END
+
+	IF @PropertyDefinitionId is null
+		BEGIN
+			INSERT INTO {databaseOwner}ProfilePropertyDefinition	(
+					PortalId,
+					ModuleDefId,
+					Deleted,
+					DataType,
+					DefaultValue,
+					PropertyCategory,
+					PropertyName,
+					Required,
+					ValidationExpression,
+					ViewOrder,
+					Visible,
+					Length,
+					"CreatedByUserID",
+					"CreatedOnDate",
+					"LastModifiedByUserID",
+					"LastModifiedOnDate"
+
+				)
+				VALUES	(
+					@PortalId,
+					@ModuleDefId,
+					0,
+					@DataType,
+					@DefaultValue,
+					@PropertyCategory,
+					@PropertyName,
+					@Required,
+					@ValidationExpression,
+					@ViewOrder,
+					@Visible,
+					@Length,
+					@CreatedByUserID,
+  					NOW(),
+  					@CreatedByUserID,
+  					NOW()
+				)
+
+			SELECT @PropertyDefinitionId = lastval()
+		END
+	ELSE
+		BEGIN
+			UPDATE {databaseOwner}ProfilePropertyDefinition 
+				SET DataType = @DataType,
+					ModuleDefId = @ModuleDefId,
+					DefaultValue = @DefaultValue,
+					PropertyCategory = @PropertyCategory,
+					Required = @Required,
+					ValidationExpression = @ValidationExpression,
+					ViewOrder = @ViewOrder,
+					Deleted = 0,
+					Visible = @Visible,
+					Length = @Length,
+					"LastModifiedByUserID" = @CreatedByUserID,	
+					"LastModifiedOnDate" = NOW()
+				WHERE PropertyDefinitionId = @PropertyDefinitionId
+		END
+		
+	SELECT @PropertyDefinitionId
+GO
+
+/* Update UpdatePropertyDefinition */
+/***********************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdatePropertyDefinition"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdatePropertyDefinition
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdatePropertyDefinition
+
+	@PropertyDefinitionId int,
+	@DataType int,
+	@DefaultValue varchar(50),
+	@PropertyCategory varchar(50),
+	@PropertyName varchar(50),
+	@Required boolean,
+	@ValidationExpression varchar(100),
+	@ViewOrder int,
+	@Visible boolean,
+    	@Length int,
+	@LastModifiedByUserID	int
+
+AS
+	UPDATE {databaseOwner}ProfilePropertyDefinition 
+		SET DataType = @DataType,
+			DefaultValue = @DefaultValue,
+			PropertyCategory = @PropertyCategory,
+			PropertyName = @PropertyName,
+			Required = @Required,
+			ValidationExpression = @ValidationExpression,
+			ViewOrder = @ViewOrder,
+			Visible = @Visible,
+			Length = @Length,
+			"LastModifiedByUserID" = @LastModifiedByUserID,	
+			"LastModifiedOnDate" = NOW()
+		WHERE PropertyDefinitionId = @PropertyDefinitionId
+GO
+
+/* Add Columns to Schedule table */
+/***********************************/
+
+ALTER TABLE {databaseOwner}Schedule ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+
+/* Update UpdateSchedule Procedure */
+/******************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateSchedule"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateSchedule
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateSchedule
+@ScheduleID int
+,@TypeFullName varchar(200)
+,@TimeLapse int
+,@TimeLapseMeasurement varchar(2)
+,@RetryTimeLapse int
+,@RetryTimeLapseMeasurement varchar(2)
+,@RetainHistoryNum int
+,@AttachToEvent varchar(50)
+,@CatchUpEnabled boolean
+,@Enabled boolean
+,@ObjectDependencies varchar(300)
+,@Servers varchar(150),
+@LastModifiedByUserID	int
+AS
+UPDATE {databaseOwner}Schedule
+SET TypeFullName = @TypeFullName
+,TimeLapse = @TimeLapse
+,TimeLapseMeasurement = @TimeLapseMeasurement
+,RetryTimeLapse = @RetryTimeLapse
+,RetryTimeLapseMeasurement = @RetryTimeLapseMeasurement
+,RetainHistoryNum = @RetainHistoryNum
+,AttachToEvent = @AttachToEvent
+,CatchUpEnabled = @CatchUpEnabled
+,Enabled = @Enabled
+,ObjectDependencies = @ObjectDependencies
+,Servers = @Servers,
+"LastModifiedByUserID" = @LastModifiedByUserID,	
+"LastModifiedOnDate" = NOW()
+WHERE ScheduleID = @ScheduleID
+
+GO
+
+/* Update AddSchedule Procedure */
+/******************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddSchedule"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddSchedule
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddSchedule
+
+@TypeFullName varchar(200)
+,@TimeLapse int
+,@TimeLapseMeasurement varchar(2)
+,@RetryTimeLapse int
+,@RetryTimeLapseMeasurement varchar(2)
+,@RetainHistoryNum int
+,@AttachToEvent varchar(50)
+,@CatchUpEnabled boolean
+,@Enabled boolean
+,@ObjectDependencies varchar(300)
+,@Servers varchar(150),
+@CreatedByUserID	int
+AS
+INSERT INTO {databaseOwner}Schedule
+(TypeFullName
+,TimeLapse
+,TimeLapseMeasurement
+,RetryTimeLapse
+,RetryTimeLapseMeasurement
+,RetainHistoryNum
+,AttachToEvent
+,CatchUpEnabled
+,Enabled
+,ObjectDependencies
+,Servers,
+"CreatedByUserID",
+"CreatedOnDate",
+"LastModifiedByUserID",
+"LastModifiedOnDate"
+)
+VALUES
+(@TypeFullName
+,@TimeLapse
+,@TimeLapseMeasurement
+,@RetryTimeLapse
+,@RetryTimeLapseMeasurement
+,@RetainHistoryNum
+,@AttachToEvent
+,@CatchUpEnabled
+,@Enabled
+,@ObjectDependencies
+,@Servers,
+@CreatedByUserID,
+NOW(),
+@CreatedByUserID,
+NOW()
+)
+
+
+select lastval()
+
+GO
+
+/* Update GetPermission Procedure */
+/**********************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPermission"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPermission
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPermission
+	@PermissionID int
+AS
+	SELECT *
+	FROM
+		{databaseOwner}Permission
+	WHERE
+		"PermissionID" = @PermissionID
+
+GO
+
+/* Update GetPermissionByCodeAndKey Procedure */
+/**********************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPermissionByCodeAndKey"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPermissionByCodeAndKey
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPermissionByCodeAndKey
+	@PermissionCode varchar(50),
+	@PermissionKey varchar(50)
+AS
+	SELECT *
+		FROM {databaseOwner}Permission
+		WHERE
+			(PermissionCode = @PermissionCode or @PermissionCode IS NULL)
+			AND
+			(PermissionKey = @PermissionKey or @PermissionKey IS NULL)
+
+GO
+
+/* Update GetPermissionsByFolder Procedure */
+/*******************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPermissionsByFolder"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPermissionsByFolder
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPermissionsByFolder
+AS
+	SELECT  *
+		FROM    {databaseOwner}Permission
+		WHERE   PermissionCode = 'SYSTEM_FOLDER'
+		ORDER BY ViewOrder
+
+GO
+
+/* Update GetPermissionsByModuleDefID Procedure */
+/************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPermissionsByModuleDefID"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPermissionsByModuleDefID
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPermissionsByModuleDefID
+	@ModuleDefID int
+AS
+	SELECT  *
+		FROM    {databaseOwner}Permission
+		WHERE   ModuleDefID = @ModuleDefID
+		ORDER BY ViewOrder
+
+GO
+
+/* Update GetPermissionsByModuleID Procedure */
+/*********************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPermissionsByModuleID"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPermissionsByModuleID
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPermissionsByModuleID
+	@ModuleID int
+AS
+	SELECT  *
+		FROM    {databaseOwner}Permission
+		WHERE   ModuleDefID = (SELECT ModuleDefID FROM {databaseOwner}Modules WHERE ModuleID = @ModuleID)
+		OR 	PermissionCode = 'SYSTEM_MODULE_DEFINITION'
+		ORDER BY ViewOrder
+
+GO
+
+/* Update GetPermissionsByPortalDesktopModule Procedure */
+/********************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPermissionsByModuleID"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPermissionsByPortalDesktopModule
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPermissionsByPortalDesktopModule
+AS
+	SELECT  *
+		FROM    {databaseOwner}Permission
+		WHERE   PermissionCode = 'SYSTEM_DESKTOPMODULE'
+		ORDER BY ViewOrder
+
+GO
+
+/* Update GetPermissionsByTab Procedure */
+/********************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPermissionsByTab"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPermissionsByTab
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPermissionsByTab
+AS
+	SELECT  *
+		FROM    {databaseOwner}Permission
+		WHERE   PermissionCode = 'SYSTEM_TAB'
+		ORDER BY ViewOrder
+
+GO
+
+/* Add MoveTabModule Procedure */
+/*******************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"MoveTabModule"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}MoveTabModule
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}MoveTabModule
+	@FromTabId				int,
+	@ModuleId				int,
+	@ToTabId				int,
+	@PaneName				varchar(50),
+	@LastModifiedByUserID	int
+
+AS
+	UPDATE {databaseOwner}TabModules
+		SET 
+			TabId = @ToTabId,   
+			ModuleOrder = -1,
+			PaneName = @PaneName,
+			LastModifiedByUserID = @LastModifiedByUserID,
+			LastModifiedOnDate = NOW()
+		WHERE  TabId = @FromTabId
+		AND    ModuleId = @ModuleId
+
+GO
+
+
+/* Add GetModulePackagesInUse Procedure */
+/****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetModulePackagesInUse"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetModulePackagesInUse"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetModulePackagesInUse"
+	@PortalID INT,
+	@ForHost boolean
+AS
+
+IF (@ForHost = 1)
+	-- Get in use for all host pages and portal pages
+	SELECT AllPackages.* FROM {databaseOwner}Packages AS AllPackages
+		INNER JOIN (
+			SELECT DISTINCT P.PackageID
+			FROM {databaseOwner}Packages P
+				INNER JOIN {databaseOwner}DesktopModules DM 
+					ON P.PackageID=DM.PackageID
+				INNER JOIN {databaseOwner}vw_Modules M
+					ON M.DesktopModuleID=DM.DesktopModuleID
+				INNER JOIN {databaseOwner}tabs T 
+					ON T.TabID=M.TabID
+			WHERE T.IsDeleted=0
+				AND M.IsDeleted=0) AS InUsePackages
+		ON AllPackages.PackageID = InUsePackages.PackageID
+	ORDER BY AllPackages.FriendlyName
+ELSE
+	-- Get in use for portal or host only
+	SELECT AllPackages.* FROM {databaseOwner}Packages AS AllPackages
+		INNER JOIN (
+			SELECT DISTINCT P.PackageID
+			FROM {databaseOwner}Packages P
+				INNER JOIN {databaseOwner}DesktopModules DM 
+					ON P.PackageID=DM.PackageID
+				INNER JOIN {databaseOwner}vw_Modules M
+					ON M.DesktopModuleID=DM.DesktopModuleID
+				INNER JOIN {databaseOwner}tabs T 
+					ON T.TabID=M.TabID
+			WHERE ((@PortalID IS NULL AND T.PortalID IS NULL) OR T.PortalID = @PortalID)
+				AND T.IsDeleted=0
+				AND M.IsDeleted=0) AS InUsePackages
+		ON AllPackages.PackageID = InUsePackages.PackageID
+	ORDER BY AllPackages.FriendlyName
+GO
+
+
+/* Add GetTabsByPackageID Procedure */
+/****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetTabsByPackageID"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetTabsByPackageID"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabsByPackageID"
+	@PortalID INT,
+	@PackageID INT,
+	@ForHost boolean
+AS
+
+IF (@ForHost = 1)
+	-- Get all host pages and portal pages
+	SELECT DISTINCT T.*
+	FROM {databaseOwner}vw_Modules M 
+		INNER JOIN {databaseOwner}DesktopModules DM 
+			ON M.DesktopModuleID=DM.DesktopModuleID
+		INNER JOIN {databaseOwner}tabs T 
+			ON T.TabID=M.TabID
+	WHERE DM.PackageID=@PackageID
+		AND T.IsDeleted=0
+		AND M.IsDeleted=0
+	ORDER BY T.PortalID, T.TabName
+ELSE
+	-- Get pages for a specific portal (or host pages only)
+	SELECT DISTINCT T.*
+	FROM {databaseOwner}vw_Modules M 
+		INNER JOIN {databaseOwner}DesktopModules DM 
+			ON M.DesktopModuleID=DM.DesktopModuleID
+		INNER JOIN {databaseOwner}tabs T 
+			ON T.TabID=M.TabID
+	WHERE DM.PackageID=@PackageID
+		AND ((@PortalID IS NULL AND T.PortalID IS NULL) OR T.PortalID = @PortalID)
+		AND T.IsDeleted=0
+		AND M.IsDeleted=0
+	ORDER BY T.TabName
+GO
+
+/* Add GetTabPaths Procedure */
+/*****************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetTabPaths"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetTabPaths"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabPaths"
+	@PortalID int
+AS
+	SELECT
+		TabID, 
+		PortalID, 
+		TabPath
+	FROM {databaseOwner}Tabs
+	WHERE PortalID = @PortalID OR @PortalID Is NULL
+GO
+
+/* Update AddSearchItem Procedure */
+/**********************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddSearchItem"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"AddSearchItem"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddSearchItem"
+   @Title       varchar(200),
+   @Description varchar(2000),
+   @Author      INT,
+   @PubDate     timestamp,
+   @ModuleId    INT,
+   @SearchKey   varchar(100),
+   @Guid        varchar(200),
+   @ImageFileId INT
+AS
+  DECLARE  @ID INT
+  SELECT @ID = SearchItemId
+  FROM   {databaseOwner}SearchItem
+  WHERE  ModuleId = @ModuleID
+         AND SearchKey = @SearchKey
+  IF @ID IS NULL
+    BEGIN
+      INSERT INTO {databaseOwner}SearchItem
+                 ("Title",
+                  "Description",
+                  "Author",
+                  "PubDate",
+                  "ModuleId",
+                  "SearchKey",
+                  "guId",
+                  "HitCount",
+                  "ImageFileId")
+      VALUES     (@Title,
+                  @Description,
+                  @Author,
+                  @PubDate,
+                  @ModuleId,
+                  @SearchKey,
+                  @Guid,
+                  0,
+                  @ImageFileId)
+      SELECT lastval()
+    END
+  ELSE
+    BEGIN
+      UPDATE {databaseOwner}SearchItem
+      SET    "Title" = @Title,
+             "Description" = @Description,
+             "Author" = @Author,
+             "PubDate" = @PubDate,
+             "ModuleId" = @ModuleId,
+             "SearchKey" = @SearchKey,
+             "guId" = @Guid,
+             "HitCount" = "HitCount" + 1,
+             "ImageFileId" = @ImageFileId
+      WHERE  SearchItemId = @ID
+      SELECT @ID
+    END
+GO
+
+/* Update AddSearchItemWord Procedure */
+/**************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddSearchItemWord"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"AddSearchItemWord"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddSearchItemWord"
+   @SearchItemID  INT,
+   @SearchWordsID INT,
+   @Occurrences   INT
+AS
+  DECLARE  @ID INT
+  SELECT @id = SearchItemWordId
+  FROM   {databaseOwner}SearchItemWord
+  WHERE  SearchItemId = @SearchItemID
+         AND SearchWordsId = @SearchWordsID
+  IF @ID IS NULL
+    BEGIN
+      INSERT INTO {databaseOwner}SearchItemWord
+                 ("SearchItemId",
+                  "SearchWordsId",
+                  "Occurrences")
+      VALUES     (@SearchItemID,
+                  @SearchWordsID,
+                  @Occurrences)
+      SELECT lastval()
+    END
+  ELSE
+    BEGIN
+      UPDATE {databaseOwner}SearchItemWord
+      SET    Occurrences = @Occurrences
+      WHERE  SearchItemWordId = @id
+             AND Occurrences <> @Occurrences
+      SELECT @id
+    END
+GO
+
+/* Update TrueFalse DataType */
+/*****************************/
+
+UPDATE {databaseOwner}Lists
+	SET "Text" = 'DotNetNuke.UI.WebControls.TrueFalseEditControl, DotNetNuke'
+	WHERE "Text" = 'DotNetNuke.UI.WebControls.CheckEditControl, DotNetNuke' AND "Value" = 'TrueFalse' AND ListName = 'DataType'
+GO
+
+/* Update Permission ViewOrder */
+/*******************************/
+
+UPDATE {databaseOwner}Permission
+	SET ViewOrder = 0
+	WHERE PermissionCode = 'SYSTEM_TAB' AND PermissionKey = 'VIEW'
+UPDATE {databaseOwner}Permission
+	SET ViewOrder = 0
+	WHERE PermissionCode = 'SYSTEM_MODULE_DEFINITION' AND PermissionKey = 'VIEW'
+UPDATE {databaseOwner}Permission
+	SET ViewOrder = 0
+	WHERE PermissionCode = 'SYSTEM_FOLDER' AND PermissionKey = 'READ'
+GO
+
+/* Update Dashboard_GetInstalledModules Procedure */
+/**************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"Dashboard_GetInstalledModules"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"Dashboard_GetInstalledModules"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Dashboard_GetInstalledModules"
+AS
+	SELECT		
+		DesktopModuleID, 
+		ModuleName,
+		FriendlyName,
+		Version,
+		(SELECT     COUNT(*) AS Instances
+			FROM          {databaseOwner}DesktopModules 
+				INNER JOIN {databaseOwner}ModuleDefinitions ON {databaseOwner}DesktopModules.DesktopModuleID = {databaseOwner}ModuleDefinitions.DesktopModuleID 
+				INNER JOIN {databaseOwner}Modules ON {databaseOwner}ModuleDefinitions.ModuleDefID = {databaseOwner}Modules.ModuleDefID
+			WHERE      ({databaseOwner}DesktopModules.DesktopModuleID = DM.DesktopModuleID)) AS Instances
+	FROM {databaseOwner}DesktopModules AS DM
+	WHERE (IsAdmin = 0)
+	ORDER BY ModuleName
+GO
+
+/* Update Dashboard_GetDbBackups Procedure */
+/**************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"Dashboard_GetDbBackups"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"Dashboard_GetDbBackups"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Dashboard_GetDbBackups"
+AS
+	
+EXEC ('SELECT /* TOP 20 -> add LIMIT */     
+		name, 
+		backup_start_date as StartDate, 
+		backup_finish_date as FinishDate, 
+		backup_size as size, 
+		database_name, 
+		CASE type
+			WHEN ''D'' THEN ''Database''
+			WHEN ''I'' THEN ''Differential database''
+			WHEN ''L'' THEN ''Log''
+			WHEN ''F'' THEN ''File or filegroup''
+			WHEN ''G'' THEN ''Differential file''
+			WHEN ''P'' THEN ''Partial''
+			WHEN ''Q'' THEN ''Differential partial''
+		END as BackupType
+	FROM         
+		msdb..backupset
+	WHERE
+		database_name = DB_NAME() 
+	ORDER BY backup_start_date DESC')
+GO
+	
+/* Create GetDatabaseServer Procedure */
+/**************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetDatabaseServer"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetDatabaseServer"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetDatabaseServer"
+AS
+	SELECT ServerProperty('Edition') AS ProductName,
+           ServerProperty('ProductVersion') AS Version
+GO
+
+/* Fix WhatsNew Module for some versions */
+/*****************************************/
+
+UPDATE {databaseOwner}ModuleControls
+	SET ControlSrc = 'DesktopModules/Admin/WhatsNew/WhatsNew.ascx'
+	WHERE ControlSrc = 'Admin/Host/WhatsNew.ascx'
+GO
+
+/* Update length of Name column in Packages Table */
+/**************************************************/
+
+ALTER TABLE {databaseOwner}Packages
+	ALTER COLUMN "Name" varchar(128) NOT NULL
+GO
+
+/* Update GetPackageByName Procedure */
+/**************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPackageByName"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetPackageByName"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPackageByName"
+    @PortalID   int,
+	@Name		varchar(128)
+AS
+	SELECT *
+		FROM   {databaseOwner}Packages
+		WHERE  "Name" = @Name 
+		    AND (PortalID = @PortalID OR @PortalID IS NULL)
+GO
+
+/* Update GetOnlineUsers Procedure */
+/***********************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetOnlineUsers"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetOnlineUsers"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetOnlineUsers"
+	@PortalID int
+AS
+	SELECT *
+		FROM {databaseOwner}UsersOnline UO
+			INNER JOIN {databaseOwner}vw_Users U ON UO.UserID = U.UserID 
+			INNER JOIN {databaseOwner}UserPortals UP ON U.UserID = UP.UserId
+		WHERE  UP.PortalID = @PortalID AND U.PortalID = @PortalID
+
+GO
+
+/* Clear the Servers records */
+/*****************************/
+
+DELETE FROM {databaseOwner}WebServers
+GO
+
+/* Update GetUsersByRolename Procedure */
+/***************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetUsersByRolename"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetUsersByRolename"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUsersByRolename"
+	@PortalID	int,
+	@Rolename	varchar(50)
+AS
+	SELECT     
+		U.*, 
+		UP.PortalId, 
+		UP.Authorised, 
+		UP.IsDeleted,
+		UP.RefreshRoles 
+	FROM {databaseOwner}UserPortals AS UP 
+			RIGHT OUTER JOIN {databaseOwner}UserRoles  UR 
+			INNER JOIN {databaseOwner}Roles R ON UR.RoleID = R.RoleID 
+			RIGHT OUTER JOIN {databaseOwner}Users AS U ON UR.UserID = U.UserID 
+		ON UP.UserId = U.UserID	
+	WHERE ( UP.PortalId = @PortalID OR @PortalID IS Null )
+		AND (UP.IsDeleted = 0 OR UP.IsDeleted Is NULL)
+		AND (R.RoleName = @Rolename)
+		AND (R.PortalId = @PortalID OR @PortalID IS Null )
+	ORDER BY U.FirstName + ' ' + U.LastName
+
+GO
+
+/* Update GetUsers Procedure */
+/*****************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetUsers"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetUsers"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUsers"
+	@PortalID int
+AS
+	SELECT
+			U.*, 
+			UP.PortalId, 
+			UP.Authorised, 
+			UP.IsDeleted,
+			UP.RefreshRoles 
+	FROM {databaseOwner}Users U
+		LEFT JOIN {databaseOwner}UserPortals UP on U.UserId = UP.UserId
+	WHERE ( UP.PortalId = @PortalID or @PortalID is null )
+	ORDER BY U.FirstName + ' ' + U.LastName   
+
+GO
+
+/* Update GetUserCountByPortal Procedure */
+/*****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetUserCountByPortal"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetUserCountByPortal"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUserCountByPortal"
+	@PortalId int
+AS
+	SELECT COUNT(*) FROM {databaseOwner}vw_Users 
+		WHERE PortalID = @PortalID And IsDeleted = 0
+
+GO
+
+/* Delete Web Server Procedure */
+/*****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"DeleteServer"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"DeleteServer"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"DeleteServer"
+	@ServerID			int
+AS
+	DELETE FROM {databaseOwner}WebServers WHERE ServerID=@ServerID
+GO
+
+/* Change primary key of EventLog Table */
+/****************************************/
+
+IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = '{databaseOwner}EventLog' AND COLUMN_NAME = 'LogEventID')
+	BEGIN
+		--Note this name does NOT have an object qualifier in 4.x upgrades
+		IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'PK_EventLogMaster'))
+			ALTER TABLE {databaseOwner}EventLog
+				DROP CONSTRAINT PK_EventLogMaster
+
+		--Note this name does have an object qualifier in 5.x installs
+		IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'PK_EventLogMaster'))
+			ALTER TABLE {databaseOwner}EventLog
+				DROP CONSTRAINT PK_EventLogMaster
+
+		--Some scenarios have the primary key as PK_EventLog
+		IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'PK_EventLog'))
+			ALTER TABLE {databaseOwner}EventLog
+				DROP CONSTRAINT PK_EventLog
+
+		ALTER TABLE {databaseOwner}EventLog
+			ADD LogEventID bigint NOT NULL IDENTITY (1, 1)
+			
+		ALTER TABLE {databaseOwner}EventLog
+			ADD CONSTRAINT PK_EventLogMaster PRIMARY KEY CLUSTERED ( LogEventID ) 	
+	END
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

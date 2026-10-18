@@ -1,0 +1,28 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+IF NOT EXISTS (SELECT * FROM {databaseOwner}"PersonaBarPermission" WHERE PermissionKey = 'EDIT' AND MenuId IS NULL)
+BEGIN
+    EXEC {databaseOwner}PersonaBar_SavePersonaBarPermission 
+        @MenuId = NULL,
+        @PermissionKey = 'EDIT',
+        @PermissionName = 'Edit Menu',
+        @CurrentUserId = -1
+END
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

@@ -1,0 +1,187 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/* Add AdminPage, HostPage to DesktopModules table */
+
+IF NOT EXISTS(SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = N'DesktopModules' AND COLUMN_NAME = 'AdminPage')
+BEGIN
+	ALTER TABLE {databaseOwner}"DesktopModules" ADD AdminPage varchar(128)
+END
+GO
+
+IF NOT EXISTS(SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = N'DesktopModules' AND COLUMN_NAME = 'HostPage')
+BEGIN
+	ALTER TABLE {databaseOwner}"DesktopModules" ADD HostPage varchar(128)
+END
+GO
+
+/* AddDesktopModule */
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"AddDesktopModule"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddDesktopModule"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddDesktopModule"
+	@PackageID		int,
+	@ModuleName		varchar(128),
+	@FolderName		varchar(128),
+	@FriendlyName		varchar(128),
+	@Description		varchar(2000),
+	@Version		varchar(8),
+	@IsPremium		boolean,
+	@IsAdmin		boolean,
+	@BusinessController	varchar(200),
+	@SupportedFeatures	int,
+	@Shareable		int,
+	@CompatibleVersions	varchar(500),
+	@Dependencies		varchar(400),
+	@Permissions		varchar(400),
+	@ContentItemId		int,
+	@CreatedByUserID	int,
+	@AdminPage		varchar(128),
+	@HostPage		varchar(128)
+
+AS
+	INSERT INTO {databaseOwner}DesktopModules (
+		PackageID,
+		ModuleName,
+		FolderName,
+		FriendlyName,
+		Description,
+		Version,
+		IsPremium,
+		IsAdmin,
+		BusinessControllerClass,
+		SupportedFeatures,
+		Shareable,
+		CompatibleVersions,
+		Dependencies,
+		Permissions,
+		CreatedByUserID,
+		CreatedOnDate,
+		LastModifiedByUserID,
+		LastModifiedOnDate,
+		ContentItemId,
+		AdminPage,
+		HostPage
+	)
+	VALUES (
+		@PackageID,
+		@ModuleName,
+		@FolderName,
+		@FriendlyName,
+		@Description,
+		@Version,
+		@IsPremium,
+		@IsAdmin,
+		@BusinessController,
+		@SupportedFeatures,
+		@Shareable,
+		@CompatibleVersions,
+		@Dependencies,
+		@Permissions,
+		@CreatedByUserID,
+		NOW(),
+		@CreatedByUserID,
+		NOW(),
+		@ContentItemId,
+		@AdminPage,
+		@HostPage
+	)
+
+	SELECT lastval()
+GO
+
+/* UpdateDesktopModule */
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"UpdateDesktopModule"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateDesktopModule"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateDesktopModule"
+	@DesktopModuleId		int,    
+	@PackageID			int,
+	@ModuleName			varchar(128),
+	@FolderName			varchar(128),
+	@FriendlyName			varchar(128),
+	@Description			varchar(2000),
+	@Version			varchar(8),
+	@IsPremium			boolean,
+	@IsAdmin			boolean,
+	@BusinessController		varchar(200),
+	@SupportedFeatures		int,
+	@Shareable			int,
+	@CompatibleVersions		varchar(500),
+	@Dependencies			varchar(400),
+	@Permissions			varchar(400),
+	@ContentItemId			int,
+	@LastModifiedByUserID		int,
+	@AdminPage		varchar(128),
+	@HostPage		varchar(128)
+
+AS
+		UPDATE {databaseOwner}DesktopModules
+		SET    	
+			PackageID = @PackageID,
+			ModuleName = @ModuleName,
+			FolderName = @FolderName,
+			FriendlyName = @FriendlyName,
+			Description = @Description,
+			Version = @Version,
+			IsPremium = @IsPremium,
+			IsAdmin = @IsAdmin,
+			BusinessControllerClass = @BusinessController,
+			SupportedFeatures = @SupportedFeatures,
+			Shareable = @Shareable,
+			CompatibleVersions = @CompatibleVersions,
+			Dependencies = @Dependencies,
+			Permissions = @Permissions,
+			ContentItemId = @ContentItemId,
+			LastModifiedByUserID = @LastModifiedByUserID,
+			LastModifiedOnDate = NOW(),
+			AdminPage=@AdminPage,
+			HostPage=@HostPage
+	WHERE  DesktopModuleId = @DesktopModuleId
+
+GO
+
+IF EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_DesktopModules"') and 0 = 1)
+	DROP VIEW {databaseOwner}"vw_DesktopModules"
+GO
+
+CREATE VIEW {databaseOwner}"vw_DesktopModules"
+AS
+	SELECT
+		DM.DesktopModuleID,
+		DM.FriendlyName,
+		DM.Description,
+		DM.Version,
+		DM.IsPremium,
+		DM.IsAdmin,
+		DM.BusinessControllerClass,
+		DM.FolderName,
+		DM.ModuleName,
+		DM.SupportedFeatures,
+		DM.CompatibleVersions,
+		DM.Dependencies,
+		DM.Permissions,
+		DM.PackageID,
+		DM.CreatedByUserID,
+		DM.CreatedOnDate,
+		DM.LastModifiedByUserID,
+		DM.LastModifiedOnDate,
+		CI.ContentItemID,
+		CI."Content",
+		CI.ContentTypeID,
+		CI.TabID,
+		CI.ModuleID,
+		CI.ContentKey,
+		CI.Indexed,
+		DM.Shareable,
+		DM.AdminPage,
+		DM.HostPage
+	FROM {databaseOwner}"DesktopModules" AS DM
+		LEFT OUTER JOIN {databaseOwner}"ContentItems" AS CI ON DM.ContentItemId = CI.ContentItemID
+GO

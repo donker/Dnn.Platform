@@ -1,0 +1,302 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+DELETE FROM {databaseOwner}"EventLog" WHERE "LogTypeKey" = N'SITE_EXPORT'
+DELETE FROM {databaseOwner}"EventLogConfig" WHERE "LogTypeKey" = N'SITE_EXPORT'
+DELETE FROM {databaseOwner}"EventLogTypes" WHERE "LogTypeKey" = N'SITE_EXPORT'
+
+DELETE FROM {databaseOwner}"EventLog" WHERE "LogTypeKey" = N'SITE_IMPORT'
+DELETE FROM {databaseOwner}"EventLogConfig" WHERE "LogTypeKey" = N'SITE_IMPORT'
+DELETE FROM {databaseOwner}"EventLogTypes" WHERE "LogTypeKey" = N'SITE_IMPORT'
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImport_Settings"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportImport_Settings"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImport_AddSetting"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportImport_AddSetting"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImportSettings"', N'U') IS NOT NULL
+	DROP TABLE {databaseOwner}"ExportImportSettings"
+GO
+
+IF EXISTS ( SELECT 1 FROM {databaseOwner}Schedule
+			WHERE TypeFullName = N'Dnn.ExportImport.Components.Scheduler.ExportImportScheduler, DotNetNuke.SiteExportImport')
+	DELETE FROM {databaseOwner}Schedule
+	WHERE TypeFullName = N'Dnn.ExportImport.Components.Scheduler.ExportImportScheduler, DotNetNuke.SiteExportImport'
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_GenericUpdateRecordChangers"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_GenericUpdateRecordChangers"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_GenedicUpdateSettingsRecordChangers"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_GenedicUpdateSettingsRecordChangers"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImportJobs_Add"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportImportJobs_Add"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImportJobs_UpdateInfo"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportImportJobs_UpdateInfo"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImportJobs_UpdateStatus"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportImportJobs_UpdateStatus"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImportJobs_SetCancelled"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportImportJobs_SetCancelled"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImportJobs_Remove"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportImportJobs_Remove"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImportJobs_FirstActive"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportImportJobs_FirstActive"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImport_GetJobsCount"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportImport_GetJobsCount"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImportJobs_GetAll"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportImportJobs_GetAll"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImportJobs_GetById"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportImportJobs_GetById"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImportJobLogs_Full"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportImportJobLogs_Full"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImportJobLogs_Summary"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportImportJobLogs_Summary"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImportJobLogs_LastJobTime"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportImportJobLogs_LastJobTime"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImportCheckpoints_Upsert"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportImportCheckpoints_Upsert"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImportCheckpoints_GetByJob"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportImportCheckpoints_GetByJob"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImportJobLogs"', N'U') IS NOT NULL
+	DROP TABLE {databaseOwner}"ExportImportJobLogs"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImportCheckpoints"', N'U') IS NOT NULL
+	DROP TABLE {databaseOwner}"ExportImportCheckpoints"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImportJobs"', N'U') IS NOT NULL
+	DROP TABLE {databaseOwner}"ExportImportJobs"
+GO
+
+-- Users Import/Export
+IF to_regclass(N'{databaseOwner}"Export_UserName"', 'FN') IS NOT NULL
+    DROP FUNCTION {databaseOwner}"Export_UserName"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_UserIdByUsername"', 'FN') IS NOT NULL
+    DROP FUNCTION {databaseOwner}"Export_UserIdByUsername"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_GetAllUsers"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_GetAllUsers"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_UpdateUsersChangers"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_UpdateUsersChangers"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImport_AddUpdateUsersBulk"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportImport_AddUpdateUsersBulk"
+GO
+
+IF EXISTS (SELECT 1 FROM sys.objects WHERE type = N'TT' AND name LIKE N'TT_ExportImportUserType%')
+	DROP TYPE {databaseOwner}"ExportImportUserType"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImport_AddUpdateUsersBulkData"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportImport_AddUpdateUsersBulkData"
+GO
+
+IF EXISTS (SELECT 1 FROM sys.objects WHERE type = N'TT' AND name LIKE N'TT_ExportImportUserDataType%')
+	DROP TYPE {databaseOwner}"ExportImportUserDataType"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImport_AddUpdateUserRolesBulk"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportImport_AddUpdateUserRolesBulk"
+GO
+
+IF EXISTS (SELECT 1 FROM sys.objects WHERE type = N'TT' AND name LIKE N'TT_ExportImportUserRoleType%')
+	DROP TYPE {databaseOwner}"ExportImportUserRoleType"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImport_AddUpdateUsersProfilesBulk"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportImport_AddUpdateUsersProfilesBulk"
+GO
+
+IF EXISTS (SELECT 1 FROM sys.objects WHERE type = N'TT' AND name LIKE N'TT_ExportImportUserProfileType%')
+	DROP TYPE {databaseOwner}"ExportImportUserProfileType"
+GO
+
+--Profile Properties
+IF to_regclass(N'{databaseOwner}"Export_GetPropertyDefinitionsByPortal"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_GetPropertyDefinitionsByPortal"
+GO
+
+-- Taxonomy Import/Export
+IF to_regclass(N'{databaseOwner}"ExportTaxonomy_ScopeTypes"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportTaxonomy_ScopeTypes"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportTaxonomy_VocabularyTypes"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportTaxonomy_VocabularyTypes"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportTaxonomy_Terms"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportTaxonomy_Terms"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportTaxonomy_Vocabularies"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportTaxonomy_Vocabularies"
+GO
+
+-- Roles Import/Export
+IF to_regclass(N'{databaseOwner}"Export_RoleIdByName"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_RoleIdByName"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_RoleGroups"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_RoleGroups"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_Roles"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_Roles"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_RoleSettings"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_RoleSettings"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_RoleSetAutoAssign"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_RoleSetAutoAssign"
+GO
+
+--Portals Export/Import
+IF to_regclass(N'{databaseOwner}"Export_GetPortalSettings"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_GetPortalSettings"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_GetPortalLanguages"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_GetPortalLanguages"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_GetPortalLocalizations"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_GetPortalLocalizations"
+GO
+
+-- Assets
+IF to_regclass(N'{databaseOwner}"Export_GetFiles"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_GetFiles"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_GetFolderPermissionsByPath"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_GetFolderPermissionsByPath"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_GetFolderMappings"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_GetFolderMappings"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_GetFolders"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_GetFolders"
+GO
+
+-- Pages / Tabs
+IF to_regclass(N'{databaseOwner}"Export_Tabs"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_Tabs"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_TabSettings"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_TabSettings"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_TabPermissions"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_TabPermissions"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_TabUrls"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_TabUrls"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_Modules"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_Modules"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_ModuleSettings"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_ModuleSettings"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_ModulePermissions"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_ModulePermissions"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_GetPermissionInfo"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_GetPermissionInfo"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_UpdateTabUrlChangers"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_UpdateTabUrlChangers"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_SetTabSpecificData"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_SetTabSpecificData"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_SetTabModuleDeleted"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_SetTabModuleDeleted"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_SetUserDeleted"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_SetUserDeleted"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_ContentWorkflows"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_ContentWorkflows"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_ContentWorkflowStates"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_ContentWorkflowStates"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_ContentWorkflowStatePermissions"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_ContentWorkflowStatePermissions"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImport_CheckTabModuleUniqueIdExists"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportImport_CheckTabModuleUniqueIdExists"
+GO
+
+IF to_regclass(N'{databaseOwner}"ExportImport_CheckTabUniqueIdExists"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportImport_CheckTabUniqueIdExists"
+GO
+
+IF to_regclass(N'{databaseOwner}"Export_UpdateUniqueId"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_UpdateUniqueId"
+GO

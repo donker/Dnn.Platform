@@ -1,0 +1,88 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* Issue 19679: Fix GetListEntries Procedure */
+/********************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetListEntries"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetListEntries
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetListEntries
+	@ListName varchar(50),
+	@ParentKey varchar(150),
+	@PortalID int
+AS
+SELECT *
+	FROM {databaseOwner}vw_Lists
+	WHERE (ListName = @ListName OR @ListName='')
+		AND (ParentKey = @ParentKey OR @ParentKey = '')
+		AND (PortalID = @PortalID OR PortalID = -1 OR @PortalID IS NULL or SystemList=1)
+	ORDER BY "Level", ListName, SortOrder, Text
+GO
+
+/* Fix bug 14987: update schedule settingvalue to text */
+ALTER TABLE {databaseOwner}ScheduleItemSettings
+ALTER COLUMN SettingValue text NOT NULL
+GO
+
+/* Fix bug 14543: Update GetSearchResultsByWord to exclude deleted tab modules*/
+/*********************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetSearchResultsByWord"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetSearchResultsByWord"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSearchResultsByWord
+	@PortalID	int,
+	@Word		varchar(100)
+AS
+    SELECT si.SearchItemID,
+	    sw.Word,
+	    siw.Occurrences,
+	    siw.Occurrences + 1000 AS Relevance,
+	    m.ModuleID,
+	    tm.TabID,
+		si.Title, 
+	    si.Description,
+	    si.Author,
+	    si.PubDate,
+	    si.SearchKey,
+	    si.Guid,
+	    si.ImageFileId,
+	    u.FirstName + ' ' + u.LastName As AuthorName,
+	    m.PortalId
+    FROM    {databaseOwner}SearchWord sw
+	    INNER JOIN {databaseOwner}SearchItemWord siw ON sw.SearchWordsID = siw.SearchWordsID
+	    INNER JOIN {databaseOwner}SearchItem si ON siw.SearchItemID = si.SearchItemID
+	    INNER JOIN {databaseOwner}Modules m ON si.ModuleId = m.ModuleID
+	    LEFT OUTER JOIN {databaseOwner}TabModules tm ON si.ModuleId = tm.ModuleID
+		LEFT JOIN {databaseOwner}TabModuleSettings tms ON tms.TabModuleID = tm.TabModuleID AND tms.SettingName = 'DisableSearch'
+	    INNER JOIN {databaseOwner}Tabs t ON tm.TabID = t.TabID
+	    LEFT OUTER JOIN {databaseOwner}Users u ON si.Author = u.UserID
+    WHERE   (((m.StartDate Is Null) OR (NOW() > m.StartDate)) AND ((m.EndDate Is Null) OR (NOW() < m.EndDate)))
+	    AND (((t.StartDate Is Null) OR (NOW() > t.StartDate)) AND ((t.EndDate Is Null) OR (NOW() < t.EndDate)))
+	    AND (sw.Word = @Word) 
+	    AND (t.IsDeleted = 0) 
+	    AND (m.IsDeleted = 0)
+		AND (tm.IsDeleted = 0)
+	    AND (t.PortalID = @PortalID)
+		AND (tms.TabModuleID is NULL)
+    ORDER BY Relevance DESC
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

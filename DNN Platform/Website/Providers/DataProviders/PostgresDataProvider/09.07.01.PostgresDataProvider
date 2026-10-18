@@ -1,0 +1,84 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}SaveTabUrl') AND type in (N'P', N'PC'))
+DROP FUNCTION IF EXISTS {databaseOwner}SaveTabUrl
+GO
+
+GO
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}SaveTabUrl
+	@TabID				int,
+	@SeqNum				int,
+	@PortalAliasID		int,
+	@PortalAliasUsage	int,
+	@Url				varchar(200),
+	@QueryString		varchar(200),
+	@CultureCode		varchar(50),
+	@HttpStatus			varchar(50),
+	@IsSystem			boolean,
+	@ModifiedByUserID	int
+AS
+	IF @HttpStatus = '200'
+		BEGIN
+			UPDATE {databaseOwner}TabUrls
+				SET HttpStatus = '301',
+				"LastModifiedByUserID"= @ModifiedByUserID,
+				"LastModifiedOnDate"= NOW()
+				WHERE TabID = @TabID
+					AND CultureCode = @CultureCode
+					AND (@PortalAliasID = @PortalAliasID OR (PortalAliasId IS NULL AND @PortalAliasID IS NULL))
+					AND HttpStatus = '200'
+		END  
+	IF EXISTS (SELECT * FROM {databaseOwner}TabUrls WHERE TabId = @TabID AND SeqNum = @SeqNum)
+		BEGIN
+			UPDATE {databaseOwner}TabUrls
+				SET 
+					PortalAliasId = @PortalAliasID,
+					PortalAliasUsage = @PortalAliasUsage,
+					Url = @Url,
+					QueryString = @QueryString,
+					CultureCode = @CultureCode,
+					HttpStatus = @HttpStatus,
+					IsSystem = @IsSystem,
+					"LastModifiedByUserID"= @ModifiedByUserID,
+					"LastModifiedOnDate"= NOW()
+			WHERE TabId = @TabID AND SeqNum = @SeqNum 
+		END
+	ELSE
+		BEGIN
+			INSERT INTO {databaseOwner}TabUrls
+					( TabId ,
+					  SeqNum ,
+					  Url ,
+					  QueryString ,
+					  HttpStatus ,
+					  CultureCode ,
+					  IsSystem,
+					  PortalAliasId ,
+					  PortalAliasUsage,
+					  "CreatedByUserID",
+					  "CreatedOnDate",
+				  	  "LastModifiedByUserID",
+					  "LastModifiedOnDate"
+					)
+			VALUES  ( @TabID ,
+					  @SeqNum ,
+					  @Url ,
+					  @QueryString ,
+					  @HttpStatus ,
+					  @CultureCode ,
+					  @IsSystem,
+					  @PortalAliasID ,
+					  @PortalAliasUsage,
+					  @ModifiedByUserID,
+					  NOW(),
+					  @ModifiedByUserID,
+					  NOW()
+					)
+		END
+GO

@@ -1,0 +1,126 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+-- ensure, last modified is not Null (should not exist)
+UPDATE {databaseOwner}"PortalSettings"
+ SET   LastModifiedOnDate = '2000-01-01' 
+ WHERE LastModifiedOnDate is Null
+GO
+
+IF to_regclass(N'{databaseOwner}"GetPortalSetting"', N'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalSetting"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPortalSetting"
+    @PortalID    Int,		    -- Not Null
+    @SettingName varchar(50),	-- Not Null
+    @CultureCode varchar(50)	-- not Null
+AS
+BEGIN
+	SELECT /* TOP(1) -> add LIMIT */
+		SettingName,
+		CASE WHEN Lower(SettingValue) Like 'fileid=%'
+		 THEN {databaseOwner}"FilePath"(SettingValue)
+		 ELSE SettingValue 
+		END   AS SettingValue,
+		CreatedByUserID,
+		CreatedOnDate,
+		LastModifiedByUserID,
+		LastModifiedOnDate,
+		CultureCode
+	 FROM  {databaseOwner}"PortalSettings"
+	 WHERE PortalID    = @PortalID
+	   AND SettingName = @SettingName
+	 ORDER BY LastModifiedOnDate DESC
+END
+GO
+
+IF to_regclass(N'{databaseOwner}"GetPortalSettings"', N'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalSettings"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPortalSettings"
+    @PortalId    Int,            -- not Null!
+    @CultureCode varchar(20)    -- not Null!
+AS
+BEGIN
+	SELECT
+		SettingName,
+		CASE WHEN Lower(SettingValue) Like 'fileid=%'
+		 THEN {databaseOwner}"FilePath"(SettingValue)
+		 ELSE SettingValue 
+		END   AS SettingValue,
+		CreatedByUserID,
+		CreatedOnDate,
+		LastModifiedByUserID,
+		LastModifiedOnDate,
+		CultureCode
+	 FROM  {databaseOwner}"PortalSettings" P
+	 JOIN  (SELECT PortalID, SettingName SN, Max(LastModifiedOnDate) MD
+	        FROM {databaseOwner}"PortalSettings" 
+			WHERE PortalID = @PortalId
+			GROUP BY PortalID, SettingName) S 
+	   ON P.PortalID = S.PortalID AND P.SettingName = S.SN AND P.LastModifiedOnDate = S.MD;
+END
+GO
+
+/***** DNN-6031 Change binding from Value to ID for Country and Region in profile and use short version of region code for value again *****/
+UPDATE {databaseOwner}"UserProfile"
+SET PropertyValue = l.Value
+FROM {databaseOwner}"UserProfile" up
+ INNER JOIN {databaseOwner}"ProfilePropertyDefinition" pd ON pd.PropertyDefinitionID = up.PropertyDefinitionID
+ INNER JOIN {databaseOwner}"Lists" l ON l.Text = up.PropertyValue AND l.ListName = 'Country'
+ INNER JOIN {databaseOwner}"Lists" dt ON dt.EntryID = pd.DataType
+WHERE dt.Value = 'Country'
+GO
+
+UPDATE {databaseOwner}"UserProfile"
+SET PropertyValue = l.Value
+FROM {databaseOwner}"UserProfile" up
+ INNER JOIN {databaseOwner}"ProfilePropertyDefinition" pd ON pd.PropertyDefinitionID = up.PropertyDefinitionID
+ INNER JOIN {databaseOwner}"Lists" l ON l.Text = up.PropertyValue AND l.ListName = 'Region'
+ INNER JOIN {databaseOwner}"Lists" dt ON dt.EntryID = pd.DataType
+WHERE dt.Value = 'Region'
+GO
+
+UPDATE {databaseOwner}"UserProfile"
+SET PropertyValue = l.EntryID
+FROM {databaseOwner}"UserProfile" up
+ INNER JOIN {databaseOwner}"ProfilePropertyDefinition" pd ON pd.PropertyDefinitionID = up.PropertyDefinitionID
+ INNER JOIN {databaseOwner}"Lists" l ON l.Value = up.PropertyValue AND l.ListName = 'Country'
+ INNER JOIN {databaseOwner}"Lists" dt ON dt.EntryID = pd.DataType
+WHERE dt.Value = 'Country'
+GO
+
+UPDATE {databaseOwner}"UserProfile"
+SET PropertyValue = l.EntryID
+FROM {databaseOwner}"UserProfile" up
+ INNER JOIN {databaseOwner}"ProfilePropertyDefinition" pd ON pd.PropertyDefinitionID = up.PropertyDefinitionID
+ INNER JOIN {databaseOwner}"Lists" l ON l.Value = up.PropertyValue AND l.ListName = 'Region'
+ INNER JOIN {databaseOwner}"Lists" dt ON dt.EntryID = pd.DataType
+WHERE dt.Value = 'Region'
+GO
+
+UPDATE {databaseOwner}"Lists"
+SET "Value" = SUBSTRING("Value", 4, 10)
+WHERE
+ "ListName" = 'Region'
+ AND "Value" LIKE '%-%'
+GO
+
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

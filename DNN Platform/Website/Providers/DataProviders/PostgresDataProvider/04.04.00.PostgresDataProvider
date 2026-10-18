@@ -1,0 +1,1164 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* Add PageQuota and UserQuota to Portals Table */
+/************************************************/
+
+ALTER TABLE {databaseOwner}Portals ADD
+	PageQuota int NOT NULL CONSTRAINT DF_Portals_PageQuota DEFAULT 0,
+	UserQuota int NOT NULL CONSTRAINT DF_Portals_UserQuota DEFAULT 0
+GO
+
+/* Add Portals View */
+/********************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_Portals"') and 0 = 1)
+	DROP VIEW {databaseOwner}"vw_Portals"
+GO
+
+CREATE VIEW {databaseOwner}"vw_Portals"
+AS
+SELECT     
+	PortalID, 
+	PortalName, 
+	CASE WHEN LEFT(LOWER(LogoFile), 6) = 'fileid' 
+		THEN
+			(SELECT Folder + FileName  
+				FROM {databaseOwner}Files 
+				WHERE 'fileid=' + convert(varchar,{databaseOwner}Files.FileID) = LogoFile
+			) 
+		ELSE 
+			LogoFile  
+		END 
+	AS LogoFile,
+	FooterText, 
+	ExpiryDate, 
+	UserRegistration, 
+	BannerAdvertising, 
+	AdministratorId, 
+	Currency, 
+	HostFee, 
+	HostSpace, 
+	PageQuota, 
+	UserQuota, 
+	AdministratorRoleId, 
+	RegisteredRoleId, 
+	Description, 
+	KeyWords, 
+	CASE WHEN LEFT(LOWER(BackgroundFile), 6) = 'fileid' 
+		THEN
+			(SELECT Folder + FileName  
+				FROM {databaseOwner}Files 
+				WHERE 'fileid=' + convert(varchar,{databaseOwner}Files.FileID) = BackgroundFile
+			) 
+		ELSE 
+			BackgroundFile  
+		END 
+	AS BackgroundFile,
+    GUID, 
+    PaymentProcessor, 
+    ProcessorUserId, 
+    ProcessorPassword, 
+    SiteLogHistory,
+    Email, 
+    DefaultLanguage, 
+    TimezoneOffset, 
+    AdminTabId, 
+    HomeDirectory, 
+    SplashTabId, 
+    HomeTabId, 
+	LoginTabId, 
+	UserTabId,
+    (SELECT TabID FROM {databaseOwner}Tabs WHERE (PortalID IS NULL) AND (ParentId IS NULL)) AS SuperTabId,
+	(SELECT RoleName FROM {databaseOwner}Roles WHERE (RoleID = P.AdministratorRoleId)) AS AdministratorRoleName,
+	(SELECT RoleName FROM {databaseOwner}Roles WHERE (RoleID = P.RegisteredRoleId)) AS RegisteredRoleName
+FROM {databaseOwner}Portals AS P
+LEFT OUTER JOIN {databaseOwner}Users AS U ON P.AdministratorId = U.UserID
+GO
+
+/* Update AddPortalInfo */
+/************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"AddPortalInfo"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddPortalInfo"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddPortalInfo"
+	@PortalName         varchar(128),
+	@Currency           char(3),
+	@ExpiryDate         timestamp,
+	@HostFee            numeric(19,4),
+	@HostSpace          int,
+	@PageQuota          int,
+	@UserQuota          int,
+	@SiteLogHistory     int,
+	@HomeDirectory		varchar(100)
+
+as
+DECLARE @PortalID int
+
+insert into {databaseOwner}Portals (
+  PortalName,
+  ExpiryDate,
+  UserRegistration,
+  BannerAdvertising,
+  Currency,
+  HostFee,
+  HostSpace,
+  PageQuota,
+  UserQuota,
+  Description,
+  KeyWords,
+  SiteLogHistory,
+  HomeDirectory
+)
+values (
+  @PortalName,
+  @ExpiryDate,
+  0,
+  0,
+  @Currency,
+  @HostFee,
+  @HostSpace,
+  @PageQuota,
+  @UserQuota,
+  @PortalName,
+  @PortalName,
+  @SiteLogHistory,
+  @HomeDirectory
+)
+
+SET @PortalID = lastval()
+
+IF @HomeDirectory = ''
+BEGIN
+	UPDATE {databaseOwner}Portals SET HomeDirectory = 'Portals/' + convert(varchar(10), @PortalID) WHERE PortalID = @PortalID
+END
+
+SELECT @PortalID
+GO
+
+/* Update DeletePortalInfo */
+/***************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"DeletePortalInfo"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"DeletePortalInfo"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"DeletePortalInfo"
+	@PortalId int
+
+AS
+
+/* Delete all the Portal Modules */
+DELETE
+FROM {databaseOwner}Modules
+WHERE PortalId = @PortalId
+
+/* Delete all the Portal Search Items */
+DELETE {databaseOwner}Modules
+FROM  {databaseOwner}Modules 
+	INNER JOIN {databaseOwner}SearchItem ON {databaseOwner}Modules.ModuleID = {databaseOwner}SearchItem.ModuleId
+WHERE	PortalId = @PortalId
+
+/* Delete Portal */
+DELETE
+FROM {databaseOwner}Portals
+WHERE  PortalId = @PortalId
+
+GO
+
+/* Add GetExpiredPortals */
+/*************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetExpiredPortals"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetExpiredPortals"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetExpiredPortals"
+
+AS
+SELECT * FROM {databaseOwner}vw_Portals
+WHERE ExpiryDate < NOW()
+GO
+
+/* Update GetPortal */
+/********************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetPortal"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetPortal"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPortal"
+
+	@PortalId  int
+
+AS
+SELECT *
+FROM {databaseOwner}vw_Portals
+WHERE PortalId = @PortalId
+GO
+
+/* Add GetPortalCount */
+/**********************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetPortalCount"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalCount"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPortalCount"
+
+AS
+SELECT COUNT(*)
+FROM {databaseOwner}Portals
+GO
+
+/* Update GetPortals */
+/*********************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetPortals"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetPortals"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPortals"
+
+AS
+SELECT *
+FROM {databaseOwner}vw_Portals
+ORDER BY PortalName
+GO
+
+/* Add GetPortalsByName */
+/************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetPortalsByName"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalsByName"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPortalsByName"
+    @NameToMatch	varchar(256),
+    @PageIndex			int,
+    @PageSize			int
+AS
+BEGIN
+    -- Set the page bounds
+    DECLARE @PageLowerBound INT
+    DECLARE @PageUpperBound INT
+    SET @PageLowerBound = @PageSize * @PageIndex
+    SET @PageUpperBound = @PageSize - 1 + @PageLowerBound
+
+    -- Create a temp table TO store the select results
+    CREATE TABLE #PageIndexForPortals
+    (
+        IndexId int IDENTITY (0, 1) NOT NULL,
+        PortalId int
+    )
+
+    -- Insert into our temp table
+    INSERT INTO #PageIndexForPortals (PortalId)
+        SELECT PortalId FROM	{databaseOwner}vw_Portals
+        WHERE  PortalName LIKE @NameToMatch
+	    ORDER BY PortalName
+
+    SELECT  *
+    FROM	{databaseOwner}vw_Portals p, 
+			#PageIndexForPortals i
+    WHERE  p.PortalId = i.PortalId
+			AND i.IndexId >= @PageLowerBound AND i.IndexId <= @PageUpperBound
+    ORDER BY p.PortalName
+
+    SELECT  TotalRecords = COUNT(*)
+    FROM    #PageIndexForPortals
+END
+
+GO
+
+/* Update GetPortalByPortalAliasID */
+/***********************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetPortalByPortalAliasID"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalByPortalAliasID"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPortalByPortalAliasID"
+
+	@PortalAliasId  int
+
+AS
+SELECT P.*
+FROM {databaseOwner}vw_Portals P
+	INNER JOIN {databaseOwner}PortalAlias PA ON P.PortalID = PA.PortalID
+WHERE PA.PortalAliasId = @PortalAliasId
+GO
+
+/* Update UpdatePortalInfo */
+/***************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"UpdatePortalInfo"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdatePortalInfo"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdatePortalInfo"
+
+	@PortalId           int,
+	@PortalName         varchar(128),
+	@LogoFile           varchar(50),
+	@FooterText         varchar(100),
+	@ExpiryDate         timestamp,
+	@UserRegistration   int,
+	@BannerAdvertising  int,
+	@Currency           char(3),
+	@AdministratorId    int,
+	@HostFee            numeric(19,4),
+	@HostSpace          int,
+	@PageQuota          int,
+	@UserQuota          int,
+	@PaymentProcessor   varchar(50),
+	@ProcessorUserId    varchar(50),
+	@ProcessorPassword  varchar(50),
+	@Description        varchar(500),
+	@KeyWords           varchar(500),
+	@BackgroundFile     varchar(50),
+	@SiteLogHistory     int,
+	@SplashTabId          int,
+	@HomeTabId          int,
+	@LoginTabId         int,
+	@UserTabId          int,
+	@DefaultLanguage    varchar(10),
+	@TimeZoneOffset	    int,
+	@HomeDirectory		varchar(100)
+
+as
+update {databaseOwner}Portals
+set    PortalName = @PortalName,
+       LogoFile = @LogoFile,
+       FooterText = @FooterText,
+       ExpiryDate = @ExpiryDate,
+       UserRegistration = @UserRegistration,
+       BannerAdvertising = @BannerAdvertising,
+       Currency = @Currency,
+       AdministratorId = @AdministratorId,
+       HostFee = @HostFee,
+       HostSpace = @HostSpace,
+       PageQuota = @PageQuota,
+       UserQuota = @UserQuota,
+       PaymentProcessor = @PaymentProcessor,
+       ProcessorUserId = @ProcessorUserId,
+       ProcessorPassword = @ProcessorPassword,
+       Description = @Description,
+       KeyWords = @KeyWords,
+       BackgroundFile = @BackgroundFile,
+       SiteLogHistory = @SiteLogHistory,
+       SplashTabId = @SplashTabId,
+       HomeTabId = @HomeTabId,
+       LoginTabId = @LoginTabId,
+       UserTabId = @UserTabId,
+       DefaultLanguage = @DefaultLanguage,
+       TimeZoneOffset = @TimeZoneOffset,
+       HomeDirectory = @HomeDirectory
+where  PortalId = @PortalId
+GO
+
+
+/* Add Tabs View */
+/*****************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_Tabs"') and 0 = 1)
+	DROP VIEW {databaseOwner}"vw_Tabs"
+GO
+
+CREATE VIEW {databaseOwner}"vw_Tabs"
+AS
+SELECT     
+	T.TabID, 
+	T.TabOrder, 
+	T.PortalID, 
+	T.TabName, 
+	T.IsVisible, 
+	T.ParentId, 
+	T."Level",
+	CASE WHEN LEFT(LOWER(T.IconFile), 6) = 'fileid' 
+		THEN
+			(SELECT Folder + FileName  
+				FROM {databaseOwner}Files 
+				WHERE 'fileid=' + convert(varchar,{databaseOwner}Files.FileID) = T.IconFile
+			) 
+		ELSE 
+			T.IconFile  
+		END 
+	AS IconFile,
+	T.DisableLink, 
+	T.Title, 
+	T.Description, 
+	T.KeyWords, 
+	T.IsDeleted, 
+	T.SkinSrc, 
+    T.ContainerSrc, 
+    T.TabPath, 
+    T.StartDate, 
+    T.EndDate, 
+	T.URL, 
+    CASE WHEN EXISTS (SELECT 1 FROM {databaseOwner}Tabs T2 WHERE T2.ParentId = T .TabId) THEN 'true' ELSE 'false' END AS 'HasChildren', 
+    T.RefreshInterval, 
+    T.PageHeadText
+FROM {databaseOwner}Tabs AS T 
+
+GO
+
+/* Update GetTabsByParentId */
+/****************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetTabsByParentId"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetTabsByParentId"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabsByParentId"
+
+@ParentId int
+
+AS
+SELECT *
+FROM   {databaseOwner}vw_Tabs
+WHERE  ParentId = @ParentId
+ORDER BY TabOrder
+GO
+
+/* Update GetTabs */
+/******************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetTabs"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetTabs"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabs"
+
+@PortalId int
+
+AS
+SELECT *
+FROM   {databaseOwner}vw_Tabs
+WHERE  PortalId = @PortalId OR (PortalID IS NULL AND @PortalID IS NULL)
+ORDER BY TabOrder, TabName
+GO
+
+/* Update GetTab */
+/*****************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetTab"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetTab"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTab"
+
+@TabId    int
+
+AS
+SELECT *
+FROM   {databaseOwner}vw_Tabs
+WHERE  TabId = @TabId
+GO
+
+/* Update GetAllTabs */
+/*********************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetAllTabs"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetAllTabs"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetAllTabs"
+
+AS
+SELECT *
+FROM   {databaseOwner}vw_Tabs
+ORDER BY TabOrder, TabName
+GO
+
+/* Update GetTabByName */
+/***********************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetTabByName"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetTabByName"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabByName"
+
+@TabName  varchar(50),
+@PortalId int
+
+as
+SELECT *
+FROM   {databaseOwner}vw_Tabs
+where  TabName = @TabName
+and    ((PortalId = @PortalId) or (@PortalId is null AND PortalId is null))
+order by TabID
+
+GO
+
+/* Add GetTabCount */
+/*******************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetTabCount"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetTabCount"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabCount"
+	
+	@PortalId	int
+
+AS
+
+DECLARE @AdminTabId int
+SET @AdminTabId = (SELECT AdminTabId 
+						FROM {databaseOwner}Portals 
+						WHERE PortalID = @PortalID)
+
+SELECT COUNT(*) - 1 
+FROM  {databaseOwner}Tabs
+WHERE (PortalID = @PortalID) 
+	AND (TabID <> @AdminTabId) 
+	AND (ParentId <> @AdminTabId OR ParentId IS NULL)
+GO
+
+
+/* Add Modules View */
+/********************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_Modules"') and 0 = 1)
+	DROP VIEW {databaseOwner}"vw_Modules"
+GO
+
+CREATE VIEW {databaseOwner}"vw_Modules"
+AS
+SELECT	
+	    M.PortalID,
+	    TM.TabId,
+        TM.TabModuleId,
+	    M.ModuleID,
+	    M.ModuleDefID,
+        TM.ModuleOrder,
+        TM.PaneName,
+        M.ModuleTitle,
+        TM.CacheTime,
+        TM.Alignment,
+        TM.Color,
+        TM.Border,
+		CASE WHEN LEFT(LOWER(TM.IconFile), 6) = 'fileid' 
+			THEN
+				(SELECT Folder + FileName  
+					FROM {databaseOwner}Files 
+					WHERE 'fileid=' + convert(varchar,{databaseOwner}Files.FileID) = TM.IconFile
+				) 
+			ELSE 
+				TM.IconFile  
+			END 
+		AS IconFile,
+       M.AllTabs,
+       TM.Visibility,
+       M.IsDeleted,
+       M.Header,
+       M.Footer,
+       M.StartDate,
+       M.EndDate,
+       TM.ContainerSrc,
+       TM.DisplayTitle,
+       TM.DisplayPrint,
+       TM.DisplaySyndicate,
+       M.InheritViewPermissions,
+       DM.*,
+       MC.ModuleControlId,
+       MC.ControlSrc,
+       MC.ControlType,
+       MC.ControlTitle,
+       MC.HelpURL
+FROM   {databaseOwner}ModuleDefinitions AS MD 
+	INNER JOIN {databaseOwner}Modules AS M ON MD.ModuleDefID = M.ModuleDefID 
+	INNER JOIN {databaseOwner}DesktopModules AS DM ON MD.DesktopModuleID = DM.DesktopModuleID 
+	INNER JOIN {databaseOwner}ModuleControls AS MC ON MD.ModuleDefID = MC.ModuleDefID 
+	LEFT OUTER JOIN {databaseOwner}Tabs AS T 
+		INNER JOIN {databaseOwner}TabModules AS TM ON T.TabID = TM.TabID 
+	ON M.ModuleID = TM.ModuleID
+WHERE     (MC.ControlKey IS NULL)
+GO
+
+/* Update GetTabModules */
+/************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetPortalTabModules"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalTabModules"
+GO
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetTabModules"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetTabModules"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabModules"
+
+	@TabId int
+
+AS
+SELECT	* 
+FROM {databaseOwner}vw_Modules
+WHERE  TabId = @TabId
+ORDER BY ModuleOrder
+
+GO
+
+/* Update GetModule */
+/********************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetModule"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetModule"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetModule"
+
+	@ModuleId int,
+	@TabId    int
+	
+AS
+SELECT	* 
+FROM {databaseOwner}vw_Modules
+WHERE   ModuleId = @ModuleId
+AND     (TabId = @TabId or @TabId is null)
+
+GO
+
+/* Update GetModuleByDefinition */
+/********************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetModuleByDefinition"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetModuleByDefinition"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetModuleByDefinition"
+
+	@PortalId int,
+	@FriendlyName varchar(128)
+	
+AS
+SELECT	* 
+FROM {databaseOwner}vw_Modules
+WHERE  ((PortalId = @PortalId) or (PortalId is null and @PortalID is null))
+	AND FriendlyName = @FriendlyName
+	AND IsDeleted = 0
+GO
+
+/* Update GetModules */
+/*********************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetModules"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetModules"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetModules"
+
+	@PortalId int
+	
+AS
+SELECT	* 
+FROM {databaseOwner}vw_Modules
+WHERE  PortalId = @PortalId
+ORDER BY ModuleId
+
+GO
+
+/* Update GetAllModules */
+/************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetAllModules"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetAllModules"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetAllModules"
+
+AS
+SELECT	* 
+FROM {databaseOwner}vw_Modules
+
+GO
+
+/* Update GetAllTabsModules */
+/****************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetAllTabsModules"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetAllTabsModules"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetAllTabsModules"
+
+	@PortalId int,
+	@AllTabs boolean
+
+AS
+SELECT	* 
+FROM {databaseOwner}vw_Modules M
+WHERE  M.PortalId = @PortalId 
+	AND M.AllTabs = @AllTabs
+	AND M.TabmoduleID =(SELECT min(tabmoduleID) 
+		FROM {databaseOwner}tabmodules
+		WHERE ModuleID = M.ModuleID)
+ORDER BY M.ModuleId
+
+GO
+
+/* Update GetModuleSettings */
+/****************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetModuleSettings"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetModuleSettings"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetModuleSettings"
+
+@ModuleId int
+
+AS
+SELECT 
+	SettingName,
+	CASE WHEN LEFT(LOWER({databaseOwner}ModuleSettings.SettingValue), 6) = 'fileid' 
+		THEN
+			(SELECT Folder + FileName  
+				FROM {databaseOwner}Files 
+				WHERE 'fileid=' + convert(varchar,{databaseOwner}Files.FileID) = {databaseOwner}ModuleSettings.SettingValue
+			) 
+		ELSE 
+			{databaseOwner}ModuleSettings.SettingValue  
+		END 
+	AS SettingValue
+FROM {databaseOwner}ModuleSettings 
+WHERE  ModuleId = @ModuleId
+
+GO
+
+/* Update GetModuleSetting */
+/***************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetModuleSetting"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetModuleSetting"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetModuleSetting"
+
+@ModuleId      int,
+@SettingName   varchar(50)
+
+AS
+SELECT 
+	CASE WHEN LEFT(LOWER({databaseOwner}ModuleSettings.SettingValue), 6) = 'fileid' 
+		THEN
+			(SELECT Folder + FileName  
+				FROM {databaseOwner}Files 
+				WHERE 'fileid=' + convert(varchar,{databaseOwner}Files.FileID) = {databaseOwner}ModuleSettings.SettingValue
+			) 
+		ELSE 
+			{databaseOwner}ModuleSettings.SettingValue  
+		END 
+	AS SettingValue
+FROM {databaseOwner}ModuleSettings 
+WHERE  ModuleId = @ModuleId AND SettingName = @SettingName
+
+GO
+
+/* Add GetSkins */
+/****************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetSkins"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetSkins"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetSkins"
+
+@PortalID		int
+
+AS
+SELECT *
+FROM	{databaseOwner}Skins
+WHERE   (PortalID = @PortalID) OR (PortalID is null And @PortalId Is Null)
+GO
+
+/* Add FolderPermissions View */
+/******************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_FolderPermissions"') and 0 = 1)
+	DROP VIEW {databaseOwner}"vw_FolderPermissions"
+GO
+
+CREATE VIEW {databaseOwner}"vw_FolderPermissions"
+AS
+SELECT     
+	FP.FolderPermissionID, 
+	F.FolderID, 
+	F.FolderPath, 
+	P.PermissionID, 
+	FP.RoleID, 
+	CASE FP.RoleID WHEN - 1 THEN 'All Users' WHEN - 2 THEN 'Superuser' WHEN - 3 THEN 'Unauthenticated Users' ELSE R.RoleName END AS 'RoleName',
+	FP.AllowAccess, 
+	P.PermissionCode, 
+	P.PermissionKey, 
+	P.PermissionName, 
+	F.PortalID
+FROM {databaseOwner}FolderPermission AS FP 
+	LEFT OUTER JOIN {databaseOwner}Folders AS F ON FP.FolderID = F.FolderID 
+	LEFT OUTER JOIN {databaseOwner}Permission AS P ON FP.PermissionID = P.PermissionID 
+	LEFT OUTER JOIN {databaseOwner}Roles AS R ON FP.RoleID = R.RoleID
+
+GO
+
+/* Update GetFolderPermissionsByFolderPath */
+/*****************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetFolderPermissionsByFolderPath"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetFolderPermissionsByFolderPath"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFolderPermissionsByFolderPath"
+	
+	@PortalID int,
+	@FolderPath varchar(300), 
+	@PermissionID int
+
+AS
+SELECT *
+FROM {databaseOwner}vw_FolderPermissions
+
+WHERE	((FolderPath = @FolderPath 
+				AND ((PortalID = @PortalID) OR (PortalID IS NULL AND @PortalID IS NULL)))
+			OR (FolderPath IS NULL AND PermissionCode = 'SYSTEM_FOLDER'))
+	AND	(PermissionID = @PermissionID OR @PermissionID = -1)
+GO
+
+/* Update GetFolderPermission */
+/******************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetFolderPermission"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetFolderPermission"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFolderPermission"
+	
+	@FolderPermissionID int
+
+AS
+SELECT *
+FROM {databaseOwner}vw_FolderPermissions
+WHERE FolderPermissionID = @FolderPermissionID
+GO
+
+/* Add ModulePermissions View */
+/******************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_ModulePermissions"') and 0 = 1)
+	DROP VIEW {databaseOwner}"vw_ModulePermissions"
+GO
+
+CREATE VIEW {databaseOwner}"vw_ModulePermissions"
+AS
+SELECT     
+	MP.ModulePermissionID, 
+	MP.ModuleID, 
+	P.PermissionID, 
+	MP.RoleID, 
+    CASE MP.RoleID WHEN - 1 THEN 'All Users' WHEN - 2 THEN 'Superuser' WHEN - 3 THEN 'Unauthenticated Users' ELSE R.RoleName END AS 'RoleName',
+    MP.AllowAccess, 
+    P.PermissionCode, 
+    P.ModuleDefID, 
+    P.PermissionKey, 
+    P.PermissionName 
+FROM {databaseOwner}ModulePermission AS MP 
+	LEFT OUTER JOIN {databaseOwner}Permission AS P ON MP.PermissionID = P.PermissionID 
+	LEFT OUTER JOIN {databaseOwner}Roles AS R ON MP.RoleID = R.RoleID
+GO
+
+/* Update GetModulePermissionsByModuleID */
+/*****************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetModulePermissionsByModuleID"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetModulePermissionsByModuleID"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetModulePermissionsByModuleID"
+	
+	@ModuleID int, 
+	@PermissionID int
+
+AS
+SELECT *
+FROM {databaseOwner}vw_ModulePermissions
+WHERE (@ModuleID = -1 
+			OR ModuleID = @ModuleID
+			OR (ModuleID IS NULL AND PermissionCode = 'SYSTEM_MODULE_DEFINITION')
+		)
+	AND	(PermissionID = @PermissionID OR @PermissionID = -1)
+GO
+
+/* Update GetModulePermissionsByPortal */
+/***************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetModulePermissionsByPortal"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetModulePermissionsByPortal"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetModulePermissionsByPortal"
+	
+	@PortalID int
+
+AS
+SELECT *
+FROM {databaseOwner}vw_ModulePermissions MP
+	INNER JOIN {databaseOwner}Modules AS M ON MP.ModuleID = M.ModuleID 
+WHERE  M.PortalID = @PortalID
+GO
+
+/* Add GetModulePermissionsByTabID */
+/***********************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetModulePermissionsByTabID"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetModulePermissionsByTabID"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetModulePermissionsByTabID"
+	
+	@TabID int
+
+AS
+SELECT *
+FROM {databaseOwner}vw_ModulePermissions MP
+	INNER JOIN {databaseOwner}TabModules TM on MP.ModuleID = TM.ModuleID
+WHERE  TM.TabID = @TabID
+GO
+
+/* Update GetModulePermission */
+/******************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetModulePermission"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetModulePermission"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetModulePermission"
+	
+	@ModulePermissionID int
+
+AS
+SELECT *
+FROM {databaseOwner}vw_ModulePermissions
+WHERE ModulePermissionID = @ModulePermissionID
+GO
+
+/* Add TabPermissions View */
+/******************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_TabPermissions"') and 0 = 1)
+	DROP VIEW {databaseOwner}"vw_TabPermissions"
+GO
+
+CREATE VIEW {databaseOwner}"vw_TabPermissions"
+AS
+SELECT     
+	TP.TabPermissionID, 
+	TP.TabID, 
+	P.PermissionID, 
+	TP.RoleID, 
+    CASE TP.RoleID WHEN - 1 THEN 'All Users' WHEN - 2 THEN 'Superuser' WHEN - 3 THEN 'Unauthenticated Users' ELSE R.RoleName END AS 'RoleName',
+    TP.AllowAccess, 
+    P.PermissionCode, 
+    P.ModuleDefID, 
+    P.PermissionKey, 
+    P.PermissionName,
+    T.PortalId
+FROM {databaseOwner}TabPermission AS TP 
+	INNER JOIN {databaseOwner}Tabs AS T ON TP.TabID = T.TabID	
+	LEFT OUTER JOIN {databaseOwner}Permission AS P ON TP.PermissionID = P.PermissionID 
+	LEFT OUTER JOIN {databaseOwner}Roles AS R ON TP.RoleID = R.RoleID
+GO
+
+/* Update GetTabPermissionsByPortal */
+/************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetTabPermissionsByPortal"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetTabPermissionsByPortal"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabPermissionsByPortal"
+	
+	@PortalID int
+
+AS
+SELECT *
+FROM {databaseOwner}vw_TabPermissions TP
+WHERE 	PortalID = @PortalID OR (PortalId IS NULL AND @PortalId IS NULL)
+GO
+
+/* Update GetTabPermission */
+/***************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetTabPermission"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetTabPermission"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabPermission"
+
+	@TabPermissionID int
+
+AS
+SELECT *
+FROM {databaseOwner}vw_TabPermissions
+WHERE TabPermissionID = @TabPermissionID
+GO
+
+/* GetBannerGroups */
+/*******************/
+	
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetBannerGroups"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetBannerGroups"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetBannerGroups"
+	@PortalId int
+AS
+
+SELECT  GroupName
+FROM {databaseOwner}Banners
+INNER JOIN {databaseOwner}Vendors ON 
+	{databaseOwner}Banners.VendorId = {databaseOwner}Vendors.VendorId
+WHERE ({databaseOwner}Vendors.PortalId = @PortalId) OR 
+	(@PortalId is null and {databaseOwner}Vendors.PortalId is null)
+GROUP BY GroupName
+ORDER BY GroupName
+
+GO
+
+/* Update FindBanners */
+/**********************/
+	
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"FindBanners"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"FindBanners"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"FindBanners"
+	@PortalId     int,
+	@BannerTypeId int,
+	@GroupName    varchar(100)
+
+AS
+SELECT  B.BannerId,
+        B.VendorId,
+        BannerName,
+        URL,
+		CASE WHEN LEFT(LOWER(ImageFile), 6) = 'fileid' 
+			THEN
+				(SELECT Folder + FileName  
+					FROM {databaseOwner}Files 
+					WHERE 'fileid=' + convert(varchar,{databaseOwner}Files.FileID) = ImageFile
+				) 
+			ELSE 
+				ImageFile  
+			END 
+		AS ImageFile,
+        Impressions,
+        CPM,
+        B.Views,
+        B.ClickThroughs,
+        StartDate,
+        EndDate,
+        BannerTypeId,
+        Description,
+        GroupName,
+        Criteria,
+        B.Width,
+        B.Height
+FROM    {databaseOwner}Banners B
+INNER JOIN {databaseOwner}Vendors V ON B.VendorId = V.VendorId
+WHERE   (B.BannerTypeId = @BannerTypeId or @BannerTypeId is null)
+AND     (B.GroupName = @GroupName or @GroupName is null)
+AND     ((V.PortalId = @PortalId) or (@PortalId is null and V.PortalId is null))
+AND     V.Authorized = 1 
+AND     (NOW() <= B.EndDate or B.EndDate is null)
+ORDER BY BannerId
+GO
+
+/* GetEventLog */
+/***************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetEventLog"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetEventLog"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetEventLog
+	@PortalID int,
+	@LogTypeKey varchar(35),
+	@PageSize int,
+	@PageIndex int
+AS
+
+	DECLARE @PageLowerBound int
+	DECLARE @PageUpperBound int
+	-- Set the page bounds
+	SET @PageLowerBound = @PageSize * @PageIndex
+	SET @PageUpperBound = @PageLowerBound + @PageSize + 1
+
+	CREATE TABLE #PageIndex 
+	(
+		IndexID		integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+		LogGUID	varchar(36) COLLATE database_default
+	)
+
+	INSERT INTO #PageIndex (LogGUID)
+	SELECT {databaseOwner}EventLog.LogGUID
+	FROM {databaseOwner}EventLog
+	INNER JOIN {databaseOwner}EventLogConfig
+		ON {databaseOwner}EventLog.LogConfigID = {databaseOwner}EventLogConfig.ID
+	WHERE (LogPortalID = @PortalID or @PortalID IS NULL)
+		AND ({databaseOwner}EventLog.LogTypeKey = @LogTypeKey or @LogTypeKey IS NULL)
+	ORDER BY LogCreateDate DESC
+
+
+	SELECT {databaseOwner}EventLog.*
+	FROM {databaseOwner}EventLog
+	INNER JOIN {databaseOwner}EventLogConfig
+		ON {databaseOwner}EventLog.LogConfigID = {databaseOwner}EventLogConfig.ID
+	INNER JOIN #PageIndex PageIndex
+		ON {databaseOwner}EventLog.LogGUID = PageIndex.LogGUID
+	WHERE PageIndex.IndexID			> @PageLowerBound	
+		AND	PageIndex.IndexID			< @PageUpperBound	
+	ORDER BY
+		PageIndex.IndexID	
+
+	SELECT COUNT(*) as TotalRecords
+	FROM #PageIndex
+GO
+
+
+/* Move Export Portal Template Module Control to be a "sub-control" of portals */
+/*******************************************************************************/
+
+DECLARE @PortalsModuleDefID int
+SET @PortalsModuleDefID = (SELECT ModuleDefID FROM {databaseOwner}ModuleDefinitions WHERE FriendlyName = 'Portals')
+
+DECLARE @TemplateModuleDefID int
+SET @TemplateModuleDefID = (SELECT ModuleDefID FROM {databaseOwner}ModuleDefinitions WHERE FriendlyName = 'Export Template')
+
+UPDATE {databaseOwner}ModuleControls
+	SET ControlKey = 'Template',
+	    ModuleDefID = @PortalsModuleDefID
+	WHERE ModuleDefID = @TemplateModuleDefID
+	    
+DELETE {databaseOwner}DesktopModules
+    WHERE ModuleName = 'Template'
+    
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

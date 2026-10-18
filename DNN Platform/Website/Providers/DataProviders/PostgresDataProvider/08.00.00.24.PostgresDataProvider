@@ -1,0 +1,93 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* DNN-7198 */
+IF  EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"Roles"') AND name = N'IX_Roles_RoleID_Status')
+	DROP INDEX "IX_Roles_RoleID_Status" ON {databaseOwner}"Roles" 
+GO
+
+CREATE UNIQUE NONCLUSTERED INDEX "IX_Roles_RoleID_Status" ON {databaseOwner}"Roles"
+(
+	 "RoleID" ASC,
+	 "Status" ASC
+)
+	INCLUDE ( 
+	"PortalID",
+	"RoleName",
+	"Description",
+	"ServiceFee",
+	"BillingFrequency",
+	"TrialPeriod",
+	"TrialFrequency",
+	"BillingPeriod",
+	"TrialFee",
+	"IsPublic",
+	"AutoAssignment",
+	"RoleGroupID",
+	"RSVPCode",
+	"IconFile",
+	"SecurityMode") 
+GO
+
+IF  EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"UserRoles"') AND name = N'IX_UserRoles_RoleID_UserID')
+	DROP INDEX "IX_UserRoles_RoleID_UserID" ON {databaseOwner}"UserRoles"
+GO
+
+
+CREATE UNIQUE NONCLUSTERED INDEX "IX_UserRoles_RoleID_UserID" ON {databaseOwner}"UserRoles"
+(
+	 "RoleID" ASC,
+	 "UserID" ASC
+)
+INCLUDE ( 
+	"UserRoleID",
+	"ExpiryDate",
+	"IsTrialUsed",
+	"EffectiveDate",
+	"CreatedByUserID",
+	"CreatedOnDate",
+	"LastModifiedByUserID",
+	"LastModifiedOnDate",
+	"Status",
+	"IsOwner")
+GO
+
+IF  EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"Users"') AND name = N'IX_Users_UserName_UserID')
+	DROP INDEX "IX_Users_UserName_UserID" ON {databaseOwner}"Users" 
+GO
+
+CREATE UNIQUE NONCLUSTERED INDEX "IX_Users_UserName_UserID" ON {databaseOwner}"Users"
+(
+	"Username" ASC,
+	"UserID" ASC
+)
+INCLUDE ( 
+	"FirstName",
+	"LastName",
+	"IsSuperUser",
+	"AffiliateId",
+	"Email",
+	"DisplayName",
+	"UpdatePassword",
+	"LastIPAddress",
+	"IsDeleted",
+	"CreatedByUserID",
+	"CreatedOnDate",
+	"LastModifiedByUserID",
+	"LastModifiedOnDate",
+	"PasswordResetToken",
+	"PasswordResetExpiration")
+GO
+

@@ -1,0 +1,160 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/****************************************************************
+ * SPROC: GetFoldersByPermission
+ ****************************************************************/
+IF (to_regclass(N'{databaseOwner}"GetFoldersByPermissions"') IS NOT NULL)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetFoldersByPermissions"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFoldersByPermissions"
+	@PortalID int,
+	@Permissions varchar(300),
+	@UserID int,
+	@FolderID int,
+	@FolderPath varchar(300)
+
+AS
+	DECLARE @IsSuperUser boolean = 0
+	DECLARE @IsAdmin boolean = 0
+	DECLARE @ReadID int = 0
+	DECLARE @WriteID int = 0
+	DECLARE @BrowseID int = 0
+	DECLARE @AddID int = 0
+	
+	--Define NULL 
+	SELECT	 @PortalID = COALESCE(@PortalID, -1)
+			,@Permissions = COALESCE(@Permissions, N'')
+			,@UserID = COALESCE(@UserID, -1)
+			,@FolderID = COALESCE(@FolderID, -1)
+			,@FolderPath = COALESCE(@FolderPath, N'')
+
+	--Determine Admin or SuperUser
+	IF @UserID > 0
+	BEGIN
+		SELECT @IsSuperUser = IsSuperUser FROM {databaseOwner}"Users" WHERE UserId = @UserId
+		SELECT @IsAdmin = CASE WHEN @IsSuperUser = 1 THEN 1 -- superusers are the portal admin
+							WHEN @PortalID = -1 THEN 0 -- only superusers may access host files
+							WHEN {databaseOwner}"UserIsInRole"(@UserId, {databaseOwner}"AdministratorRoleId"(@PortalId)) = 1 THEN 1
+						  END
+	END;
+
+	IF (@PortalID = -1 AND @IsSuperUser = 1) OR (@IsAdmin = 1)
+		BEGIN
+			--Retrieve All Folders
+			SELECT "FolderID"
+			  ,"PortalID"
+			  ,"FolderPath"
+			  ,"StorageLocation"
+			  ,"IsProtected"
+			  ,"IsCached"
+			  ,"LastUpdated"
+			  ,"CreatedByUserID"
+			  ,"CreatedOnDate"
+			  ,"LastModifiedByUserID"
+			  ,"LastModifiedOnDate"
+			  ,"UniqueId"
+			  ,"VersionGuid"
+			  ,"FolderMappingID"
+			  ,"ParentID"
+			  ,"IsVersioned"
+			  ,"WorkflowID"
+			  ,"MappedPath"
+			FROM {databaseOwner}"Folders"
+			WHERE COALESCE(PortalID, -1) = @PortalId
+			   AND (FolderID = @FolderID OR (@FolderID = -1))
+			   AND (FolderPath = @FolderPath OR (@FolderPath = N''))
+			ORDER BY PortalID, FolderPath
+			OPTION (OPTIMIZE FOR (@PortalID UNKNOWN));
+		END
+	ELSE
+		BEGIN			
+			--Retrieve Permission Ids
+			IF @Permissions LIKE '%WRITE%' SELECT /* TOP 1 -> add LIMIT */ @WriteID = PermissionID FROM {databaseOwner}"Permission" WHERE PermissionCode = 'SYSTEM_FOLDER' AND ModuleDefId = -1 AND PermissionKey = 'WRITE';
+			IF @Permissions LIKE '%READ%' SELECT /* TOP 1 -> add LIMIT */ @ReadID = PermissionID FROM {databaseOwner}"Permission" WHERE PermissionCode = 'SYSTEM_FOLDER' AND ModuleDefId = -1 AND PermissionKey = 'READ';
+			IF @Permissions LIKE '%BROWSE%' SELECT /* TOP 1 -> add LIMIT */ @BrowseID = PermissionID FROM {databaseOwner}"Permission" WHERE PermissionCode = 'SYSTEM_FOLDER' AND ModuleDefId = -1 AND PermissionKey = 'BROWSE';
+			IF @Permissions LIKE '%ADD%' SELECT /* TOP 1 -> add LIMIT */ @AddID = PermissionID FROM {databaseOwner}"Permission" WHERE PermissionCode = 'SYSTEM_FOLDER' AND ModuleDefId = -1 AND PermissionKey = 'ADD';
+
+			--Retreive Folders by User Roles
+			WITH UserPortalRoles AS (
+				SELECT RoleID
+				FROM {databaseOwner}"vw_UserRoles"
+				WHERE PortalID = @PortalID
+					AND UserID = @UserID
+					AND COALESCE(EffectiveDate, NOW()) <= NOW()
+					AND COALESCE(ExpiryDate, NOW()) >= NOW()
+				UNION (SELECT -1)
+				UNION (SELECT -3 WHERE @UserID <= 0))
+			SELECT "FolderID"
+				  ,"PortalID"
+				  ,"FolderPath"
+				  ,"StorageLocation"
+				  ,"IsProtected"
+				  ,"IsCached"
+				  ,"LastUpdated"
+				  ,"CreatedByUserID"
+				  ,"CreatedOnDate"
+				  ,"LastModifiedByUserID"
+				  ,"LastModifiedOnDate"
+				  ,"UniqueId"
+				  ,"VersionGuid"
+				  ,"FolderMappingID"
+				  ,"ParentID"
+				  ,"IsVersioned"
+				  ,"WorkflowID"
+				  ,"MappedPath"
+			FROM {databaseOwner}"Folders"
+			WHERE (COALESCE(PortalID, -1) = @PortalId)
+				AND (FolderPath = @FolderPath OR @FolderPath = N'')
+				AND (FolderID   = @FolderID   OR @FolderID = -1)
+				AND FolderID IN -- granted folders
+					(SELECT P.FolderID FROM {databaseOwner}"FolderPermission" P
+					 LEFT JOIN UserPortalRoles R ON P.RoleID = R.RoleID
+					 WHERE (P.UserID = @UserID OR (R.RoleID IS NOT NULL))
+						AND PermissionID IN (@AddID, @ReadID, @BrowseID, @WriteID)
+						AND AllowAccess = 1
+					 GROUP BY P.FolderID)
+				AND NOT FolderId IN -- denied folders
+					(SELECT P.FolderID FROM {databaseOwner}"FolderPermission" P
+                     LEFT JOIN UserPortalRoles R ON P.RoleID = R.RoleID
+					 WHERE (P.UserID = @UserID OR (R.RoleID IS NOT NULL))
+						AND PermissionID IN (@AddID, @ReadID, @BrowseID, @WriteID)
+						AND AllowAccess = 0
+					 GROUP BY P.FolderID)
+         ORDER BY PortalID, FolderPath
+         OPTION (OPTIMIZE FOR (@FolderPath Unknown, @FolderID Unknown, @UserID Unknown));
+		END
+GO 
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}OutputCacheAddItem') AND type in (N'P', N'PC'))
+DROP FUNCTION IF EXISTS {databaseOwner}OutputCacheAddItem
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"OutputCacheAddItem"
+  @ItemId     Int,
+	@CacheKey   VarChar ( 36),
+	@Data	    text,
+	@Expiration timestamp
+AS
+BEGIN
+	IF NOT EXISTS (SELECT CacheKey from {databaseOwner}OutputCache where CacheKey = @CacheKey)
+		begin
+		    INSERT INTO dbo.OutputCache
+				(ItemId, 
+				CacheKey, 
+				Data, 
+				Expiration
+				) VALUES 
+				(@ItemId, 
+				@CacheKey, 
+				@Data, 
+				@Expiration
+				)
+		end
+	ELSE UPDATE {databaseOwner}OutputCache Set Data = @Data, Expiration = @Expiration Where CacheKey = @CacheKey
+END
+
+GO

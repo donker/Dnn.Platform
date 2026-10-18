@@ -1,0 +1,111 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+
+/* Fix bug 18705: re-create FolderPermission's foreign key to Users with ON DELETE CASCADE */
+/*******************************************************************************************/
+
+ALTER TABLE {databaseOwner}"FolderPermission" DROP CONSTRAINT "FK_FolderPermissionUsers"
+GO
+
+ALTER TABLE {databaseOwner}"FolderPermission" 
+	ADD CONSTRAINT "FK_FolderPermissionUsers" FOREIGN KEY ("UserID") REFERENCES {databaseOwner}"Users" ("UserID") ON DELETE CASCADE
+GO
+
+/* Fix bug 18799: SI:Unable to insert images in an HTML module using the media manager */
+/***************************************************************************************/
+
+IF EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_Users"') AND 0 = 1)
+	DROP VIEW {databaseOwner}"vw_Users"
+GO
+
+CREATE VIEW {databaseOwner}"vw_Users"
+
+AS
+	SELECT DISTINCT 
+		U.UserID, 
+		(CASE WHEN IsSuperUser = 1 THEN NULL ELSE UP.PortalId END) AS PortalId, 
+		U.Username, 
+		U.FirstName, 
+		U.LastName, 
+		U.DisplayName, 
+		U.IsSuperUser, 
+        U.Email, 
+		U.AffiliateId, 
+		U.UpdatePassword, 
+		UP.Authorised, 
+		(CASE WHEN UP.PortalId IS NULL THEN U.IsDeleted ELSE UP.IsDeleted END) AS IsDeleted, 
+        UP.RefreshRoles, 
+		U.LastIPAddress, 
+		U.CreatedByUserID, 
+		U.CreatedOnDate, 
+		U.LastModifiedByUserID, 
+		U.LastModifiedOnDate
+	FROM  {databaseOwner}Users AS U LEFT OUTER JOIN
+		{databaseOwner}UserPortals AS UP ON U.UserID = UP.UserId
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetUserByUsername"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetUserByUsername"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUserByUsername"
+
+	@PortalID int,
+	@Username varchar(100)
+
+AS
+	SELECT * FROM {databaseOwner}vw_Users
+	WHERE  Username = @Username
+		AND  ((@PortalId IS NULL) OR (PortalId = @PortalID) OR IsSuperUser = 1)
+GO
+
+/* Add RemoveUser Procedure */
+/****************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"RemoveUser"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"RemoveUser"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"RemoveUser" 
+	@UserID		int,
+	@PortalID   int
+AS
+	IF @PortalID IS NULL
+		BEGIN
+			-- Delete SuperUser
+			DELETE FROM {databaseOwner}Users
+				WHERE  UserId = @UserID
+		END
+	ELSE
+		BEGIN
+			-- Remove User from Portal			
+			DELETE FROM {databaseOwner}UserPortals
+				WHERE  UserId = @UserID
+                 AND PortalId = @PortalID
+			IF NOT EXISTS (SELECT 1 FROM {databaseOwner}UserPortals WHERE  UserId = @UserID) 
+				-- Delete User (but not if SuperUser)
+				BEGIN
+					DELETE FROM {databaseOwner}Users
+						WHERE  UserId = @UserID
+							AND IsSuperUser = 0
+				END								
+		END
+
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

@@ -1,0 +1,105 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/* DNN-7190 */
+/************/
+
+IF to_regclass(N'{databaseOwner}"AddEventLog"', N'P') IS NOT NULL
+	DROP FUNCTION IF EXISTS {databaseOwner}AddEventLog
+GO
+
+CREATE OR REPLACE FUNCTION  {databaseOwner}AddEventLog
+	@LogGUID varchar(36),
+	@LogTypeKey varchar(35),
+	@LogUserID int,
+	@LogUserName varchar(50),
+	@LogPortalID int,
+	@LogPortalName varchar(100),
+	@LogCreateDate timestamp,
+	@LogServerName varchar(50),
+	@LogProperties text,
+	@LogConfigID int,
+	@ExceptionHash varchar(100) = NULL,
+	@NotificationActive boolean = 0
+AS
+BEGIN
+	DECLARE @LogEventID bigint
+
+	INSERT INTO  {databaseOwner}"EventLog"
+		(LogGUID,
+		LogTypeKey,
+		LogUserID,
+		LogUserName,
+		LogPortalID,
+		LogPortalName,
+		LogCreateDate,
+		LogServerName,
+		LogProperties,
+		LogConfigID,
+		ExceptionHash)
+	VALUES
+		(@LogGUID,
+		@LogTypeKey,
+		@LogUserID,
+		@LogUserName,
+		@LogPortalID,
+		@LogPortalName,
+		@LogCreateDate,
+		@LogServerName,
+		@LogProperties,
+		@LogConfigID,
+		@ExceptionHash)
+
+	SELECT @LogEventID = lastval()
+
+	IF @NotificationActive=1
+	BEGIN
+
+		DECLARE @NotificationThreshold boolean
+		DECLARE @ThresholdQueue int
+		DECLARE @NotificationThresholdTime int
+		DECLARE @NotificationThresholdTimeType int
+		DECLARE @MinDateTime timestamp
+		DECLARE @CurrentDateTime timestamp
+
+		SET @CurrentDateTime = NOW()
+
+		SELECT /* TOP 1 -> add LIMIT */ @NotificationThreshold = NotificationThreshold,
+			@NotificationThresholdTime = NotificationThresholdTime,
+			@NotificationThresholdTimeType = NotificationThresholdTimeType,
+			@MinDateTime = 
+				CASE
+					 --seconds
+					WHEN NotificationThresholdTimeType=1 THEN DateAdd(second, NotificationThresholdTime * -1, @CurrentDateTime)
+					--minutes
+					WHEN NotificationThresholdTimeType=2  THEN DateAdd(minute, NotificationThresholdTime * -1, @CurrentDateTime)
+					--hours
+					WHEN NotificationThresholdTimeType=3  THEN DateAdd(Hour, NotificationThresholdTime * -1, @CurrentDateTime)
+					--days
+					WHEN NotificationThresholdTimeType=4  THEN DateAdd(Day, NotificationThresholdTime * -1, @CurrentDateTime)
+				END
+		FROM  {databaseOwner}"EventLogConfig"
+		WHERE ID = @LogConfigID
+
+		SELECT @ThresholdQueue = COUNT(*)
+		FROM  {databaseOwner}"EventLog" el
+			INNER JOIN  {databaseOwner}"EventLogConfig" elc
+				ON  el.LogConfigID =  elc.ID
+		WHERE LogCreateDate > @MinDateTime
+
+		IF @ThresholdQueue >= @NotificationThreshold
+		BEGIN
+			UPDATE  {databaseOwner}"EventLog"
+			SET LogNotificationPending = 1 
+			WHERE LogConfigID = @LogConfigID
+				AND LogNotificationPending IS NULL		
+				AND LogCreateDate > @MinDateTime
+		END
+
+	END
+ 
+	SELECT @LogEventID
+END
+GO

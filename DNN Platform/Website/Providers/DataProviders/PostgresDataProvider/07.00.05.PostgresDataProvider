@@ -1,0 +1,677 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/***** Fix bug 25350: update the icon to new file name. *****/
+UPDATE {databaseOwner}"Packages"
+	SET IconFile = CASE IconFile
+						WHEN '~/DesktopModules/Admin/Authentication/authentication.gif' THEN '~/DesktopModules/Admin/Authentication/authentication.png'
+						WHEN '~/DesktopModules/Admin/Banners/banners.gif' THEN '~/DesktopModules/Admin/Banners/banners.png'
+						WHEN '~/DesktopModules/Admin/Console/console.gif' THEN '~/DesktopModules/Admin/Console/console.png'
+						WHEN '~/DesktopModules/Admin/ContentList/contentList.gif' THEN '~/DesktopModules/Admin/ContentList/contentList.png'
+						WHEN '~/DesktopModules/Admin/ViewProfile/viewProfile.gif' THEN '~/DesktopModules/Admin/ViewProfile/viewProfile.png'
+						ELSE IconFile
+					END
+GO
+
+/***** Fix bug 24110: add primary key on the temp table. *****/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetFoldersByPermissions"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetFoldersByPermissions
+GO
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFoldersByPermissions" 
+	@PortalID int,
+	@Permissions varchar(300),
+	@UserID int,
+	@FolderID int,
+	@FolderPath varchar(300)
+
+AS
+	DECLARE @IsSuperUser boolean
+	DECLARE @Admin boolean
+	DECLARE @Read INT
+	DECLARE @Write INT
+	DECLARE @Browse INT
+	DECLARE @Add INT
+
+	--Determine Admin or SuperUser
+	IF @UserId IN (SELECT UserId FROM {databaseOwner}UserRoles WHERE RoleId IN (SELECT RoleId FROM {databaseOwner}Roles WHERE PortalId = @PortalId AND RoleName = 'Administrators')) BEGIN SET @Admin = 1 END;
+	SELECT @IsSuperUser = IsSuperUser FROM {databaseOwner}Users WHERE UserId = @UserId;
+
+	--Retrieve Permission Ids
+	IF @Permissions LIKE '%READ%' BEGIN SELECT /* TOP 1 -> add LIMIT */ @Read = PermissionID FROM {databaseOwner}Permission WHERE PermissionCode = 'SYSTEM_FOLDER' AND PermissionKey = 'READ' END;
+	IF @Permissions LIKE '%WRITE%' BEGIN SELECT /* TOP 1 -> add LIMIT */ @Write = PermissionID FROM {databaseOwner}Permission WHERE PermissionCode = 'SYSTEM_FOLDER' AND PermissionKey = 'WRITE' END;
+	IF @Permissions LIKE '%BROWSE%' BEGIN SELECT /* TOP 1 -> add LIMIT */ @Browse = PermissionID FROM {databaseOwner}Permission WHERE PermissionCode = 'SYSTEM_FOLDER' AND PermissionKey = 'BROWSE' END;
+	IF @Permissions LIKE '%ADD%' BEGIN SELECT /* TOP 1 -> add LIMIT */ @Add = PermissionID FROM {databaseOwner}Permission WHERE PermissionCode = 'SYSTEM_FOLDER' AND PermissionKey = 'ADD' END;
+
+	IF @PortalID IS NULL
+		BEGIN
+			SELECT DISTINCT F.*
+			FROM {databaseOwner}Folders F
+			WHERE F.PortalID IS NULL
+				AND (F.FolderID = @FolderID OR @FolderID = -1)
+				AND (F.FolderPath = @FolderPath OR @FolderPath = '')
+		  
+			 ORDER BY F.FolderPath
+		END
+	ELSE
+		BEGIN
+			CREATE TABLE #Skip_Folders(folderid INT PRIMARY KEY(folderid))
+			INSERT INTO #Skip_Folders
+				 SELECT DISTINCT folderid FROM {databaseOwner}FolderPermission FP
+									JOIN {databaseOwner}Permission P ON FP.PermissionID = P.PermissionID
+									WHERE
+										((P.PermissionKey = 'WRITE' OR @IsSuperUser=1 OR @Admin=1) OR
+										FP.PermissionID = CASE WHEN @Read > 0 THEN @Read END OR
+										FP.PermissionID = CASE WHEN @Write > 0 THEN @Write END OR
+										FP.PermissionID = CASE WHEN @Browse > 0 THEN @Browse END OR
+										FP.PermissionID = CASE WHEN @Add > 0 THEN @Add END)
+										AND FP.FolderID NOT IN (SELECT DISTINCT folderid FROM {databaseOwner}FolderPermission WHERE allowaccess=0 AND (userid=@UserId OR roleid=-1 OR roleid IN (SELECT roleid FROM {databaseOwner}UserRoles WHERE UserID=@UserId)))		
+
+			SELECT DISTINCT F.*
+			FROM {databaseOwner}Folders F
+				JOIN {databaseOwner}FolderPermission FP ON F.FolderId = FP.FolderID
+				JOIN {databaseOwner}Permission P ON FP.PermissionID = P.PermissionID
+				JOIN {databaseOwner}UserRoles UR ON UR.RoleID = FP.RoleID
+				JOIN {databaseOwner}Users U ON U.UserId = UR.UserId
+				JOIN #Skip_Folders sf ON sf.folderid=f.folderid 
+			WHERE ((F.PortalID = @PortalID) OR (F.PortalID IS NULL AND @PortalID IS NULL))
+				AND (F.FolderID = @FolderID OR @FolderID = -1)
+				AND (F.FolderPath = @FolderPath OR @FolderPath = '')
+				AND 
+					((P.PermissionKey = 'WRITE' OR @IsSuperUser=1 OR @Admin=1) OR
+						FP.PermissionID = CASE WHEN @Read > 0 THEN @Read END OR
+						FP.PermissionID = CASE WHEN @Write > 0 THEN @Write END OR
+						FP.PermissionID = CASE WHEN @Browse > 0 THEN @Browse END OR
+						FP.PermissionID = CASE WHEN @Add > 0 THEN @Add END)
+				AND FP.AllowAccess = 1
+			 ORDER BY F.FolderPath
+
+			 DROP TABLE #Skip_Folders
+		END
+GO
+
+/***** Fix bug 25446: update sp Dashboard_GetDbBackups. *****/
+IF (EXISTS (SELECT name FROM sysobjects WHERE (name = N'Dashboard_GetDbBackups') AND (type = 'P')))
+	DROP FUNCTION IF EXISTS {databaseOwner}Dashboard_GetDbBackups
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}Dashboard_GetDbBackups
+AS
+	DECLARE @ProductEdition INT
+	SET @ProductEdition = CAST(ServerProperty('EngineEdition') as INT)
+
+	IF (@ProductEdition = 5) --Check for SQL Azure
+	BEGIN
+		SELECT      
+			'Unsupported' as name, 
+			NULL as StartDate, 
+			NULL as FinishDate, 
+			0 as size, 
+			NULL as database_name, 
+			'UNKNOWN' as BackupType
+	END
+	ELSE
+	BEGIN
+		EXEC('SELECT /* TOP 20 -> add LIMIT */     
+				name, 
+				backup_start_date as StartDate, 
+				backup_finish_date as FinishDate, 
+				backup_size/1024 as size, 
+				database_name, 
+				CASE type
+					WHEN ''D'' THEN ''Database''
+					WHEN ''I'' THEN ''Differential database''
+					WHEN ''L'' THEN ''Log''
+					WHEN ''F'' THEN ''File or filegroup''
+					WHEN ''G'' THEN ''Differential file''
+					WHEN ''P'' THEN ''Partial''
+					WHEN ''Q'' THEN ''Differential partial''
+				END AS BackupType
+				FROM         
+				msdb..backupset
+				WHERE
+				database_name = DB_NAME() 
+				ORDER BY backup_start_date DESC')
+	END
+GO
+
+/***** Fix bug 25444: update sp Dashboard_GetDbFileInfo. *****/
+IF (EXISTS (SELECT name FROM sysobjects WHERE (name = N'Dashboard_GetDbFileInfo') AND (type = 'P')))
+	DROP FUNCTION IF EXISTS {databaseOwner}Dashboard_GetDbFileInfo
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}Dashboard_GetDbFileInfo
+AS
+	DECLARE @ProductEdition INT
+	SET @ProductEdition = CAST(ServerProperty('EngineEdition') as INT)
+
+	IF (@ProductEdition = 5) --Check for SQL Azure
+	BEGIN
+		SELECT 
+			'UNKNOWN' as FileType,
+			'UNKNOWN' as Name,
+			0 as Size,
+			'UNKOWN' as filename
+	END
+	ELSE
+	BEGIN
+		SELECT 
+			CASE LOWER(RIGHT(filename,3))
+				WHEN 'mdf' THEN 'DATA'
+				WHEN 'ldf' THEN 'LOG'
+				ELSE 'UNKNOWN'
+			END as FileType,
+			Name,
+			size*8 AS Size,
+			filename
+		FROM sysfiles
+	END
+GO
+
+
+/*** Fix bug DNN-24186 - Member Directory Sorting Error 7.0 RC ***/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetUsersAdvancedSearch"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetUsersAdvancedSearch"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUsersAdvancedSearch" 
+(
+    @PortalID int,                          -- portal                
+    @UserId int,                            -- for determining correct visibility permissions
+    @FilterUserId int,                      -- for filtering relationships on    
+    @FilterRoleId int,                      -- for filtering by roles
+    @RelationshipTypeId int,                -- for filtering by relationships
+    @IsAdmin boolean,                           -- determines visibility
+    @PageSize int,                          -- page size
+    @PageIndex int,                         -- 0 based page index
+    @SortBy varchar(100),                  -- sort field
+    @SortAscending boolean,                     -- sort flag indicating whether sort is asc or desc
+    @PropertyNames text,           -- list of property names to filter
+    @PropertyValues text           -- list of property values to filter
+)
+AS
+    -- Setup Top XX
+    DECLARE @topSql varchar(20) SET @topSql = ''
+    IF @PageSize > -1 BEGIN SET @topSql = ' TOP ' + CONVERT(varchar(20), @PageSize) END
+                
+    -- Setup Specific Page
+    DECLARE @minRowNumberSql varchar(20) SET @minRowNumberSql =  CONVERT(varchar(20), ((@PageIndex * @PageSize) + 1))
+    -- Setup Pivot Field List
+    DECLARE @pivotSql text SELECT @pivotSql = {databaseOwner}GetProfileFieldSql(@PortalID, '')
+
+    -- Get User specific columns
+    DECLARE @UserColumns TABLE(ColumnName varchar(100))
+    INSERT INTO @UserColumns SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'vw_Users'
+
+    -- Lists Filters names and values into tables
+    DECLARE @PropertyNamesTable TABLE (RowNumber INT, RowValue text)
+    DECLARE @PropertyValuesTable TABLE (RowNumber INT, RowValue text)
+    INSERT INTO @PropertyNamesTable SELECT * FROM {databaseOwner}ConvertListToTable(',', @PropertyNames)                      
+    INSERT INTO @PropertyValuesTable SELECT * FROM {databaseOwner}ConvertListToTable(',', @PropertyValues)
+                
+    -- Gets filters that are on the User rather than Profile Properties
+    DECLARE @UserFiltersTable TABLE (RowNumber Int, RowValue text)
+    INSERT INTO @UserFiltersTable SELECT * FROM {databaseOwner}ConvertListToTable(',',@PropertyNames) WHERE RowValue IN (SELECT * FROM @UserColumns)
+
+
+    DECLARE @sql text SET @sql = ''
+    DECLARE @filterSql textSET @filterSql = ''
+
+    -- ///////////////////////////////////////////////////
+    -- FILTERING by PROFILE PROPERTY or USER PROPERTY
+    -- ///////////////////////////////////////////////////
+    --IF @PropertyNames IS NOT NULL AND @PropertyNames <> ''
+    IF ((SELECT COUNT(*) FROM @PropertyNamesTable) > 0) AND ((SELECT COUNT(*) FROM @PropertyValuesTable)> 0) 
+	    BEGIN
+            DECLARE @propertyFilter text
+            DECLARE @userFilter text
+            DECLARE @userFilterJoin text SET @userFilterJoin = ''
+            DECLARE @profilePropertyCount INT
+            DECLARE @userFilterCount INT
+            DECLARE @propertyAndUserFilter varchar(10) SET @propertyAndUserFilter = ''
+            DECLARE @groupBy varchar(300)
+
+            -- Filters on Profile Properties    
+            ;WITH CTE_PropertyNames(RowNumber, RowValue) AS
+            (              SELECT * FROM @PropertyNamesTable
+                            WHERE RowValue NOT IN (SELECT ColumnName FROM @UserColumns)),
+            CTE_PropertyValues(RowNumber, RowValue) AS
+            (              SELECT * FROM @PropertyValuesTable
+                            WHERE RowValue NOT IN (SELECT ColumnName FROM @UserColumns))
+
+            SELECT @propertyFilter = COALESCE(@propertyFilter + ' OR ' , ' ') 
+                                        + ' (PropertyName=''' + N.RowValue 
+                                        + ''' AND ((PropertyValue LIKE ''' + V.RowValue +'%'') OR (PropertyValue LIKE ''% ' + V.RowValue +'%'')))'
+            FROM CTE_PropertyNames AS N INNER JOIN CTE_PropertyValues AS V ON N.RowNumber = V.RowNumber
+                                
+            -- Filters on User Property                           
+            SELECT @userFilter = COALESCE(@userFilter + ' AND ', ' ')  
+										+ ' ((u.' + N.RowValue + ' LIKE ''' + V.RowValue +'%'') OR (u.' + N.RowValue + ' LIKE ''% ' + V.RowValue +'%'')) '
+            FROM @UserFiltersTable AS N  INNER JOIN @PropertyValuesTable AS V ON N.RowNumber = V.RowNumber
+                                
+            SELECT @userFilterCount = COUNT(*) FROM @UserFiltersTable
+            IF @userFilterCount > 0 BEGIN SET @userFilterJoin = ' INNER JOIN vw_Users u ON u.UserId = p.UserId ' END
+
+            -- Determining the Group By Clause -- dependant on types of filters used
+            SELECT @profilePropertyCount = COUNT(*) FROM {databaseOwner}ConvertListToTable(',', @PropertyNames)
+            WHERE RowValue IN (SELECT PropertyName FROM ProfilePropertyDefinition WHERE PortalID = @PortalId)
+            AND RowValue NOT IN (SELECT ColumnName FROM @UserColumns)
+
+            IF @profilePropertyCount > 0
+                BEGIN SET @groupBy = ' GROUP BY p.UserId HAVING COUNT(*) = ' + CONVERT(varchar(20),@profilePropertyCount ) END
+            ELSE
+                BEGIN SET @groupBy = ' GROUP BY p.UserId HAVING COUNT(*) > 0 '     END
+
+            IF ( @profilePropertyCount > 0 AND @userFilterCount > 0)
+            BEGIN SET @propertyAndUserFilter = ' AND ' END
+
+            -- CREATE FINAL FILTER
+            SET @filterSql = ' DECLARE @MatchingUsers TABLE (UserID INT, Occurrances INT) INSERT INTO @MatchingUsers SELECT p.UserID, COUNT(*) AS occurances ' 
+                                        + ' FROM {databaseOwner}vw_profile p ' + @userFilterJoin
+                                        + ' WHERE ' + COALESCE(' ( ' + @propertyFilter + ') ', ' ') + @propertyAndUserFilter + COALESCE(@userFilter, ' ') 
+										+ ' AND ((Visibility = 0) OR (Visibility = 1 AND ' + CONVERT(varchar(20), @UserId) + ' > 0) OR (Visibility = 2 AND ' + CONVERT(varchar(20), @IsAdmin) + ' = 1))' 
+                                        + @groupBy
+		END
+
+        -- ///////////////////////////////////////////////////      
+        -- SETUP ROLE AND RELATIONSHIP FILTERS
+        -- ///////////////////////////////////////////////////
+        DECLARE @roleAndRelationshipFilter varchar(1000)
+        DECLARE @roleFilter varchar(100) SET @roleFilter = ''
+        DECLARE @relationshipFilter varchar(1000) SET @relationshipFilter = ''
+        DECLARE @roleAndRelationshipFlag boolean SET @roleAndRelationshipFlag  = 0
+        DECLARE @RoleAndRelationshipSelect varchar(100) SET @RoleAndRelationshipSelect = ''
+                                
+        -- Filter by Role
+        IF @FilterRoleId <> -1 
+            BEGIN
+                SET @roleAndRelationshipFlag = 1
+                SET @roleFilter = ' JOIN UserRoles UR ON U.UserID = UR.UserID AND UR.RoleID = ' + CONVERT(varchar(20), @FilterRoleId)
+            END
+
+        -- Filter by Relationship
+        IF @RelationshipTypeId <> -1  
+            BEGIN
+                SET @roleAndRelationshipFlag = 1
+                SET @relationshipFilter = ' JOIN Relationships REL ON REL.PortalID = ' + CONVERT(varchar(20), @PortalID)
+                                            + ' AND RelationshipTypeID = ' + CONVERT(varchar(20), @RelationshipTypeId) 
+                                            + ' JOIN UserRelationships UREL ON REL.RelationshipID = UREL.RelationshipID AND
+                                            ((UREL.UserID = ' + CONVERT(varchar(20), @FilterUserId) + ' AND UREL.RelatedUserID = U.UserID) OR
+                                            (UREL.UserID = U.UserID AND UREL.RelatedUserID = ' + CONVERT(varchar(20), @FilterUserId) + '))'
+                                            + ' WHERE UREL.Status = 2'
+            END 
+
+        IF @roleAndRelationshipFlag = 1 BEGIN SET @RoleAndRelationshipSelect = ' AND s.UserId IN (SELECT userID FROM  RoleAndRelationUsers) ' END
+
+        SET @roleAndRelationshipFilter =  ', RoleAndRelationUsers AS ( SELECT U.userId FROM vw_Users U ' + @roleFilter + @relationshipFilter + ' )' 
+
+        -- ///////////////////////////////////////////////////  
+        -- SET UP SORT
+        -- ///////////////////////////////////////////////////
+        DECLARE @sortSql varchar(1000) SET @sortSql = ''
+        DECLARE @propertySort varchar(1000) SET @propertySort = ''
+        DECLARE @filterJoin varchar(100) SET @filterJoin = ''
+        DECLARE @filterSortSql varchar(1000) SET @filterSortSql = ''
+        DECLARE @sortByUserProperty boolean         
+        SELECT @sortByUserProperty = COUNT(*) FROM @UserColumns WHERE ColumnName = @SortBy
+
+        IF ( @profilePropertyCount > 0 OR @userFilterCount > 0)
+	        BEGIN SET @filterJoin = ' INNER JOIN @MatchingUsers m ON m.UserID = s.UserID ' END
+
+        -- Determine the Type of Sort
+        IF (@SortBy IS NOT NULL AND @SortBy <> '') AND @sortByUserProperty <> 1
+	        BEGIN -- Sort By Profile Property
+                SET @sortSql = {databaseOwner}GetSortSql(@SortBy,@SortAscending,'UserID')
+                SET @propertySort = {databaseOwner}GetSortSql('PropertyValue',@SortAscending,'UserID')
+                SET @filterSortSql = ' ;WITH SortedUsers AS ( SELECT ROW_NUMBER() OVER( ' + @propertySort + ' ) AS RowNumber, *  ' 
+                                                + ' FROM vw_Profile WHERE PortalId = ' + CONVERT(varchar(20), @PortalID) + ' AND PropertyName = ''' + @SortBy + ''' )'
+                                                + ' , MatchingSorted AS ( SELECT ROW_NUMBER() OVER(ORDER BY "RowNumber") AS RowNumber, s.UserId FROM SortedUsers s '
+                                                + @filterJoin + ' ) '
+	        END
+        ELSE
+		    BEGIN   
+                -- Sort By User Property
+                IF @sortByUserProperty = 1 BEGIN SET @sortSql = {databaseOwner}GetSortSql(@SortBy,@SortAscending,'UserID')END
+                                
+                -- Default: Sort By UserID
+                ELSE BEGIN SET @sortSql = {databaseOwner}GetSortSql('UserID',@SortAscending,'UserID') END                        
+                SET @filterSortSql = ' ;WITH SortedUsers AS ( SELECT ROW_NUMBER() OVER( ' + @sortSql + ' ) AS RowNumber, * '
+                                                + ' FROM vw_Users WHERE (PortalID = ' + CONVERT(varchar(20), @PortalID) + ' OR PortalID Is NULL))'
+                                                + ' , MatchingSorted AS ( SELECT ROW_NUMBER() OVER(ORDER BY "RowNumber") AS RowNumber, s.UserId FROM SortedUsers s '
+                                                + @filterJoin + ' ) '
+	        END
+
+		-- Check if any Profile Property Definitions exist for this portal
+		IF @pivotSql is not null
+			BEGIN
+				-- SELECT with PIVOT
+				SET @pivotSql = 'SELECT * FROM PivotedUsers PIVOT (MAX(PropertyValue) for PropertyName in (' + @pivotSql + ') ) as pivotTable '
+			END
+		ELSE
+			BEGIN
+				-- SELECT with DISTINCT
+				SET @pivotSql = 'SELECT distinct UserID, PortalID, Username, Email, DisplayName, IsSuperUser, IsDeleted, AffiliateID, UpdatePassword, Authorised FROM PivotedUsers '
+			END
+
+        -- ///////////////////////////////////////////////////
+        -- CREATE FINAL QUERY
+        -- ///////////////////////////////////////////////////
+        SET @sql = @filterSql
+                + ' DECLARE @TempUsers TABLE (SortOrder INT, UserID INT) '
+                + @filterSortSql
+                + @roleAndRelationshipFilter
+                + ' INSERT INTO @TempUsers SELECT ' + @topSql + ' * FROM (SELECT '
+                + ' ROW_NUMBER() OVER ( ORDER BY "RowNumber" ) AS RowNumber, s.UserId FROM MatchingSorted s ' 
+                + ' WHERE 1=1 ' + @roleAndRelationshipSelect
+				+ ') t WHERE RowNumber >= '+ @minRowNumberSql
+                + ' ;WITH PivotedUsers AS ( SELECT U.UserID, U.PortalID, U.Username, U.Email, U.DisplayName, U.IsSuperUser, U.IsDeleted, U.CreatedOnDate,        
+                                                U.AffiliateID, U.UpdatePassword, U.Authorised, Prop.PropertyName,
+                                                CASE
+                                                    WHEN (P.Visibility = 0) THEN P.PropertyValue
+                                                    WHEN (P.Visibility = 1 AND ' + CONVERT(varchar(20), @IsAdmin) + ' = 1) THEN P.PropertyValue
+                                                    WHEN (P.Visibility = 1 AND ' + CONVERT(varchar(20), @IsAdmin) + ' = 0 AND ' + CONVERT(varchar(20), @UserId) + ' > 0) THEN P.PropertyValue
+                                                    WHEN U.UserID = ' + CONVERT(varchar(20), @UserId) + ' OR (P.Visibility = 2 AND ' + CONVERT(varchar(20), @IsAdmin) + ' = 1) THEN P.PropertyValue
+                                                    ELSE NULL
+                                                END AS PropertyValue
+                                            FROM   vw_Users AS U
+                                                INNER JOIN UserProfile AS P ON U.UserID = P.UserID
+                                                LEFT OUTER JOIN ProfilePropertyDefinition AS Prop ON 
+                                                (Prop.PropertyDefinitionID = P.PropertyDefinitionID and Prop.Deleted = 0 and Prop.PortalID = ' + CONVERT(varchar(20), @PortalID) + ')
+                                            WHERE U.UserId IN (SELECT UserId FROM @TempUsers)
+												AND (U.PortalID = ' + CONVERT(varchar(20), @PortalID) + ' OR U.PortalId Is NULL )  
+												AND U.IsDeleted = 0 
+                                            )' +
+                @pivotSql + @sortSql            
+
+        EXEC(@sql)
+GO
+
+/* Fix bug 24615: Update GetAllUsers Procedure */
+/*******************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetAllUsers"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetAllUsers"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetAllUsers"
+	@PortalID        int,
+	@PageIndex       int,
+	@PageSize        INT,
+	@IncludeDeleted  boolean,
+	@SuperUsersOnly  boolean	
+AS
+	BEGIN
+		-- Set the page bounds
+		DECLARE 
+			@PageLowerBound INT, 
+			@PageUpperBound INT, 
+			@RowsToReturn int
+
+		EXEC {databaseOwner}CalculatePagingInformation @PageIndex, @PageSize, @RowsToReturn output, @PageLowerBound output, @PageUpperBound output
+
+		IF @PortalID IS NULL
+			BEGIN
+				WITH "tmpUsers" AS (
+					SELECT U.*, row_number() over (ORDER BY U.UserName) AS rowid
+						FROM {databaseOwner}vw_Users u
+						WHERE U.IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+							--less than equal done to cover IsDeleted in (1,0) for IncludeDeleted...else just IsDeleted = 0
+							  AND U.IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+				)
+				SELECT * FROM "tmpUsers"
+					WHERE rowid > @PageLowerBound AND rowid < @PageUpperBound
+					ORDER BY rowid
+			END 
+		ELSE 
+			BEGIN
+				WITH "tmpUsers" AS (
+					SELECT U.*, row_number() over (order by U.UserName) AS rowid
+						FROM {databaseOwner}vw_Users u
+						WHERE U.PortalID = @PortalID AND U.IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+						  AND U.IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+				)
+				SELECT * FROM "tmpUsers"
+					WHERE rowid > @PageLowerBound AND rowid < @PageUpperBound
+					ORDER by rowid
+			END
+
+		SET ROWCOUNT 0
+ 
+		IF @PortalId IS NULL
+			BEGIN
+				SELECT COUNT(*) as TotalRecords
+					FROM   {databaseOwner}vw_Users as U
+					WHERE U.IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+				          AND U.IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+			END 
+		ELSE 
+			BEGIN
+				SELECT COUNT(*) as TotalRecords
+					FROM   {databaseOwner}vw_Users U
+						WHERE U.PortalId = @PortalId
+							AND U.IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+							AND U.IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+			END
+	END
+GO
+
+
+/* Fix DNNPRO-24925 -  Update Extension and Create Package fails */
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"UpdatePackage"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdatePackage"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdatePackage"
+	@PortalID			int,
+	@Name			    varchar(128),
+	@FriendlyName	    varchar(250),
+	@Description	    varchar(2000),
+	@PackageType	    varchar(50),
+	@Version		    varchar(50),
+	@License		    text,
+	@Manifest		    text,
+	@Owner				varchar(100),
+	@Organization		varchar(100),
+	@Url				varchar(250),
+	@Email				varchar(100),
+	@ReleaseNotes	    text,
+	@IsSystemPackage    boolean,
+	@LastModifiedByUserID	int,
+	@FolderName			varchar(128),
+	@IconFile			varchar(100)
+AS
+	UPDATE {databaseOwner}Packages
+		SET	
+			PortalID = @PortalID,
+			FriendlyName = @FriendlyName,
+			"Description" = @Description,
+			PackageType = @PackageType,
+			Version = @Version,
+			License = @License,
+			Manifest = @Manifest,
+			"Owner" = @Owner,
+			Organization = @Organization,
+			Url = @Url,
+			Email = @Email,
+			ReleaseNotes = @ReleaseNotes,
+			IsSystemPackage = @IsSystemPackage,
+			"LastModifiedByUserID" = @LastModifiedByUserID,	"LastModifiedOnDate" = NOW(),
+			FolderName = @FolderName,
+			IconFile = @IconFile
+		WHERE  "Name" = @Name AND "PackageType" = @PackageType
+GO
+
+/***** Fix bug DNN-24729 -  Name of recipients not shown in message list after reply.  *****/
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"CoreMessaging_CreateMessageReply"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"CoreMessaging_CreateMessageReply"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"CoreMessaging_CreateMessageReply"
+    @ConversationID    INT,           -- parent message id
+	@PortalID			INT,			--portalID of message
+    @Body               text, -- message body
+    @SenderUserID       INT,           -- create / update user id
+    @From               varchar(200), -- message from
+	@CreateUpdateUserID INT            -- create / update user id
+AS
+    DECLARE @ReplyAllAllowed boolean
+    DECLARE @NewMessageID INT
+    DECLARE @OriginalSenderUserID INT
+    DECLARE @OriginalTo varchar(2000)
+    DECLARE @OriginalSubject varchar(400)
+
+	--Was Sender a Recipient in the Original Message.
+	SELECT @ReplyAllAllowed = "ReplyAllAllowed",
+	       @OriginalSenderUserID = "SenderUserID",
+		   @OriginalTo = REPLACE(REPLACE("TO", ',' + @From, ''), @From + ',', ''),
+		   @OriginalSubject = "Subject"
+	FROM {databaseOwner}CoreMessaging_Messages m
+	INNER JOIN {databaseOwner}CoreMessaging_MessageRecipients mr ON m.MessageID = mr.MessageID
+	AND m.MessageID = @ConversationID
+	AND mr.UserID = @SenderUserID
+
+	--Reply can only be create if Sender was Recipient of Orginial message
+	IF @ReplyAllAllowed IS NULL
+	BEGIN
+		SELECT -1
+		RETURN
+	END
+
+	--Create new message
+	INSERT INTO {databaseOwner}CoreMessaging_Messages(
+					"PortalID",
+  					"To",
+					"From",
+					"Subject",
+					"Body",
+					"ConversationID",
+					"ReplyAllAllowed",
+					"SenderUserID",
+                    "CreatedByUserID",
+                    "CreatedOnDate",
+                    "LastModifiedByUserID",
+                    "LastModifiedOnDate"
+                    )
+            VALUES  (
+					@PortalID,
+     			    @OriginalTo,
+					@From,
+				    @OriginalSubject,
+					@Body,
+					@ConversationID,
+					@ReplyAllAllowed,
+					@SenderUserID,
+                    @CreateUpdateUserID , -- CreatedBy - int
+                    timezone('utc', now()) , -- CreatedOn - timestamp
+                    @CreateUpdateUserID , -- LastModifiedBy - int
+                    NOW() -- LastModifiedOn - timestamp
+                    )
+
+	SELECT @NewMessageID = lastval()
+
+	IF (@ReplyAllAllowed = 0) --original message was sent to a Role, reply will be sent to the original sender only
+	BEGIN
+		INSERT INTO {databaseOwner}CoreMessaging_MessageRecipients
+		        ( "MessageID",
+		          "UserID",
+		          "Read",
+		          "Archived",
+		          CreatedByUserID,
+		          CreatedOnDate,
+		          LastModifiedByUserID,
+		          LastModifiedOnDate
+		        )
+		VALUES  ( @NewMessageID, -- MessageID - int
+		          @OriginalSenderUserID, -- UserID - int
+		          0, -- Read - boolean
+		          0, -- Archived - boolean
+		          @CreateUpdateUserID , -- CreatedByUserID - int
+		          NOW() , -- CreatedOnDate - timestamp
+		          @CreateUpdateUserID , -- LastModifiedByUserID - int
+		          NOW()  -- LastModifiedOnDate - timestamp
+		        )
+        
+        IF @OriginalSenderUserID <> @SenderUserID
+        BEGIN
+            INSERT INTO {databaseOwner}CoreMessaging_MessageRecipients
+		            ( "MessageID",
+		              "UserID",
+		              "Read",
+		              "Archived",
+		              CreatedByUserID,
+		              CreatedOnDate,
+		              LastModifiedByUserID,
+		              LastModifiedOnDate
+		            )
+		    VALUES  ( @NewMessageID, -- MessageID - int
+		              @SenderUserID, -- UserID - int
+		              1, -- Read - boolean
+		              0, -- Archived - boolean
+		              @CreateUpdateUserID , -- CreatedByUserID - int
+		              NOW() , -- CreatedOnDate - timestamp
+		              @CreateUpdateUserID , -- LastModifiedByUserID - int
+		              NOW()  -- LastModifiedOnDate - timestamp
+		            )
+        END
+	END
+	ELSE --Reply should be sent to all the original Recipients
+	BEGIN
+		INSERT INTO {databaseOwner}CoreMessaging_MessageRecipients(
+			"MessageID",
+			"UserID",
+			"Read",
+			"Archived",
+            "CreatedByUserID",
+            "CreatedOnDate",
+            "LastModifiedByUserID",
+            "LastModifiedOnDate"
+            )
+			SELECT
+			  @NewMessageID,
+			  UserID,
+			  0,
+			  0,
+              @CreateUpdateUserID , -- CreatedBy - int
+              NOW() , -- CreatedOn - timestamp
+              @CreateUpdateUserID , -- LastModifiedBy - int
+              NOW() -- LastModifiedOn - timestamp
+           FROM {databaseOwner}CoreMessaging_MessageRecipients
+           WHERE MessageID = @ConversationID
+	END
+
+	SELECT  @NewMessageID
+GO
+
+
+/* Create GetPackage Procedure */
+/*******************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPackage"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetPackage"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPackage"
+	@PackageID		int
+AS
+	SELECT *
+		FROM   {databaseOwner}Packages
+		WHERE  PackageID = @PackageID
+GO
+
+/************************************************************/
+
+
+/*****              SqlDataProvider                     *****/
+/************************************************************/

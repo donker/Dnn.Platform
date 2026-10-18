@@ -1,0 +1,41 @@
+﻿/************************************************************/
+UPDATE {databaseOwner}"ContentWorkflows" SET "WorkflowKey" = 'DirectPublish'
+WHERE "WorkflowName" = N'Direct Publish' AND "WorkflowKey" IS DISTINCT FROM 'DirectPublish';
+GO
+UPDATE {databaseOwner}"ContentWorkflows" SET "WorkflowKey" = 'SaveDraft'
+WHERE "WorkflowName" = N'Save Draft' AND "WorkflowKey" IS DISTINCT FROM 'SaveDraft';
+GO
+UPDATE {databaseOwner}"ContentWorkflows" SET "WorkflowKey" = 'ContentApproval'
+WHERE "WorkflowName" = N'Content Approval' AND "WorkflowKey" IS DISTINCT FROM 'ContentApproval';
+GO
+INSERT INTO {databaseOwner}"ContentWorkflows" ("PortalId", "WorkflowName", "WorkflowKey", "Description", "IsSystem", "IsDeleted")
+SELECT p."PortalId", w."WorkflowName", w."WorkflowKey", w."Description", true, false
+FROM {databaseOwner}"Portals" p
+CROSS JOIN (VALUES
+    ('DirectPublish', N'Direct Publish', N'Allows an author to directly publish content to the site.'),
+    ('SaveDraft', N'Save Draft', N'Allows author to save a draft copy before the content is published.'),
+    ('ContentApproval', N'Content Approval', N'Allows an author to manage content and then have it reviewed by other users before it is published.')
+) AS w("WorkflowKey", "WorkflowName", "Description")
+WHERE NOT EXISTS (
+    SELECT 1 FROM {databaseOwner}"ContentWorkflows" cw
+    WHERE cw."PortalId" = p."PortalId" AND cw."WorkflowKey" = w."WorkflowKey"
+);
+GO
+INSERT INTO {databaseOwner}"ContentWorkflowStates" ("WorkflowID", "StateName", "Order", "IsSystem", "SendNotification", "SendNotificationToAdministrators")
+SELECT cw."WorkflowID", v."StateName", v."Order", v."IsSystem", v."SendNotification", v."SendNotificationToAdministrators"
+FROM {databaseOwner}"ContentWorkflows" cw
+JOIN (VALUES
+    ('DirectPublish', 1, N'Published', true, true, false),
+    ('SaveDraft', 1, N'Draft', true, true, false),
+    ('SaveDraft', 2, N'Published', true, true, false),
+    ('ContentApproval', 1, N'Draft', true, true, false),
+    ('ContentApproval', 2, N'Ready For Review', true, true, true),
+    ('ContentApproval', 3, N'Published', true, true, false)
+) AS v("WorkflowKey", "Order", "StateName", "IsSystem", "SendNotification", "SendNotificationToAdministrators")
+  ON cw."WorkflowKey" = v."WorkflowKey"
+WHERE NOT EXISTS (
+    SELECT 1 FROM {databaseOwner}"ContentWorkflowStates" s
+    WHERE s."WorkflowID" = cw."WorkflowID"
+      AND (s."Order" = v."Order" OR s."StateName" = v."StateName")
+);
+GO

@@ -1,0 +1,21 @@
+﻿/************************************************************/
+INSERT INTO {databaseOwner}"ContentWorkflowActions" ("ContentTypeID", "ActionType", "ActionSource")
+SELECT 1, N'StartWorkflow', N'DotNetNuke.Entities.Content.Workflow.Actions.TabActions.StartWorkflow, DotNetNuke'
+WHERE NOT EXISTS (SELECT 1 FROM {databaseOwner}"ContentWorkflowActions" WHERE "ContentTypeID" = 1 AND "ActionType" = N'StartWorkflow');
+GO
+INSERT INTO {databaseOwner}"ContentWorkflowActions" ("ContentTypeID", "ActionType", "ActionSource")
+SELECT 1, N'CompleteWorkflow', N'DotNetNuke.Entities.Content.Workflow.Actions.TabActions.CompleteWorkflow, DotNetNuke'
+WHERE NOT EXISTS (SELECT 1 FROM {databaseOwner}"ContentWorkflowActions" WHERE "ContentTypeID" = 1 AND "ActionType" = N'CompleteWorkflow');
+GO
+INSERT INTO {databaseOwner}"ContentWorkflowActions" ("ContentTypeID", "ActionType", "ActionSource")
+SELECT 1, N'DiscardWorkflow', N'DotNetNuke.Entities.Content.Workflow.Actions.TabActions.DiscardWorkflow, DotNetNuke'
+WHERE NOT EXISTS (SELECT 1 FROM {databaseOwner}"ContentWorkflowActions" WHERE "ContentTypeID" = 1 AND "ActionType" = N'DiscardWorkflow');
+GO
+INSERT INTO {databaseOwner}"ContentWorkflowActions" ("ContentTypeID", "ActionType", "ActionSource")
+SELECT 1, N'CompleteState', N'DotNetNuke.Entities.Content.Workflow.Actions.TabActions.CompleteState, DotNetNuke'
+WHERE NOT EXISTS (SELECT 1 FROM {databaseOwner}"ContentWorkflowActions" WHERE "ContentTypeID" = 1 AND "ActionType" = N'CompleteState');
+GO
+INSERT INTO {databaseOwner}"ContentWorkflowActions" ("ContentTypeID", "ActionType", "ActionSource")
+SELECT 1, N'DiscardState', N'DotNetNuke.Entities.Content.Workflow.Actions.TabActions.StateDiscardTabAction, DotNetNuke'
+WHERE NOT EXISTS (SELECT 1 FROM {databaseOwner}"ContentWorkflowActions" WHERE "ContentTypeID" = 1 AND "ActionType" = N'DiscardState');
+GO

@@ -1,0 +1,1527 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/
+
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"Mobile_PreviewProfiles"') AND type in (N'U'))
+	BEGIN
+		CREATE TABLE {databaseOwner}"Mobile_PreviewProfiles"
+		(
+			"Id" "int" IDENTITY(1,1) NOT NULL,
+			"PortalId" "int" NOT NULL,
+			"Name" "nvarchar"(50) NOT NULL,
+			"Width" "int" NOT NULL,
+			"Height" "int" NOT NULL,
+			"UserAgent" "nvarchar"(260) NOT NULL,
+			"SortOrder" "int" CONSTRAINT "DF_Mobile_PreviewProfiles_SortOrder"  DEFAULT ((0)) NOT NULL,
+			"CreatedByUserID" "int" NOT NULL,
+			"CreatedOnDate" "timestamp" CONSTRAINT "DF_Mobile_PreviewProfiles_CreatedOnDate"  DEFAULT (NOW()) NOT NULL ,
+			"LastModifiedByUserID" "int" NOT NULL,
+			"LastModifiedOnDate" "timestamp" CONSTRAINT "DF_Mobile_PreviewProfiles_LastModifiedOnDate"  DEFAULT (NOW()) NOT NULL,
+			CONSTRAINT "PK_Mobile_PreviewProfiles" PRIMARY KEY CLUSTERED ( "Id" ASC )
+		)
+		ALTER TABLE {databaseOwner}"Mobile_PreviewProfiles"  
+			ADD CONSTRAINT "FK_Mobile_PreviewProfiles_Portals" FOREIGN KEY("PortalId") REFERENCES {databaseOwner}"Portals" ("PortalID") ON DELETE CASCADE
+		CREATE NONCLUSTERED INDEX "IX_Mobile_PreviewProfiles_SortOrder" ON {databaseOwner}"Mobile_PreviewProfiles" ("SortOrder" ASC)
+	END
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"Mobile_Redirections"') AND type in (N'U'))
+	BEGIN
+		CREATE TABLE {databaseOwner}"Mobile_Redirections"
+		(
+			"Id" "int" IDENTITY(1,1) NOT NULL,
+			"PortalId" "int" NOT NULL,
+			"Name" "nvarchar"(50) NOT NULL,
+			"Type" "int" NOT NULL,
+			"SortOrder" "int" CONSTRAINT "DF_Mobile_Redirections_SortOrder"  DEFAULT ((0)) NOT NULL,
+			"SourceTabId" "int" NOT NULL,
+			"IncludeChildTabs" "boolean" NOT NULL,
+			"TargetType" "int" NOT NULL,
+			"TargetValue" "nvarchar"(260) NOT NULL,
+			"Enabled" boolean NOT NULL,
+			"CreatedByUserID" "int" NOT NULL,
+			"CreatedOnDate" "timestamp" CONSTRAINT "DF_Mobile_Redirections_CreatedOnDate"  DEFAULT (NOW()) NOT NULL ,
+			"LastModifiedByUserID" "int" NOT NULL,
+			"LastModifiedOnDate" "timestamp" CONSTRAINT "DF_Mobile_Redirections_LastModifiedOnDate"  DEFAULT (NOW()) NOT NULL,
+			CONSTRAINT "PK_Mobile_Redirections" PRIMARY KEY CLUSTERED ("Id" ASC)
+		)
+
+		ALTER TABLE {databaseOwner}"Mobile_Redirections"  
+			ADD CONSTRAINT "FK_Mobile_Redirections_Portals" FOREIGN KEY("PortalId") REFERENCES {databaseOwner}"Portals" ("PortalID") ON DELETE CASCADE
+		
+		CREATE NONCLUSTERED INDEX "IX_Mobile_Redirections_SortOrder" ON {databaseOwner}"Mobile_Redirections" ("SortOrder" ASC)
+	END
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"Mobile_RedirectionRules"') AND type in (N'U'))
+	BEGIN
+		CREATE TABLE {databaseOwner}"Mobile_RedirectionRules"
+		(
+			"Id" "int" IDENTITY(1,1) NOT NULL,
+			"RedirectionId" "int" NOT NULL,
+			"Capability" "nvarchar"(50) NOT NULL,
+			"Expression" "nvarchar"(50) NOT NULL,
+			CONSTRAINT "PK_Mobile_RedirectionRules" PRIMARY KEY CLUSTERED ("Id" ASC)
+		)
+
+		ALTER TABLE {databaseOwner}"Mobile_RedirectionRules"  
+			ADD CONSTRAINT "FK_Mobile_RedirectionRules_Mobile_Redirections" FOREIGN KEY("RedirectionId") REFERENCES {databaseOwner}"Mobile_Redirections" ("Id") ON DELETE CASCADE
+
+	END
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"Mobile_DeletePreviewProfile"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"Mobile_DeletePreviewProfile"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Mobile_DeletePreviewProfile" @Id INT
+AS 
+		
+    DELETE  FROM {databaseOwner}Mobile_PreviewProfiles
+    WHERE   Id = @Id
+
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"Mobile_DeleteRedirection"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"Mobile_DeleteRedirection"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Mobile_DeleteRedirection" @Id INT
+AS 
+    DELETE  FROM {databaseOwner}Mobile_RedirectionRules
+    WHERE   RedirectionId = @id
+		
+    DELETE  FROM {databaseOwner}Mobile_Redirections
+    WHERE   Id = @Id
+
+GO
+	
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"Mobile_DeleteRedirectionRule"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"Mobile_DeleteRedirectionRule"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Mobile_DeleteRedirectionRule" @Id INT
+AS 
+    DELETE  FROM {databaseOwner}Mobile_RedirectionRules
+    WHERE   Id = @id
+
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"Mobile_GetPreviewProfiles"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"Mobile_GetPreviewProfiles"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Mobile_GetPreviewProfiles" @PortalId INT
+AS 
+    SELECT  Id, PortalId, Name, Width, Height, UserAgent, SortOrder, CreatedByUserID, CreatedOnDate, LastModifiedByUserID, LastModifiedOnDate
+    FROM    {databaseOwner}Mobile_PreviewProfiles
+    WHERE   PortalId = @PortalId
+	ORDER BY SortOrder ASC
+
+GO
+	
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"Mobile_GetRedirectionRules"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"Mobile_GetRedirectionRules"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Mobile_GetRedirectionRules" @RedirectionId INT
+AS 
+    SELECT  Id ,
+            RedirectionId ,
+            Capability ,
+            Expression
+    FROM    Mobile_RedirectionRules
+    WHERE RedirectionId = @RedirectionId
+
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"Mobile_GetRedirections"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"Mobile_GetRedirections"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Mobile_GetRedirections" @PortalId INT
+AS 
+    SELECT  Id ,
+            PortalId ,
+            Name ,
+            "Type" ,
+            SortOrder ,
+            SourceTabId ,
+			IncludeChildTabs ,
+            TargetType ,
+            TargetValue ,
+			Enabled ,
+            CreatedByUserID ,
+            CreatedOnDate ,
+            LastModifiedByUserID ,
+            LastModifiedOnDate
+    FROM    {databaseOwner}Mobile_Redirections
+    WHERE   PortalId = @PortalId
+	ORDER BY SortOrder ASC
+
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"Mobile_GetAllRedirections"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"Mobile_GetAllRedirections"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Mobile_GetAllRedirections"
+AS 
+    SELECT  Id ,
+            PortalId ,
+            Name ,
+            "Type" ,
+            SortOrder ,
+            SourceTabId ,
+			IncludeChildTabs ,
+            TargetType ,
+            TargetValue ,
+			Enabled ,
+            CreatedByUserID ,
+            CreatedOnDate ,
+            LastModifiedByUserID ,
+            LastModifiedOnDate
+    FROM    {databaseOwner}Mobile_Redirections    
+	ORDER BY PortalId ASC, SortOrder ASC
+
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"Mobile_SavePreviewProfile"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"Mobile_SavePreviewProfile"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Mobile_SavePreviewProfile"
+    @Id INT ,
+    @PortalId INT ,
+    @Name varchar(50) ,
+    @Width INT ,
+    @Height INT ,
+	@UserAgent varchar(260) ,
+	@SortOrder INT ,
+    @UserId INT
+AS 
+    IF ( @Id = -1 ) 
+        BEGIN
+            INSERT INTO {databaseOwner}Mobile_PreviewProfiles
+                    ( PortalId ,
+                      Name ,
+                      Width ,
+                      Height ,
+					  UserAgent ,
+					  SortOrder ,
+                      CreatedByUserID ,
+                      CreatedOnDate ,
+                      LastModifiedByUserID ,
+                      LastModifiedOnDate
+			        
+                    )
+            VALUES  ( @PortalId , -- PortalId - int
+                      @Name , -- Name - varchar(50)
+                      @Width , -- Width - int
+                      @Height , -- Height - int
+					  @UserAgent ,
+					  @SortOrder ,
+                      @UserId , -- CreatedBy - int
+                      NOW() , -- CreatedOn - timestamp
+                      @UserId , -- LastModifiedBy - int
+                      NOW() -- LastModifiedOn - timestamp
+			        
+                    )
+                    
+            SELECT  @Id = lastval()
+        END
+    ELSE 
+        BEGIN
+            UPDATE  {databaseOwner}Mobile_PreviewProfiles
+            SET     Name = @Name ,
+                    Width = @Width ,
+                    Height = @Height ,
+					UserAgent = @UserAgent ,
+					SortOrder = @SortOrder ,
+                    LastModifiedByUserID = @UserId ,
+                    LastModifiedOnDate = NOW()
+            WHERE   Id = @Id
+        END
+        
+    SELECT  @Id
+
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"Mobile_SaveRedirection"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"Mobile_SaveRedirection"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Mobile_SaveRedirection"
+    @Id INT ,
+    @PortalId INT ,
+    @Name varchar(50) ,
+    @Type INT ,
+    @SortOrder INT ,
+    @SourceTabId INT ,
+	@IncludeChildTabs boolean ,
+    @TargetType INT ,
+    @TargetValue varchar(260) ,
+	@Enabled boolean,
+    @UserId INT
+AS 
+    IF ( @Id = -1 ) 
+        BEGIN
+            INSERT INTO {databaseOwner}Mobile_Redirections
+                    ( PortalId ,
+                      Name ,
+                      Type ,
+                      SortOrder ,
+                      SourceTabId ,
+					  IncludeChildTabs ,
+                      TargetType ,
+                      TargetValue ,
+					  Enabled ,
+                      CreatedByUserID ,
+                      CreatedOnDate ,
+                      LastModifiedByUserID ,
+                      LastModifiedOnDate
+			        
+                    )
+            VALUES  ( @PortalId , -- PortalId - int
+                      @Name , -- Name - varchar(50)
+                      @Type , -- Type - int
+                      @SortOrder , -- SortOrder - int
+                      @SourceTabId , -- SourceTabId - int
+					  @IncludeChildTabs ,
+                      @TargetType ,
+                      @TargetValue ,
+					  @Enabled ,
+                      @UserId , -- CreatedBy - int
+                      NOW() , -- CreatedOn - timestamp
+                      @UserId , -- LastModifiedBy - int
+                      NOW() -- LastModifiedOn - timestamp
+			        
+                    )
+		SELECT  lastval()
+        END
+    ELSE 
+        BEGIN
+            UPDATE  {databaseOwner}Mobile_Redirections
+            SET     Name = @Name ,
+                    "Type" = @Type ,
+                    SortOrder = @SortOrder ,
+                    SourceTabId = @SourceTabId ,
+					IncludeChildTabs = @IncludeChildTabs ,
+                    TargetType = @TargetType ,
+                    TargetValue = @TargetValue ,
+					Enabled = @Enabled ,
+                    LastModifiedByUserID = @UserId ,
+                    LastModifiedOnDate = NOW()
+            WHERE   Id = @Id
+			SELECT @Id
+        END
+	
+
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"Mobile_SaveRedirectionRule"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"Mobile_SaveRedirectionRule"
+GO
+
+CREATE PROC {databaseOwner}"Mobile_SaveRedirectionRule"
+    @Id INT ,
+    @RedirectionId INT ,
+    @Capbility varchar(50) ,
+    @Expression varchar(50)
+AS 
+    IF @Id = -1 
+        BEGIN
+            INSERT  INTO {databaseOwner}Mobile_RedirectionRules
+                    ( RedirectionId ,
+                      Capability ,
+                      Expression
+		        )
+            VALUES  ( @RedirectionId , -- RedirectionId - int
+                      @Capbility , -- Capability - varchar(50)
+                      @Expression  -- Expression - varchar(50)
+		        )
+        END
+    ELSE 
+        BEGIN
+            UPDATE  {databaseOwner}Mobile_RedirectionRules
+            SET     Capability = @Capbility ,
+                    Expression = @Expression
+            WHERE   Id = @Id
+        END
+
+GO
+
+/* Add PortalGroups Table */
+/**************************/
+
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"PortalGroups"') AND type in (N'U'))
+	BEGIN
+		CREATE TABLE {databaseOwner}"PortalGroups"
+		(
+			"PortalGroupID" "int" IDENTITY(1,1) NOT NULL,
+			"MasterPortalID" "int" NULL,
+			"PortalGroupName" "nvarchar"(100) NULL,
+			"PortalGroupDescription" "nvarchar"(2000) NULL,
+			"AuthenticationDomain" "nvarchar"(200) NULL,
+			"CreatedByUserID" "int" NULL,
+			"CreatedOnDate" "timestamp" NULL,
+			"LastModifiedByUserID" "int" NULL,
+			"LastModifiedOnDate" "timestamp" NULL,
+			CONSTRAINT "PK_PortalGroup" PRIMARY KEY CLUSTERED  ("PortalGroupID" ASC)
+		)
+	END
+GO
+
+/* Add AddPortalGroup Procedure */
+/********************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"AddPortalGroup"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddPortalGroup"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddPortalGroup"
+	@PortalGroupName			varchar(100),
+	@PortalGroupDescription		varchar(2000),
+	@MasterPortalID				int,
+	@AuthenticationDomain		varchar(200),
+	@CreatedByUserID			int
+AS 
+	BEGIN
+		INSERT INTO {databaseOwner}PortalGroups  
+		( 
+			PortalGroupName  , 
+			PortalGroupDescription  ,
+			MasterPortalID,
+			AuthenticationDomain, 
+			CreatedByUserID , 
+			CreatedOnDate , 
+			LastModifiedByUserID , 
+			LastModifiedOnDate  
+		)  
+		VALUES  
+		( 
+			@PortalGroupName , 
+			@PortalGroupDescription , 
+			@MasterPortalID,
+			@AuthenticationDomain, 
+			@CreatedByUserID , 
+			NOW() , 
+			@CreatedByUserID , 
+			NOW() 
+		) 
+		 
+		SELECT lastval()
+	END
+GO
+
+/* Add DeletePortalGroup Procedure */
+/***********************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"DeletePortalGroup"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"DeletePortalGroup"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"DeletePortalGroup"
+	@PortalGroupID	int
+AS 
+	BEGIN
+		DELETE FROM {databaseOwner}PortalGroups  
+			WHERE PortalGroupID = @PortalGroupID
+	END
+GO
+
+/* Add GetPortalGroups Procedure */
+/*********************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetPortalGroups"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalGroups"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPortalGroups"
+
+AS 
+	SELECT * FROM {databaseOwner}PortalGroups 
+GO
+
+/* Add UpdatePortalGroup Procedure */
+/***********************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"UpdatePortalGroup"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdatePortalGroup"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdatePortalGroup"
+	@PortalGroupID				int,
+	@PortalGroupName			varchar(100),
+	@PortalGroupDescription		varchar(2000),
+	@AuthenticationDomain		varchar(200),
+	@LastModifiedByUserID		int
+AS 
+	BEGIN
+		UPDATE {databaseOwner}PortalGroups 
+			SET 
+				PortalGroupName = @PortalGroupName,
+				PortalGroupDescription = @PortalGroupDescription,
+				AuthenticationDomain = @AuthenticationDomain,
+				LastModifiedByUserID = @LastModifiedByUserID,
+				LastModifiedOnDate = NOW()
+			WHERE PortalGroupID = @PortalGroupID
+	END
+GO
+
+/* Add PortalGroupID Column To Portals Table */
+/*********************************************/
+
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='Portals' AND COLUMN_NAME='PortalGroupID')
+	BEGIN
+		-- Add new Column
+		ALTER TABLE {databaseOwner}Portals
+			ADD PortalGroupID int NULL
+	END
+GO
+
+/* Update Portals View */
+/***********************/
+
+IF EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_Portals"') AND 0 = 1)
+	DROP VIEW {databaseOwner}"vw_Portals"
+GO
+
+CREATE VIEW {databaseOwner}"vw_Portals"
+AS
+	SELECT DISTINCT 
+		P.PortalID,
+		P.PortalGroupID, 
+		PL.PortalName, 
+		CASE WHEN LEFT(LOWER(PL.LogoFile), 7) = 'fileid=' THEN
+				(SELECT Folder + FileName FROM {databaseOwner}Files WHERE fileid = CAST((RIGHT(LOWER(PL.LogoFile), LENGTH(PL.LogoFile) - 7)) AS int)) 
+			ELSE 
+				PL.LogoFile 
+			END AS LogoFile, 
+		PL.FooterText, 
+		P.ExpiryDate, 
+		P.UserRegistration, 
+		P.BannerAdvertising, 
+		P.AdministratorId, 
+		P.Currency, 
+		P.HostFee, 
+		P.HostSpace, 
+		P.PageQuota, 
+		P.UserQuota, 
+		P.AdministratorRoleId, 
+		P.RegisteredRoleId, 
+		PL.Description, 
+		PL.KeyWords, 
+		CASE WHEN LEFT(LOWER(PL.BackgroundFile), 7) = 'fileid=' THEN
+				(SELECT Folder + FileName FROM {databaseOwner}Files WHERE fileid = CAST((RIGHT(LOWER(PL.BackgroundFile), LENGTH(PL.BackgroundFile) - 7)) AS int)) 
+			ELSE 
+				PL.BackgroundFile 
+			END AS BackgroundFile, 
+		P.GUID, 
+		P.PaymentProcessor, 
+		P.ProcessorUserId, 
+		P.ProcessorPassword, 
+		P.SiteLogHistory, 
+		U.Email, 
+		P.DefaultLanguage, 
+		P.TimezoneOffset, 
+		PL.AdminTabId, 
+		P.HomeDirectory, 
+		PL.SplashTabId, 
+		PL.HomeTabId, 
+		PL.LoginTabId, 
+		PL.RegisterTabId, 
+		PL.UserTabId, 
+		PL.SearchTabId,
+		(SELECT /* TOP(1) -> add LIMIT */ TabID
+			FROM   {databaseOwner}Tabs
+				WHERE      (PortalID IS NULL) AND (ParentId IS NULL))
+			AS SuperTabId, 
+		P.CreatedByUserID, 
+		P.CreatedOnDate, 
+		P.LastModifiedByUserID, 
+		P.LastModifiedOnDate, 
+		PL.CultureCode
+	FROM {databaseOwner}Portals AS P 
+		INNER JOIN {databaseOwner}PortalLocalization AS PL ON P.PortalID = PL.PortalID 
+		LEFT OUTER JOIN {databaseOwner}Users AS U ON P.AdministratorId = U.UserID
+GO
+
+/* Update PortalsDefaultLanguage View */
+/**************************************/
+
+IF EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_PortalsDefaultLanguage"') AND 0 = 1)
+	DROP VIEW {databaseOwner}"vw_PortalsDefaultLanguage"
+GO
+
+CREATE VIEW {databaseOwner}"vw_PortalsDefaultLanguage"
+AS
+	SELECT DISTINCT 
+        P.PortalID, 
+		P.PortalGroupID, 
+		PL.PortalName, 
+		PL.LogoFile, 
+		PL.FooterText, 
+		P.ExpiryDate, 
+		P.UserRegistration, 
+		P.BannerAdvertising, 
+		P.AdministratorId, 
+		P.Currency, 
+		P.HostFee, 
+        P.HostSpace, 
+		P.PageQuota, 
+		P.UserQuota, 
+		P.AdministratorRoleId, 
+		P.RegisteredRoleId, 
+		PL.Description, 
+		PL.KeyWords, 
+		PL.BackgroundFile, 
+		P.GUID, 
+		P.PaymentProcessor,
+        P.ProcessorUserId, 
+		P.ProcessorPassword, 
+		P.SiteLogHistory, 
+		U.Email, 
+		P.DefaultLanguage, 
+		P.TimezoneOffset, 
+		PL.AdminTabId, 
+		P.HomeDirectory, 
+		PL.SplashTabId, 
+        PL.HomeTabId, 
+		PL.LoginTabId, 
+		PL.RegisterTabId, 
+		PL.UserTabId, 
+		PL.SearchTabId,
+        (SELECT /* TOP(1) -> add LIMIT */ TabID
+			FROM          {databaseOwner}Tabs
+				WHERE      (PortalID IS NULL) AND (ParentId IS NULL))
+			AS SuperTabId, 
+		P.CreatedByUserID, 
+		P.CreatedOnDate, 
+		P.LastModifiedByUserID, 
+		P.LastModifiedOnDate, 
+        PL.CultureCode
+	FROM	{databaseOwner}Portals AS P 
+		INNER JOIN (SELECT  
+						PortalID, 
+						PortalName, 
+						CASE WHEN LEFT(LOWER(LogoFile), 7) = 'fileid=' THEN
+								(SELECT Folder + FileName
+									FROM {databaseOwner}Files
+									WHERE fileid = CAST((RIGHT(LOWER(LogoFile), LENGTH(LogoFile) - 7)) AS INT)) 
+							ELSE 
+								LogoFile
+							END AS LogoFile,
+						FooterText, 
+						Description, 
+						KeyWords, 
+                        CASE WHEN LEFT(LOWER(BackgroundFile), 7) = 'fileid=' THEN
+								(SELECT Folder + FileName
+									FROM {databaseOwner}Files
+									WHERE fileid = CAST((RIGHT(LOWER(BackgroundFile), LENGTH(BackgroundFile) - 7)) AS INT)) 
+							ELSE 
+								BackgroundFile 
+							END AS BackgroundFile, 
+						AdminTabId, 
+						SplashTabId, 
+						HomeTabId, 
+						LoginTabId, 
+						RegisterTabId, 
+						UserTabId, 
+						SearchTabId, 
+						CultureCode
+				FROM    {databaseOwner}PortalLocalization) 
+			AS PL ON P.PortalID = PL.PortalID AND PL.CultureCode = P.DefaultLanguage 
+		LEFT OUTER JOIN {databaseOwner}Users AS U ON P.AdministratorId = U.UserID
+GO
+
+/* Add UpdatePortalInfo Procedure */
+/***********************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"UpdatePortalInfo"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdatePortalInfo"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdatePortalInfo"
+	@PortalID				int,
+	@PortalGroupID			int,
+	@PortalName				varchar(128),
+	@LogoFile				varchar(50),
+	@FooterText				varchar(100),
+	@ExpiryDate				timestamp,
+	@UserRegistration		int,
+	@BannerAdvertising		int,
+	@Currency				char(3),
+	@AdministratorId		int,
+	@HostFee				numeric(19,4),
+	@HostSpace				int,
+	@PageQuota				int,
+	@UserQuota				int,
+	@PaymentProcessor		varchar(50),
+	@ProcessorUserId		varchar(50),
+	@ProcessorPassword		varchar(50),
+	@Description			varchar(500),
+	@KeyWords				varchar(500),
+	@BackgroundFile			varchar(50),
+	@SiteLogHistory			int,
+	@SplashTabId			int,
+	@HomeTabId				int,
+	@LoginTabId				int,
+	@RegisterTabId			int,
+	@UserTabId				int,
+	@SearchTabId			int,
+	@DefaultLanguage		varchar(10),
+	@HomeDirectory			varchar(100),
+	@LastModifiedByUserID	int,
+	@CultureCode			varchar(50)
+
+AS
+
+	UPDATE {databaseOwner}Portals
+		SET    
+		   PortalGroupID		= @PortalGroupID,
+		   ExpiryDate			= @ExpiryDate,
+		   UserRegistration		= @UserRegistration,
+		   BannerAdvertising	= @BannerAdvertising,
+		   Currency				= @Currency,
+		   AdministratorId		= @AdministratorId,
+		   HostFee				= @HostFee,
+		   HostSpace			= @HostSpace,
+		   PageQuota			= @PageQuota,
+		   UserQuota			= @UserQuota,
+		   PaymentProcessor		= @PaymentProcessor,
+		   ProcessorUserId		= @ProcessorUserId,
+		   ProcessorPassword	= @ProcessorPassword,
+		   SiteLogHistory		= @SiteLogHistory,
+		   DefaultLanguage		= @DefaultLanguage,
+		   HomeDirectory		= @HomeDirectory,
+		   LastModifiedByUserID = @LastModifiedByUserID,
+		   LastModifiedOnDate	= NOW()
+	WHERE  PortalId = @PortalID
+
+IF EXISTS (SELECT * FROM {databaseOwner}PortalLocalization WHERE PortalId = @PortalID AND CultureCode = @CultureCode)
+	BEGIN 
+		UPDATE {databaseOwner}PortalLocalization
+			SET
+				PortalName				= @PortalName,
+				LogoFile				= @LogoFile,
+				FooterText				= @FooterText,
+				Description				= @Description,
+				KeyWords				= @KeyWords,
+				BackgroundFile			= @BackgroundFile,
+				HomeTabId				= @HomeTabId,
+				LoginTabId				= @LoginTabId,
+				RegisterTabId			= @RegisterTabId,
+				UserTabId				= @UserTabId,
+				SplashTabId				= @SplashTabId,
+				SearchTabId				= @SearchTabId,
+				LastModifiedByUserID	= @LastModifiedByUserID,
+				LastModifiedOnDate		= NOW()
+		WHERE	PortalId = @PortalID 
+			AND CultureCode = @CultureCode
+	END 
+ELSE
+	BEGIN 
+		DECLARE @AdminTabId int
+		SET @AdminTabId = (SELECT AdminTabId 
+								FROM {databaseOwner}PortalLocalization 
+								WHERE PortalID = @PortalID AND CultureCode='en-US')
+
+		INSERT INTO {databaseOwner}PortalLocalization (
+			"PortalID",
+			"CultureCode",
+			"PortalName",
+			"LogoFile",
+			"FooterText",
+			"Description",
+			"KeyWords",
+			"BackgroundFile",
+			"HomeTabId",
+			"LoginTabId",
+			"UserTabId",
+			"AdminTabId",
+			"SplashTabId",
+			"SearchTabId",
+			"CreatedByUserID",
+			"CreatedOnDate",
+			"LastModifiedByUserID",
+			"LastModifiedOnDate"
+		)
+		VALUES (
+			@PortalID,
+			@CultureCode,
+			@PortalName,
+			@LogoFile, 
+			@FooterText,
+			@Description,
+			@KeyWords,
+			@BackgroundFile,
+			@HomeTabId ,
+			@LoginTabId ,
+			@UserTabId,
+			@AdminTabid,
+			@SplashTabId  ,
+			@SearchTabId,
+			-1,
+			NOW(),
+			-1,
+			NOW()
+		)
+	END
+GO
+
+/* Update UpdateUser Procedure */
+/*******************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"UpdateUser"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateUser"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateUser"
+	@UserID         int,
+	@PortalID		int,
+	@FirstName		varchar(50),
+	@LastName		varchar(50),
+	@IsSuperUser    boolean,
+	@Email          varchar(256),
+	@DisplayName    varchar(100),
+	@UpdatePassword	boolean,
+	@Authorised		boolean,
+	@RefreshRoles	boolean,
+	@LastIPAddress	varchar(50),
+	@IsDeleted		boolean,
+	@LastModifiedByUserID int
+AS
+	UPDATE {databaseOwner}Users
+		SET
+			FirstName = @FirstName,
+			LastName = @LastName,
+			IsSuperUser = @IsSuperUser,
+			Email = @Email,
+			DisplayName = @DisplayName,
+			UpdatePassword = @UpdatePassword,
+			LastIPAddress = @LastIPAddress,
+			LastModifiedByUserID = @LastModifiedByUserID,
+			LastModifiedOnDate = NOW()
+		WHERE  UserId = @UserID
+	
+	IF @PortalID IS NULL
+		BEGIN
+			UPDATE {databaseOwner}Users
+				SET
+					IsDeleted = @IsDeleted
+				WHERE  UserId = @UserID
+		END
+	ELSE
+		BEGIN
+			UPDATE {databaseOwner}UserPortals
+				SET
+					Authorised = @Authorised,
+					RefreshRoles = @RefreshRoles,
+					IsDeleted = @IsDeleted
+				WHERE  UserId = @UserID
+					AND PortalId = @PortalID
+		END
+GO
+
+/* Update GetAllUsers Procedure */
+/*******************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetAllUsers"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetAllUsers"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetAllUsers"
+	@PortalID        int,
+	@PageIndex       int,
+	@PageSize        INT,
+	@IncludeDeleted  boolean,
+	@SuperUsersOnly  boolean	
+AS
+	BEGIN
+		-- Set the page bounds
+		DECLARE 
+			@PageLowerBound INT, 
+			@PageUpperBound INT, 
+			@RowsToReturn int
+
+		exec {databaseOwner}CalculatePagingInformation @PageIndex, @PageSize, @RowsToReturn output, @PageLowerBound output, @PageUpperBound output
+
+		if @PortalID is null
+			begin
+				with "tmpUsers" as (
+					select U.*, row_number() over (order by U.UserName) AS rowid
+						FROM {databaseOwner}vw_Users u
+						WHERE U.IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+							--less than equal done to cover IsDeleted in (1,0) for IncludeDeleted...else just IsDeleted = 0
+							  AND U.IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+				)
+				select * from "tmpUsers"
+					where rowid > @PageLowerBound and rowid < @PageUpperBound
+					order by rowid
+			end 
+		else 
+			begin
+				with "tmpUsers" as (
+					select U.*, row_number() over (order by U.UserName) AS rowid
+						FROM {databaseOwner}vw_Users u
+						WHERE U.PortalID = @PortalID AND U.IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+						  AND U.IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+				)
+				select * from "tmpUsers"
+					where rowid > @PageLowerBound and rowid < @PageUpperBound
+					order by rowid
+			end
+
+		set rowcount 0
+ 
+		if @PortalId is null
+			begin
+				SELECT COUNT(*) as TotalRecords
+					FROM   {databaseOwner}Users as U
+					WHERE U.IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+				               AND U.IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+						AND NOT EXISTS (
+							select 1 from {databaseOwner}UserPortals UP where U.UserId = UP.UserId
+						)
+			end 
+		else 
+			begin
+				SELECT COUNT(*) as TotalRecords
+					FROM   {databaseOwner}Users U
+					INNER JOIN {databaseOwner}UserPortals UP ON U.UserId = UP.UserId
+						WHERE UP.PortalId = @PortalId
+							AND UP.IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+							AND U.IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+			end
+	END
+GO
+
+/* Update GetUsersByEmail Procedure */
+/************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetUsersByEmail"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetUsersByEmail"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUsersByEmail"
+	@PortalID  int,
+	@EmailToMatch   varchar(256),
+	@PageIndex      int,
+	@PageSize       INT,
+	@IncludeDeleted boolean,
+	@SuperUsersOnly boolean		
+AS
+BEGIN
+		-- Set the page bounds
+		DECLARE 
+			@PageLowerBound INT, 
+			@PageUpperBound INT, 
+			@RowsToReturn int, 
+			@TotalRecords int
+
+		exec {databaseOwner}CalculatePagingInformation @PageIndex, @PageSize, @RowsToReturn output, @PageLowerBound output, @PageUpperBound output
+
+		declare @tblPageIndex table (
+			IndexId int IDENTITY (0, 1) NOT NULL primary key,
+			UserId int
+		 )
+
+		if @PortalId is null and @EmailToMatch IS NULL
+			begin
+				with "UsersByEmail" as (
+					SELECT U.*, ROW_NUMBER() OVER (ORDER BY Email ASC) AS ROWID
+						FROM    {databaseOwner}vw_Users U
+						WHERE U.IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+							--less than equal done to cover IsDeleted in (1,0) for IncludeDeleted...else just IsDeleted = 0
+							AND U.IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+				)
+				select *, ROWID - 1 AS IndexID, UserID 
+					from "UsersByEmail"
+					where ROWID > @PageLowerBound AND ROWID < @PageUpperBound
+			end
+		else if @PortalId is null and @EmailToMatch IS NOT NULL 
+			begin
+				with "UsersByEmail" as (
+					SELECT U.*, ROW_NUMBER() OVER (ORDER BY Email ASC) AS ROWID
+						FROM    {databaseOwner}vw_Users U
+						WHERE LOWER(U.Email) LIKE LOWER(@EmailToMatch)
+							AND U.IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+							AND U.IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+					)
+					select *, ROWID - 1 AS IndexID, UserID 
+						from "UsersByEmail"
+						where ROWID > @PageLowerBound AND ROWID < @PageUpperBound
+			end
+		else if @EmailToMatch IS NULL 
+			begin
+				with "UsersByEmail" as (
+					SELECT U.*, ROW_NUMBER() OVER (ORDER BY Email ASC) AS ROWID
+						FROM    {databaseOwner}vw_Users U
+						WHERE U.PortalId = @PortalID
+							AND U.IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+							AND U.IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+				)
+				select *, ROWID - 1 AS IndexID, UserID 
+					from "UsersByEmail"
+					where ROWID > @PageLowerBound AND ROWID < @PageUpperBound
+		  end
+		else
+			begin
+				with "UsersByEmail" as (
+					SELECT U.*, ROW_NUMBER() OVER (ORDER BY Email ASC) AS ROWID
+						FROM    {databaseOwner}vw_Users U
+						WHERE U.PortalId = @PortalID
+							AND LOWER(U.Email) LIKE LOWER(@EmailToMatch)
+							AND U.IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+							AND U.IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+				)
+				select *, ROWID - 1 AS IndexID, UserID 
+					from "UsersByEmail"
+					where ROWID > @PageLowerBound AND ROWID < @PageUpperBound
+			end
+	 
+		if @PortalId is null and @EmailToMatch IS NULL
+			begin
+				SELECT count(*) as TotalRecords
+					FROM    {databaseOwner}vw_Users U
+					WHERE U.IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+						AND U.IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+			end 
+		else if @PortalId is null and @EmailToMatch IS NOT NULL 
+			begin
+				SELECT count(*) as TotalRecords
+					FROM    {databaseOwner}vw_Users U
+					WHERE LOWER(U.Email) LIKE LOWER(@EmailToMatch)
+						AND U.IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+						AND U.IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+			end 
+		else if @EmailToMatch IS NULL 
+			begin
+				SELECT count(*) as TotalRecords
+					FROM    {databaseOwner}vw_Users U
+					WHERE U.PortalId = @PortalID
+						AND U.IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+						AND U.IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+			end 
+		else 
+			begin
+				SELECT count(*) as TotalRecords
+					FROM    {databaseOwner}vw_Users U
+					WHERE U.PortalId = @PortalID
+						AND LOWER(U.Email) LIKE LOWER(@EmailToMatch)
+						AND U.IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+						AND U.IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+		end
+	END
+GO
+
+/* Update GetUsersByUserName Procedure */
+/***************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetUsersByUserName"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetUsersByUserName"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUsersByUserName"
+    @PortalID		int,
+    @UserNameToMatch	varchar(256),
+    @PageIndex		int,
+    @PageSize		INT,
+    @IncludeDeleted     boolean,
+    @SuperUsersOnly     boolean		
+AS
+	BEGIN
+		-- Set the page bounds
+		DECLARE @PageLowerBound INT
+		DECLARE @PageUpperBound INT
+		SET @PageLowerBound = @PageSize * @PageIndex
+		SET @PageUpperBound = @PageSize - 1 + @PageLowerBound
+
+		-- Create a temp table TO store the select results
+		CREATE TABLE #PageIndexForUsers
+		(
+			IndexId int IDENTITY (0, 1) NOT NULL,
+			UserId int
+		)
+
+		-- Insert into our temp table
+		INSERT INTO #PageIndexForUsers (UserId)
+			SELECT UserId FROM	{databaseOwner}vw_Users 
+			WHERE  Username LIKE @UserNameToMatch
+				AND (IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+							--less than equal done to cover IsDeleted in (1,0) for IncludeDeleted...else just IsDeleted = 0
+				     OR IsDeleted Is NULL)
+			        AND IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+				AND ( PortalId = @PortalID OR (@PortalID is null ))
+			ORDER BY UserName
+
+		SELECT  *
+		FROM	{databaseOwner}vw_Users u, 
+				#PageIndexForUsers p
+		WHERE  u.UserId = p.UserId
+				AND (IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+							--less than equal done to cover IsDeleted in (1,0) for IncludeDeleted...else just IsDeleted = 0
+				     OR IsDeleted Is NULL)
+			        AND IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+				AND ( PortalId = @PortalID OR (@PortalID is null ))
+				AND p.IndexId >= @PageLowerBound AND p.IndexId <= @PageUpperBound
+		ORDER BY u.UserName
+
+		SELECT  TotalRecords = COUNT(*)
+		FROM    #PageIndexForUsers
+	END
+
+GO
+
+/* Update GetUsersByProfileProperty Procedure */
+/**********************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetUsersByProfileProperty"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetUsersByProfileProperty"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUsersByProfileProperty"
+     @PortalID		int,
+    @PropertyName   varchar(256),
+    @PropertyValue  varchar(256),
+    @PageIndex      int,
+    @PageSize       INT,
+    @IncludeDeleted boolean,
+    @SuperUsersOnly boolean	
+AS
+	BEGIN
+		-- Set the page bounds
+		DECLARE @PageLowerBound INT
+		DECLARE @PageUpperBound INT
+		SET @PageLowerBound = @PageSize * @PageIndex
+		SET @PageUpperBound = @PageSize - 1 + @PageLowerBound
+
+		-- Create a temp table TO store the select results
+		CREATE TABLE #PageIndexForUsers
+		(
+			IndexId int IDENTITY (0, 1) NOT NULL,
+			UserId int,
+			DisplayName varchar(512)
+		)
+
+		-- Insert into our temp table
+		INSERT INTO #PageIndexForUsers (UserId,DisplayName)
+			SELECT DISTINCT U.UserId, U.DisplayName 
+			FROM   {databaseOwner}ProfilePropertyDefinition P
+				INNER JOIN {databaseOwner}UserProfile UP ON P.PropertyDefinitionID = UP.PropertyDefinitionID 
+				INNER JOIN {databaseOwner}vw_Users U ON UP.UserID = U.UserID
+			WHERE (PropertyName = @PropertyName) AND (PropertyValue LIKE @PropertyValue OR PropertyText LIKE @PropertyValue )
+				AND (IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+							--less than equal done to cover IsDeleted in (1,0) for IncludeDeleted...else just IsDeleted = 0
+				     OR IsDeleted Is NULL)
+				AND IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+				AND (P.Portalid = @PortalID OR (@PortalID is null ))
+			ORDER BY U.DisplayName
+
+		SELECT  *
+		FROM	{databaseOwner}vw_Users u, 
+				#PageIndexForUsers p
+		WHERE  u.UserId = p.UserId
+				AND (IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+							--less than equal done to cover IsDeleted in (1,0) for IncludeDeleted...else just IsDeleted = 0
+				     OR IsDeleted Is NULL)
+				AND IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+				AND ( PortalId = @PortalID OR (@PortalID is null ))
+				AND p.IndexId >= @PageLowerBound AND p.IndexId <= @PageUpperBound
+			ORDER BY U.DisplayName
+
+		SELECT  TotalRecords = COUNT(*)
+		FROM    #PageIndexForUsers
+	END
+
+GO
+
+/* Update AddUser Procedure */
+/****************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"AddUser"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddUser"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddUser"
+
+	@PortalID		int,
+	@Username		varchar(100),
+	@FirstName		varchar(50),
+	@LastName		varchar(50),
+	@AffiliateId    int,
+	@IsSuperUser    boolean,
+	@Email          varchar(256),
+	@DisplayName    varchar(100),
+	@UpdatePassword	boolean,
+	@Authorised		boolean,
+	@CreatedByUserID int
+AS
+
+DECLARE @UserID int
+
+SELECT @UserID = UserID
+	FROM {databaseOwner}Users
+	WHERE  Username = @Username
+
+IF @UserID is null
+	BEGIN
+		INSERT INTO {databaseOwner}Users (
+			Username,
+			FirstName, 
+			LastName, 
+			AffiliateId,
+			IsSuperUser,
+			Email,
+			DisplayName,
+			UpdatePassword,
+			CreatedByUserID,
+			CreatedOnDate,
+			LastModifiedByUserID,
+			LastModifiedOnDate
+		  )
+		VALUES (
+			@Username,
+			@FirstName, 
+			@LastName, 
+			@AffiliateId,
+			@IsSuperUser,
+			@Email,
+			@DisplayName,
+			@UpdatePassword,
+			@CreatedByUserID,
+			NOW(),
+			@CreatedByUserID,
+			NOW()
+		)
+
+		SELECT @UserID = lastval()
+	END
+
+	IF not exists ( SELECT 1 FROM {databaseOwner}UserPortals WHERE UserID = @UserID AND PortalID = @PortalID ) AND @PortalID > -1
+		BEGIN
+			INSERT INTO {databaseOwner}UserPortals (
+				UserID,
+				PortalID,
+				Authorised,
+				CreatedDate
+			)
+			VALUES (
+				@UserID,
+				@PortalID,
+				@Authorised,
+				NOW()
+			)
+		END
+
+SELECT @UserID
+
+GO
+
+/* DNNPRO-14326 - SI: Search results page does not work for languages */
+/**********************************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"EnsureLocalizationExists"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"EnsureLocalizationExists"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"EnsureLocalizationExists"
+	@PortalId       int,
+	@CultureCode	varchar(10)
+AS
+	IF NOT EXISTS (SELECT * FROM {databaseOwner}PortalLocalization WHERE CultureCode=@CultureCode AND Portalid=@PortalId)
+		BEGIN
+			DECLARE @PortalName varchar(128)
+			DECLARE @LogoFile varchar(50)
+			DECLARE @FooterText varchar(100)
+			DECLARE @Description varchar(500)
+			DECLARE @KeyWords varchar(500)
+			DECLARE @BackgroundFile varchar(50)
+			DECLARE @HomeTabId int
+			DECLARE @LoginTabId int
+			DECLARE @UserTabId int
+			DECLARE @AdminTabId int
+			DECLARE @RegisterTabId int
+			DECLARE @SearchTabId int
+	
+			DECLARE @defaultlanguage varchar(10)
+			
+			SELECT @defaultlanguage= DefaultLanguage FROM {databaseOwner}Portals WHERE Portalid=@PortalId
+
+			IF EXISTS (SELECT * FROM {databaseOwner}PortalLocalization WHERE CultureCode=@defaultlanguage AND Portalid=@PortalId)
+					AND EXISTS (SELECT * FROM {databaseOwner}Languages l INNER JOIN {databaseOwner}PortalLanguages pl ON l.LanguageID = pl.LanguageID WHERE pl.PortalID = @PortalID AND l.CultureCode = @CultureCode )
+				BEGIN
+					--clone the default language
+					SELECT 
+						@PortalName = PortalName,
+						@LogoFile = LogoFile,
+						@FooterText = FooterText,
+						@Description = Description,
+						@KeyWords = KeyWords,
+						@BackgroundFile = BackgroundFile,
+						@HomeTabId = HomeTabId,
+						@LoginTabId = LoginTabId,
+						@UserTabId = UserTabId,
+						@AdminTabId = AdminTabId,
+						@SearchTabId = SearchTabId,
+						@RegisterTabId = RegisterTabId 
+					FROM {databaseOwner}PortalLocalization WHERE CultureCode=@defaultlanguage AND Portalid=@PortalId
+						
+					INSERT INTO {databaseOwner}PortalLocalization (
+						PortalId,
+						CultureCode,
+						PortalName,
+						LogoFile,
+						FooterText,
+						Description,
+						KeyWords,
+						BackgroundFile, 
+						HomeTabId,
+						LoginTabId,
+						UserTabId,
+						AdminTabId,
+						RegisterTabId,
+						SearchTabId,
+						CreatedByUserID,
+						CreatedOnDate,
+						LastModifiedByUserID,
+						LastModifiedOnDate
+						) 
+						VALUES	(
+							@PortalId,
+							@CultureCode,
+							@PortalName,
+							@LogoFile,
+							@FooterText,
+							@Description,
+							@KeyWords,
+							@BackgroundFile,
+							@HomeTabId,
+							@LoginTabId,
+							@UserTabId,
+							@AdminTabId,
+							@RegisterTabId,
+							@SearchTabId,
+							-1,
+							NOW(),
+							-1,
+							NOW()
+						)
+				END
+			ELSE
+				BEGIN
+					IF EXISTS (select * from {databaseOwner}PortalLocalization where CultureCode='en-us' and Portalid=@PortalId)
+						BEGIN
+							--if defaultlanguage is missing clone en-us if available
+							SELECT 
+								@PortalName = PortalName,
+								@LogoFile = LogoFile,
+								@FooterText = FooterText,
+								@Description = Description,
+								@KeyWords = KeyWords,
+								@BackgroundFile = BackgroundFile,
+								@HomeTabId = HomeTabId,
+								@LoginTabId=LoginTabId,
+								@UserTabId=UserTabId,
+								@AdminTabId=AdminTabId,
+								@SearchTabId=SearchTabId,
+								@RegisterTabId=RegisterTabId 
+							FROM {databaseOwner}PortalLocalization where CultureCode='en-us' and Portalid=@PortalId
+							
+							INSERT INTO {databaseOwner}PortalLocalization (
+								PortalId,
+								CultureCode,
+								PortalName,
+								LogoFile,
+								FooterText,
+								Description,
+								KeyWords,
+								BackgroundFile, 
+								HomeTabId,
+								LoginTabId,
+								UserTabId,
+								AdminTabId,
+								RegisterTabId,
+								SearchTabId,
+								CreatedByUserID,
+								CreatedOnDate,
+								LastModifiedByUserID,
+								LastModifiedOnDate
+							) 
+							VALUES	(
+								@PortalId,
+								@CultureCode,
+								@PortalName,
+								@LogoFile,
+								@FooterText,
+								@Description,
+								@KeyWords,
+								@BackgroundFile,
+								@HomeTabId,
+								@LoginTabId,
+								@UserTabId,
+								@AdminTabId,
+								@RegisterTabId,
+								@SearchTabId,
+								-1,
+								NOW(),
+								-1,
+								NOW()
+							)
+						END
+					ELSE
+						BEGIN
+							IF EXISTS (SELECT /* TOP 1 -> add LIMIT */ * from {databaseOwner}PortalLocalization where  Portalid=@PortalId)
+								BEGIN
+									--cannot select by particular culturecode as defaultlanguage has been deleted (possible in early versions of DotNetNuke)
+									SELECT /* TOP 1 -> add LIMIT */ 
+										@PortalName = PortalName,
+										@LogoFile = LogoFile,
+										@FooterText = FooterText,
+										@Description = Description,
+										@KeyWords = KeyWords,
+										@BackgroundFile = BackgroundFile,
+										@HomeTabId = HomeTabId,
+										@LoginTabId=LoginTabId,
+										@UserTabId=UserTabId,
+										@AdminTabId=AdminTabId,
+										@SearchTabId=SearchTabId,
+										@RegisterTabId=RegisterTabId 
+									FROM {databaseOwner}PortalLocalization where portalid=@PortalId
+									
+									INSERT INTO {databaseOwner}PortalLocalization (
+										PortalId,
+										CultureCode,
+										PortalName,
+										LogoFile,
+										FooterText,
+										Description,
+										KeyWords,
+										BackgroundFile, 
+										HomeTabId,
+										LoginTabId,
+										UserTabId,
+										AdminTabId,
+										RegisterTabId,
+										SearchTabId,
+										CreatedByUserID,
+										CreatedOnDate,
+										LastModifiedByUserID,
+										LastModifiedOnDate
+									) 
+									VALUES	(
+										@PortalId,
+										@CultureCode,
+										@PortalName,
+										@LogoFile,
+										@FooterText,
+										@Description,
+										@KeyWords,
+										@BackgroundFile,
+										@HomeTabId,
+										@LoginTabId,
+										@UserTabId,
+										@AdminTabId,
+										@RegisterTabId,
+										@SearchTabId,
+										-1,
+										NOW(),
+										-1,
+										NOW()
+									)
+								END
+						END	
+				END
+		END
+GO
+
+/* Update GetPortals Procedure */
+/*******************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetPortals"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetPortals"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPortals"
+	@CultureCode	varchar(50)
+AS
+	SELECT * FROM {databaseOwner}vw_Portals
+	WHERE CultureCode = @CultureCode
+	ORDER BY PortalName
+GO
+
+/* Update Tabs View to return original icon file */
+/*****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"vw_Tabs"') AND 0 = 1)
+  DROP VIEW {databaseOwner}vw_Tabs
+GO
+    
+CREATE VIEW {databaseOwner}vw_Tabs
+AS
+    SELECT     
+        T.TabID,
+        T.UniqueId, 
+        T.VersionGuid, 
+        T.DefaultLanguageGuid, 
+        T.LocalizedVersionGuid, 
+        T.TabOrder, 
+        T.PortalID, 
+        T.TabName, 
+        T.IsVisible, 
+        T.ParentId, 
+        T."Level", 
+        T.IconFile, 
+        T.IconFileLarge, 
+        T.DisableLink, 
+        T.Title, 
+        T.Description, 
+        T.KeyWords, 
+        T.IsDeleted, 
+        T.SkinSrc, 
+        T.ContainerSrc, 
+        T.TabPath, 
+        T.StartDate, 
+        T.EndDate, 
+        T.Url, 
+        CASE WHEN EXISTS (SELECT  1 FROM {databaseOwner}Tabs T2 WHERE T2.ParentId = T.TabId) THEN 'true' ELSE 'false' END AS HasChildren, 
+        T.RefreshInterval, 
+        T.PageHeadText, 
+        T.IsSecure, 
+        T.PermanentRedirect, 
+        T.SiteMapPriority,
+        CI.ContentItemID,
+        CI.Content,
+        CI.ContentTypeID, 
+        CI.ModuleID, 
+        CI.ContentKey,
+        CI.Indexed,
+        T.CultureCode,
+        T.CreatedByUserID, 
+        T.CreatedOnDate, 
+        T.LastModifiedByUserID, 
+        T.LastModifiedOnDate
+    FROM {databaseOwner}Tabs AS T
+        LEFT OUTER JOIN  {databaseOwner}ContentItems AS CI ON T.ContentItemID = CI.ContentItemID
+
+GO
+
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

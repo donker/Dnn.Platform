@@ -1,0 +1,53 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/********************************************************/
+/* fix 5.2.0 bug - Set DataType List to be a SystemList */
+/********************************************************/
+
+UPDATE {databaseOwner}Lists SET SystemList = 'True' WHERE ListName = 'DataType'
+
+GO
+
+/***********************/
+/* fix tabcount issue */
+/***********************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetTabCount"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetTabCount"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabCount"
+	
+	@PortalId	int
+
+AS
+
+DECLARE @AdminTabId int
+SET @AdminTabId = (SELECT AdminTabId 
+						FROM {databaseOwner}vw_Portals 
+						WHERE PortalID = @PortalID)
+
+SELECT COUNT(*) - 1 
+FROM  {databaseOwner}Tabs
+WHERE (PortalID = @PortalID) 
+	AND (TabID <> @AdminTabId) 
+	AND (ParentId <> @AdminTabId OR ParentId IS NULL)
+GO
+
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

@@ -1,0 +1,73 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}AddScheduleItemSetting') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}AddScheduleItemSetting
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddScheduleItemSetting
+
+@ScheduleID     int,
+@Name           varchar(50),
+@Value			varchar(256)
+
+as
+
+IF EXISTS ( SELECT * FROM {databaseOwner}ScheduleItemSettings WHERE ScheduleID = @ScheduleID AND SettingName = @Name)
+BEGIN 
+	UPDATE	{databaseOwner}ScheduleItemSettings
+	SET		SettingValue = @Value
+	WHERE	ScheduleID = @ScheduleID
+	AND		SettingName = @Name
+END 
+ELSE 
+BEGIN 
+	INSERT INTO {databaseOwner}ScheduleItemSettings (
+		ScheduleID,
+		SettingName,
+		Settingvalue
+	)
+	VALUES (
+		@ScheduleID,
+		@Name,
+		@Value
+	)
+END
+ 
+GO
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}GetPortalSpaceUsed') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}GetPortalSpaceUsed
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPortalSpaceUsed
+	@PortalId int
+AS
+
+SELECT 'SpaceUsed' = SUM(CAST(Size as bigint))
+FROM   {databaseOwner}Files
+WHERE  ((PortalId = @PortalId) OR (@PortalId is null and PortalId is null))
+
+GO
+
+update {databaseOwner}Banners
+set    URL = 'http://' + URL
+where  strpos('://',URL) = 0
+GO
+
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

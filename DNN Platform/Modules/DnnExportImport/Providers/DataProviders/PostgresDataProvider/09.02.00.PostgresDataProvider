@@ -1,0 +1,78 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+-- Check if unique id in TabModules exists or not
+IF to_regclass(N'{databaseOwner}"ExportImport_CheckTabUniqueIdExists"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"ExportImport_CheckTabUniqueIdExists"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"ExportImport_CheckTabUniqueIdExists"
+	@UniqueId uuid
+AS
+BEGIN
+SELECT /* TOP 1 -> add LIMIT */ TabId FROM {databaseOwner}"Tabs" 
+	WHERE UniqueId = @UniqueId 
+END
+GO
+
+-- Check if unique id in TabModules exists or not
+IF to_regclass(N'{databaseOwner}"Export_UpdateUniqueId"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_UpdateUniqueId"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Export_UpdateUniqueId"
+	@TableName			varchar(100),
+	@PrimaryKeyName		varchar(100),
+	@PrimaryKeyID		int,
+	@UniqueId			uuid
+AS
+BEGIN
+	DECLARE @sqlCommand varchar(1000)
+
+    SET @sqlCommand =
+        N' UPDATE {databaseOwner}' + @TableName +
+        N' SET UniqueId=''' + CONVERT(varchar(50), @UniqueId) + '''' +
+        N' WHERE ' + @PrimaryKeyName + N'=' + CONVERT(nvarchar, @PrimaryKeyID) + N';'
+
+    --PRINT (@sqlCommand)
+    EXEC (@sqlCommand)
+END
+GO
+
+-- DNN-10143: Fix for ambugity issue
+IF to_regclass(N'{databaseOwner}"Export_Tabs"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"Export_Tabs"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Export_Tabs"
+    @PortalID        int,
+	@IncludeDeleted  boolean,
+    @IncludeSystem   boolean,
+	@ToDate          timestamp,
+	@FromDate        timestamp=NULL
+AS
+BEGIN
+	DECLARE @Now timestamp = NOW()
+
+	SELECT DISTINCT
+		t.TabID, COALESCE(t.ParentId, -1) AS ParentId, t.IsSystem, t.IsDeleted
+	FROM
+		{databaseOwner}Tabs t
+			LEFT JOIN {databaseOwner}TabModules AS tm ON t.TabID = tm.TabID
+	WHERE
+		PortalID = @PortalID
+	AND
+		IsSystem = @IncludeSystem
+	AND 
+		(@IncludeDeleted = 1 OR t.IsDeleted = 0)
+	AND (
+			(COALESCE(t.LastModifiedOnDate, t.CreatedOnDate, @Now) <= @ToDate AND (@FromDate IS NULL OR COALESCE(t.LastModifiedOnDate, t.CreatedOnDate) >= @FromDate))
+		 OR
+			(COALESCE(tm.LastModifiedOnDate, tm.CreatedOnDate, @Now) <= @ToDate AND (@FromDate IS NULL OR COALESCE(tm.LastModifiedOnDate, tm.CreatedOnDate) >= @FromDate))
+		)
+	ORDER BY
+		t.TabID
+END
+GO

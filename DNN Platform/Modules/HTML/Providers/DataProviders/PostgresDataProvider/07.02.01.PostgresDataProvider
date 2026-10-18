@@ -1,0 +1,45 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* DNN-3017 Add Indexes */
+/************************/
+
+IF NOT EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_HtmlText_ModuleID_Version' AND object_id = to_regclass('HtmlText'))
+    BEGIN
+        CREATE NONCLUSTERED INDEX "IX_HtmlText_ModuleID_Version" ON {databaseOwner}"HtmlText" 
+			(
+				"ModuleID",
+				"Version"
+			)
+    END
+GO
+
+IF NOT EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_HtmlTextLog_ItemID' AND object_id = to_regclass('HtmlTextLog'))
+    BEGIN
+        CREATE NONCLUSTERED INDEX "IX_HtmlTextLog_ItemID" ON {databaseOwner}"HtmlTextLog" 
+			(
+				"ItemID"
+			)
+			INCLUDE 
+			(
+				"HtmlTextLogID"
+			)
+    END
+GO
+
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

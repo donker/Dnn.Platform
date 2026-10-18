@@ -1,0 +1,67 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* DNN-5506. */
+/*************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"UpdatePackage"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"UpdatePackage"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdatePackage"
+	@PackageID			int,
+	@PortalID			int,
+	@Name			    varchar(128),
+	@FriendlyName	    varchar(250),
+	@Description	    varchar(2000),
+	@PackageType	    varchar(50),
+	@Version		    varchar(50),
+	@License		    text,
+	@Manifest		    text,
+	@Owner				varchar(100),
+	@Organization		varchar(100),
+	@Url				varchar(250),
+	@Email				varchar(100),
+	@ReleaseNotes	    text,
+	@IsSystemPackage    boolean,
+	@LastModifiedByUserID	int,
+	@FolderName			varchar(128),
+	@IconFile			varchar(100)
+AS
+	UPDATE {databaseOwner}Packages
+		SET	
+			PortalID = @PortalID,
+			FriendlyName = @FriendlyName,
+			"Description" = @Description,
+			PackageType = @PackageType,
+			Version = @Version,
+			License = @License,
+			Manifest = @Manifest,
+			"Owner" = @Owner,
+			Organization = @Organization,
+			Url = @Url,
+			Email = @Email,
+			ReleaseNotes = @ReleaseNotes,
+			IsSystemPackage = @IsSystemPackage,
+			"LastModifiedByUserID" = @LastModifiedByUserID,	"LastModifiedOnDate" = NOW(),
+			FolderName = @FolderName,
+			IconFile = @IconFile
+		WHERE  PackageID = @PackageID
+GO
+
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

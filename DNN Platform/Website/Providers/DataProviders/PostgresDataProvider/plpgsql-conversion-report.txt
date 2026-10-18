@@ -1,0 +1,166 @@
+WARN ConvertListToTable: table-valued UDF needs review
+WARN Journal_Split: table-valued UDF needs review
+WARN Journal_SplitText: table-valued UDF needs review
+WARN Journal_User_Permissions: table-valued UDF needs review
+WARN fn_ParseVersion: table-valued UDF needs review
+WARN SplitStrings_CTE: table-valued UDF needs review
+WARN CanDeleteSkin: mixed set return as jsonb
+WARN CoreMessaging_CheckReplyHasRecipients: SELECT list projected as jsonb (not full "vw_CoreMessaging_Messages" row)
+WARN CoreMessaging_CountArchivedMessagesByConversation: mixed set return as jsonb
+WARN CoreMessaging_GetArchiveBox: mixed set return as jsonb
+WARN CoreMessaging_GetMessage: SELECT list projected as jsonb (not full "CoreMessaging_Messages" row)
+WARN CoreMessaging_GetMessageAttachment: SELECT list projected as jsonb (not full "CoreMessaging_MessageAttachments" row)
+WARN CoreMessaging_GetMessageAttachmentsByMessage: SELECT list projected as jsonb (not full "CoreMessaging_MessageAttachments" row)
+WARN CoreMessaging_GetMessageConversations: mixed set return as jsonb
+WARN CoreMessaging_GetMessageRecipient: SELECT list projected as jsonb (not full "CoreMessaging_MessageRecipients" row)
+WARN CoreMessaging_GetMessageRecipientsByMessage: SELECT list projected as jsonb (not full "CoreMessaging_MessageRecipients" row)
+WARN CoreMessaging_GetMessageRecipientsByMessageAndUser: SELECT list projected as jsonb (not full "CoreMessaging_MessageRecipients" row)
+WARN CoreMessaging_GetMessageRecipientsByUser: SELECT list projected as jsonb (not full "CoreMessaging_MessageRecipients" row)
+WARN CoreMessaging_GetMessagesBySender: SELECT list projected as jsonb (not full "CoreMessaging_Messages" row)
+WARN CoreMessaging_GetMessageThread: mixed set return as jsonb
+WARN CoreMessaging_GetNotification: SELECT list projected as jsonb (not full "CoreMessaging_Messages" row)
+WARN CoreMessaging_GetNotificationByContext: SELECT list projected as jsonb (not full "CoreMessaging_Messages" row)
+WARN CoreMessaging_GetNotificationType: SELECT list projected as jsonb (not full "CoreMessaging_NotificationTypes" row)
+WARN CoreMessaging_GetNotificationTypeAction: SELECT list projected as jsonb (not full "CoreMessaging_NotificationTypeActions" row)
+WARN CoreMessaging_GetNotificationTypeActionByName: SELECT list projected as jsonb (not full "CoreMessaging_NotificationTypeActions" row)
+WARN CoreMessaging_GetNotificationTypeActions: SELECT list projected as jsonb (not full "CoreMessaging_NotificationTypeActions" row)
+WARN CoreMessaging_GetNotificationTypeByName: SELECT list projected as jsonb (not full "CoreMessaging_NotificationTypes" row)
+WARN CoreMessaging_GetSentBox: mixed set return as jsonb
+WARN CoreMessaging_GetToasts: SELECT list projected as jsonb (not full "CoreMessaging_MessageRecipients" row)
+WARN CoreMessaging_GetUserPreference: SELECT list projected as jsonb (not full "CoreMessaging_UserPreferences" row)
+WARN CoreMessaging_IsToastPending: SELECT list projected as jsonb (not full "CoreMessaging_MessageRecipients" row)
+WARN CountLegacyFiles: SELECT list projected as jsonb (not full "Files" row)
+WARN FindDatabaseVersion: SELECT list projected as jsonb (not full "Version" row)
+WARN GetAllFiles: SELECT list projected as jsonb (not full "vw_Files" row)
+WARN GetAllRelationshipTypes: SELECT list projected as jsonb (not full "RelationshipTypes" row)
+WARN GetAllSynonymsGroups: SELECT list projected as jsonb (not full "SynonymsGroups" row)
+WARN GetAllUsers: mixed set return as jsonb
+WARN GetAvailableUsersForIndex: mixed set return as jsonb
+WARN GetContentItemsByTerm: mixed set return as jsonb
+WARN GetContentItemsByVocabularyId: SELECT list projected as jsonb (not full "ContentItems" row)
+WARN GetContentWorkflow: SELECT list projected as jsonb (not full "ContentWorkflows" row)
+WARN GetContentWorkflows: SELECT list projected as jsonb (not full "ContentWorkflows" row)
+WARN GetContentWorkflowSource: SELECT list projected as jsonb (not full "ContentWorkflowSources" row)
+WARN GetContentWorkflowState: SELECT list projected as jsonb (not full "ContentWorkflowStates" row)
+WARN GetContentWorkflowStates: SELECT list projected as jsonb (not full "ContentWorkflowStates" row)
+WARN GetContentWorkflowStateUsageCount: SELECT list projected as jsonb (not full "ContentItems" row)
+WARN GetContentWorkflowUsage: mixed set return as jsonb
+WARN GetContentWorkflowUsageCount: SELECT list projected as jsonb (not full "vw_ContentWorkflowUsage" row)
+WARN GetCustomAliasesForTabs: SELECT list projected as jsonb (not full "PortalAlias" row)
+WARN GetDatabaseTime: returns jsonb (complex SELECT)
+WARN GetDatabaseTimeUtc: returns jsonb (complex SELECT)
+WARN GetDatabaseVersion: SELECT list projected as jsonb (not full "Version" row)
+WARN GetDefaultLanguageByModule: SELECT list projected as jsonb (not full "Modules" row)
+WARN GetDeletedUsers: mixed set return as jsonb
+WARN GetDesktopModulesByPortal: SELECT list projected as jsonb (not full "vw_DesktopModules" row)
+WARN GetDuplicateEmailCount: SELECT list projected as jsonb (not full "Users" row)
+WARN GetEventLog: mixed set return as jsonb
+WARN GetEventLogConfig: SELECT list projected as jsonb (not full "EventLogConfig" row)
+WARN GetExtensionUrlProviders: SELECT list projected as jsonb (not full "ExtensionUrlProviderConfiguration" row)
+WARN GetFile: mixed set return as jsonb
+WARN GetFileById: mixed set return as jsonb
+WARN GetFileContent: SELECT list projected as jsonb (not full "Files" row)
+WARN GetFileVersion: SELECT list projected as jsonb (not full "FileVersions" row)
+WARN GetFileVersionContent: SELECT list projected as jsonb (not full "FileVersions" row)
+WARN GetFileVersions: SELECT list projected as jsonb (not full "FileVersions" row)
+WARN GetFileVersionsInFolder: SELECT list projected as jsonb (not full "FileVersions" row)
+WARN GetFolderByFolderPath: mixed set return as jsonb
+WARN GetFolderMappingsSettings: SELECT list projected as jsonb (not full "FolderMappingsSettings" row)
+WARN GetFolderPermissionsByPortalAndPath: mixed set return as jsonb
+WARN GetHostSetting: SELECT list projected as jsonb (not full "HostSettings" row)
+WARN GetLanguagesByPortal: SELECT list projected as jsonb (not full "Languages" row)
+WARN GetLastAppliedIteration: SELECT list projected as jsonb (not full "Version" row)
+WARN GetLegacyFolderCount: SELECT list projected as jsonb (not full "Folders" row)
+WARN GetList: SELECT list projected as jsonb (not full "vw_Lists" row)
+WARN GetLists: SELECT list projected as jsonb (not full "vw_Lists" row)
+WARN GetMetaData: SELECT list projected as jsonb (not full "ContentItems_MetaData" row)
+WARN GetModuleByDefinition: mixed set return as jsonb
+WARN GetModulePermissionsByModuleID: mixed set return as jsonb
+WARN GetModulePermissionsByTabID: SELECT list projected as jsonb (not full "Tabs" row)
+WARN GetModuleSetting: SELECT list projected as jsonb (not full "ModuleSettings" row)
+WARN GetModuleSettings: SELECT list projected as jsonb (not full "ModuleSettings" row)
+WARN GetModuleSettingsByTab: SELECT list projected as jsonb (not full "ModuleSettings" row)
+WARN GetOnlineUser: SELECT list projected as jsonb (not full "Users" row)
+WARN GetPasswordHistory: SELECT list projected as jsonb (not full "PasswordHistory" row)
+WARN GetPortalByPortalAliasID: SELECT list projected as jsonb (not full "vw_Portals" row)
+WARN GetPortalDefaultLanguage: SELECT list projected as jsonb (not full "Portals" row)
+WARN GetPortalDesktopModules: returns jsonb (complex SELECT)
+WARN GetPortalPermissionsByPortal: mixed set return as jsonb
+WARN GetPortalsByUser: SELECT list projected as jsonb (not full "UserPortals" row)
+WARN GetPortalSetting: SELECT list projected as jsonb (not full "PortalSettings" row)
+WARN GetPortalSettingsBySetting: SELECT list projected as jsonb (not full "PortalSettings" row)
+WARN GetPropertyDefinition: SELECT list projected as jsonb (not full "ProfilePropertyDefinition" row)
+WARN GetPropertyDefinitionsByPortal: SELECT list projected as jsonb (not full "ProfilePropertyDefinition" row)
+WARN GetRedirectMessage: SELECT list projected as jsonb (not full "RedirectMessages" row)
+WARN GetRelationship: SELECT list projected as jsonb (not full "Relationships" row)
+WARN GetRelationshipsByPortalID: SELECT list projected as jsonb (not full "Relationships" row)
+WARN GetRelationshipsByUserID: SELECT list projected as jsonb (not full "Relationships" row)
+WARN GetRelationshipType: SELECT list projected as jsonb (not full "RelationshipTypes" row)
+WARN GetRolesBasicSearch: mixed set return as jsonb
+WARN GetRoleSettings: SELECT list projected as jsonb (not full "RoleSettings" row)
+WARN GetSchedule: SELECT list projected as jsonb (not full "ScheduleHistory" row)
+WARN GetScheduleByEvent: SELECT list projected as jsonb (not full "Schedule" row)
+WARN GetScheduleByScheduleID: SELECT list projected as jsonb (not full "Schedule" row)
+WARN GetScheduleByTypeFullName: SELECT list projected as jsonb (not full "Schedule" row)
+WARN GetScheduleHistory: SELECT list projected as jsonb (not full "Schedule" row)
+WARN GetScheduleNextTask: SELECT list projected as jsonb (not full "Schedule" row)
+WARN GetSearchCommonWordByID: SELECT list projected as jsonb (not full "SearchCommonWords" row)
+WARN GetSearchCommonWordsByLocale: SELECT list projected as jsonb (not full "SearchCommonWords" row)
+WARN GetSearchIndexers: SELECT list projected as jsonb (not full "SearchIndexer" row)
+WARN GetSearchResultModules: SELECT list projected as jsonb (not full "Modules" row)
+WARN GetSearchSettings: SELECT list projected as jsonb (not full "Modules" row)
+WARN GetSearchStopWords: SELECT list projected as jsonb (not full "SearchStopWords" row)
+WARN GetServices: SELECT list projected as jsonb (not full "Users" row)
+WARN GetSingleUserByEmail: SELECT list projected as jsonb (not full "Users" row)
+WARN GetSkinPackageByPackageID: SELECT list projected as jsonb (not full "SkinPackages" row)
+WARN GetSystemMessage: mixed set return as jsonb
+WARN GetSystemMessages: SELECT list projected as jsonb (not full "SystemMessages" row)
+WARN GetTabAliasSkins: SELECT list projected as jsonb (not full "TabAliasSkins" row)
+WARN GetTabCustomAliases: SELECT list projected as jsonb (not full "Tabs" row)
+WARN GetTabModuleIdsBySettingNameAndValue: SELECT list projected as jsonb (not full "TabModuleSettings" row)
+WARN GetTabModuleOrder: returns jsonb (complex SELECT)
+WARN GetTabModuleSetting: SELECT list projected as jsonb (not full "TabModuleSettings" row)
+WARN GetTabModuleSettings: SELECT list projected as jsonb (not full "TabModuleSettings" row)
+WARN GetTabModuleSettingsByName: SELECT list projected as jsonb (not full "TabModuleSettings" row)
+WARN GetTabModuleSettingsByTab: SELECT list projected as jsonb (not full "TabModuleSettings" row)
+WARN GetTabPaths: SELECT list projected as jsonb (not full "vw_Tabs" row)
+WARN GetTabPermissionsByPortal: mixed set return as jsonb
+WARN GetTabSetting: SELECT list projected as jsonb (not full "TabSettings" row)
+WARN GetTabSettings: SELECT list projected as jsonb (not full "TabSettings" row)
+WARN GetTabUrls: SELECT list projected as jsonb (not full "TabUrls" row)
+WARN GetTabVersionDetails: SELECT list projected as jsonb (not full "TabVersionDetails" row)
+WARN GetTabVersionDetailsHistory: SELECT list projected as jsonb (not full "TabVersionDetails" row)
+WARN GetTabVersions: SELECT list projected as jsonb (not full "TabVersions" row)
+WARN GetTerm: mixed set return as jsonb
+WARN GetTermsByContent: SELECT list projected as jsonb (not full "ContentItems_Tags" row)
+WARN GetTermsByVocabulary: SELECT list projected as jsonb (not full "Taxonomy_Terms" row)
+WARN GetTermUsage: mixed set return as jsonb
+WARN GetUserByAuthToken: SELECT list projected as jsonb (not full "vw_Users" row)
+WARN GetUserCountByPortal: SELECT list projected as jsonb (not full "UserPortals" row)
+WARN GetUserProfile: SELECT list projected as jsonb (not full "UserProfile" row)
+WARN GetUserRelationship: SELECT list projected as jsonb (not full "UserRelationships" row)
+WARN GetUserRelationshipPreference: SELECT list projected as jsonb (not full "UserRelationshipPreferences" row)
+WARN GetUserRelationshipPreferenceByID: SELECT list projected as jsonb (not full "UserRelationshipPreferences" row)
+WARN GetUserRelationships: SELECT list projected as jsonb (not full "UserRelationships" row)
+WARN GetUserRelationshipsByMultipleIDs: mixed set return as jsonb
+WARN GetUserRolesByUsername: mixed set return as jsonb
+WARN GetUsersBasicSearch: mixed set return as jsonb
+WARN GetUsersByEmail: mixed set return as jsonb
+WARN IsUserInRole: SELECT list projected as jsonb (not full "UserRoles" row)
+WARN Journal_Comment_Get: SELECT list projected as jsonb (not full "Journal_Comments" row)
+WARN Journal_Comment_List: SELECT list projected as jsonb (not full "Journal_Comments" row)
+WARN Journal_Get: mixed set return as jsonb
+WARN Journal_GetByKey: SELECT list projected as jsonb (not full "Journal" row)
+WARN Journal_TypeFilters_List: SELECT list projected as jsonb (not full "Journal_Types" row)
+WARN Messaging_GetInbox: mixed set return as jsonb
+WARN Messaging_GetInboxCount: SELECT list projected as jsonb (not full "Messaging_Messages" row)
+WARN Messaging_GetMessage: returns jsonb (complex SELECT)
+WARN Messaging_GetNewMessageCount: returns jsonb (complex SELECT)
+WARN Mobile_GetAllRedirections: SELECT list projected as jsonb (not full "Mobile_Redirections" row)
+WARN Mobile_GetPreviewProfiles: SELECT list projected as jsonb (not full "Mobile_PreviewProfiles" row)
+WARN Mobile_GetRedirectionRules: returns jsonb (complex SELECT)
+WARN Mobile_GetRedirections: SELECT list projected as jsonb (not full "Mobile_Redirections" row)
+WARN OutputCacheGetItemCount: SELECT list projected as jsonb (not full "OutputCache" row)
+WARN OutputCacheGetKeys: SELECT list projected as jsonb (not full "OutputCache" row)
+WARN SearchDeletedItems_Select: SELECT list projected as jsonb (not full "SearchDeletedItems" row)
+WARN SearchProfilePropertyValues: SELECT list projected as jsonb (not full "UserProfile" row)

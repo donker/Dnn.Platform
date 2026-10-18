@@ -37,7 +37,7 @@ namespace DotNetNuke.Entities.Content.Workflow.Repositories
         {
             using var context = DataContext.Instance(this.hostSettings);
             var rep = context.GetRepository<Entities.Workflow>();
-            var workflows = rep.Find("WHERE (PortalId = @0 OR PortalId IS NULL)", portalId).ToArray();
+            var workflows = rep.Find("WHERE (\"PortalID\" = @0 OR \"PortalID\" IS NULL)", portalId).ToArray();
 
             // Workflow States eager loading
             foreach (var workflow in workflows)
@@ -53,7 +53,7 @@ namespace DotNetNuke.Entities.Content.Workflow.Repositories
         {
             using var context = DataContext.Instance(this.hostSettings);
             var rep = context.GetRepository<Entities.Workflow>();
-            var workflows = rep.Find("WHERE (PortalId = @0 OR PortalId IS NULL) AND IsSystem = 1", portalId).ToArray();
+            var workflows = rep.Find("WHERE (\"PortalID\" = @0 OR \"PortalID\" IS NULL) AND CAST(\"IsSystem\" AS integer) = 1", portalId).ToArray();
 
             // Workflow States eager loading
             foreach (var workflow in workflows)
@@ -163,7 +163,7 @@ namespace DotNetNuke.Entities.Content.Workflow.Repositories
         private static bool DoesExistWorkflow(Entities.Workflow workflow, IRepository<Entities.Workflow> rep)
         {
             return rep.Find(
-                           "WHERE IsDeleted = 0 AND (PortalId = @0 OR PortalId IS NULL) AND WorkflowName = @1 AND WorkflowID != @2",
+                           "WHERE CAST(\"IsDeleted\" AS integer) = 0 AND (\"PortalID\" = @0 OR \"PortalID\" IS NULL) AND \"WorkflowName\" = @1 AND \"WorkflowID\" != @2",
                            workflow.PortalID,
                            workflow.WorkflowName,
                            workflow.WorkflowID)

@@ -1,0 +1,123 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/***** SOCIAL-4724: don't update controller during save persona bar menu stuff, should call sp update menu controller separately. *****/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}PersonaBar_SavePersonaBarMenu') and 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}PersonaBar_SavePersonaBarMenu
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"PersonaBar_SavePersonaBarMenu"
+    @Identifier                 varchar(50),
+    @ModuleName                 varchar(50),
+    @FolderName               varchar(50),
+    @Controller                 varchar(260),
+    @ResourceKey                varchar(50),
+    @Path                       varchar(260),
+    @Link                       varchar(260),
+    @CssClass                   varchar(50),
+    @ParentId                   INT,
+    @Order                      INT,
+    @AllowHost                  boolean,
+    @Enabled                    boolean,
+    @CurrentUserId              INT
+AS
+BEGIN
+    IF EXISTS(SELECT Identifier FROM {databaseOwner}"PersonaBarMenu" WHERE Identifier = @Identifier)
+    BEGIN
+        UPDATE {databaseOwner}"PersonaBarMenu"
+            SET 
+                ModuleName = @ModuleName,
+                FolderName = @FolderName,
+                ResourceKey = @ResourceKey,
+                Path = @Path,
+                Link = @Link,
+                CssClass = @CssClass,
+                ParentId = @ParentId,
+                "Order" = @Order,
+                AllowHost = @AllowHost,
+                Enabled = @Enabled,
+                LastModifiedByUserId = CASE WHEN @CurrentUserId = -1 THEN NULL ELSE @CurrentUserId END,
+                LastModifiedOnDate = NOW()
+            WHERE Identifier = @Identifier
+
+            SELECT MenuId FROM {databaseOwner}"PersonaBarMenu" WHERE Identifier = @Identifier
+    END
+    ELSE
+    BEGIN
+        INSERT INTO {databaseOwner}"PersonaBarMenu" (
+            "Identifier",
+            "ModuleName",
+            "FolderName",
+            "Controller",
+            "ResourceKey",
+            "Path",
+            "Link",
+            "CssClass",
+            "ParentId",
+            "Order",
+            "AllowHost",
+            "Enabled",
+            "CreatedByUserId",
+            "CreatedOnDate",
+            "LastModifiedByUserId",
+            "LastModifiedOnDate"
+        ) VALUES (
+            @Identifier,
+            @ModuleName,
+            @FolderName,
+            @Controller,
+            @ResourceKey,
+            @Path,
+            @Link,
+            @CssClass,
+            @ParentId,
+            @Order,
+            @AllowHost,
+            @Enabled,
+            CASE WHEN @CurrentUserId = -1 THEN NULL ELSE @CurrentUserId END,
+            NOW(),
+            CASE WHEN @CurrentUserId = -1 THEN NULL ELSE @CurrentUserId END,
+            NOW()
+        )
+
+        SELECT lastval()
+    END
+END
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}PersonaBar_UpdateMenuController') and 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}PersonaBar_UpdateMenuController
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"PersonaBar_UpdateMenuController"
+    @Identifier                 varchar(50),
+    @Controller                 varchar(260),
+    @CurrentUserId              INT
+AS
+BEGIN
+    UPDATE {databaseOwner}"PersonaBarMenu"
+        SET 
+            Controller = @Controller,
+            LastModifiedByUserId = CASE WHEN @CurrentUserId = -1 THEN NULL ELSE @CurrentUserId END,
+            LastModifiedOnDate = NOW()
+        WHERE Identifier = @Identifier
+END
+GO
+
+
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

@@ -1,0 +1,12 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/* DNN-7403 Remove outdated menus           */
+/********************************************/
+
+DELETE FROM {databaseOwner}"Packages" WHERE Name in (N'DotNetNuke.SOLPARTACTIONSSkinObject', N'DotNetNuke.SOLPARTMENUSkinObject')
+DELETE FROM {databaseOwner}"SkinControls" WHERE ControlKey in (N'ACTIONS', N'MENU',N'SOLPARTACTIONS',N'SOLPARTMENU')
+
+GO

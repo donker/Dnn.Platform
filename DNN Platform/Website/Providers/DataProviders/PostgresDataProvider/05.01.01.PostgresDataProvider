@@ -1,0 +1,303 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+
+/* Fix bug in changing the primary key of EventLog Table */
+/*********************************************************/
+
+--Some scenarios had the primary key as PK_EventLog
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'PK_EventLog'))
+	BEGIN
+		ALTER TABLE {databaseOwner}EventLog
+			DROP CONSTRAINT PK_EventLog
+		
+		ALTER TABLE {databaseOwner}EventLog
+			ADD CONSTRAINT PK_EventLogMaster PRIMARY KEY CLUSTERED ( LogEventID ) 
+	END	
+GO
+
+/* Update GetRole Stored Procedure */
+/***********************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetRole"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetRole
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetRole
+	@RoleId   int,
+	@PortalID int
+AS
+	SELECT *
+	FROM   {databaseOwner}Roles
+	WHERE  RoleId = @RoleId
+		AND    PortalId = @PortalID
+GO
+
+/* Update GetRoleByName Stored Procedure */
+/*****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetRoleByName"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetRoleByName
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetRoleByName
+	@PortalID int,
+	@RoleName varchar(50)
+AS
+	SELECT *
+	FROM   {databaseOwner}Roles
+	WHERE  PortalId = @PortalID 
+		AND RoleName = @RoleName
+GO
+
+/* Update GetRolesByGroup Stored Procedure */
+/*******************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetRolesByGroup"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetRolesByGroup
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetRolesByGroup
+
+	@RoleGroupId     int,
+	@PortalId        int
+
+AS
+
+	SELECT R.RoleId,
+		   R.PortalId,
+		   R.RoleGroupId,
+		   R.RoleName,
+		   R.Description,
+		   'ServiceFee' = case when convert(int,R.ServiceFee) <> 0 then R.ServiceFee else null end,
+		   'BillingPeriod' = case when convert(int,R.ServiceFee) <> 0 then R.BillingPeriod else null end,
+		   'BillingFrequency' = case when convert(int,R.ServiceFee) <> 0 then L1.Text else '' end,
+		   'TrialFee' = case when R.TrialFrequency <> 'N' then R.TrialFee else null end,
+		   'TrialPeriod' = case when R.TrialFrequency <> 'N' then R.TrialPeriod else null end,
+		   'TrialFrequency' = case when R.TrialFrequency <> 'N' then L2.Text else '' end,
+		   'IsPublic' = case when R.IsPublic = 1 then 'True' else 'False' end,
+		   'AutoAssignment' = case when R.AutoAssignment = 1 then 'True' else 'False' end,
+		   R.RSVPCode,
+		   R.IconFile,
+		   R.CreatedByUserID,
+		   R.CreatedOnDate,
+		   R.LastModifiedByUserID,
+		   R.LastModifiedOnDate
+	FROM {databaseOwner}Roles R
+		LEFT OUTER JOIN {databaseOwner}Lists L1 on R.BillingFrequency = L1.Value and L1.ListName = 'Frequency' 
+		LEFT OUTER JOIN {databaseOwner}Lists L2 on R.TrialFrequency = L2.Value and L2.ListName = 'Frequency' 
+	WHERE  (RoleGroupId = @RoleGroupId OR (RoleGroupId IS NULL AND @RoleGroupId IS NULL))
+		AND R.PortalId = @PortalId
+	ORDER BY R.RoleName
+GO
+
+/* Update GetPortalRoles Stored Procedure */
+/*****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPortalRoles"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPortalRoles
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPortalRoles
+	@PortalId     int
+
+AS
+	SELECT R.RoleId,
+		   R.PortalId,
+		   R.RoleGroupId,
+		   R.RoleName,
+		   R.Description,
+		   'ServiceFee' = case when convert(int,R.ServiceFee) <> 0 then R.ServiceFee else null end,
+		   'BillingPeriod' = case when convert(int,R.ServiceFee) <> 0 then R.BillingPeriod else null end,
+		   'BillingFrequency' = case when convert(int,R.ServiceFee) <> 0 then L1.Text else '' end,
+		   'TrialFee' = case when R.TrialFrequency <> 'N' then R.TrialFee else null end,
+		   'TrialPeriod' = case when R.TrialFrequency <> 'N' then R.TrialPeriod else null end,
+		   'TrialFrequency' = case when R.TrialFrequency <> 'N' then L2.Text else '' end,
+		   'IsPublic' = case when R.IsPublic = 1 then 'True' else 'False' end,
+		   'AutoAssignment' = case when R.AutoAssignment = 1 then 'True' else 'False' end,
+		   R.RSVPCode,
+		   R.IconFile,
+		   R.CreatedByUserID,
+		   R.CreatedOnDate,
+		   R.LastModifiedByUserID,
+		   R.LastModifiedOnDate
+	FROM {databaseOwner}Roles R
+	LEFT OUTER JOIN {databaseOwner}Lists L1 ON R.BillingFrequency = L1.Value AND L1.ListName='Frequency'
+	LEFT OUTER JOIN {databaseOwner}Lists L2 ON R.TrialFrequency = L2.Value AND L2.ListName='Frequency'
+	WHERE  ( R.PortalId = @PortalId OR R.PortalId is null )
+	ORDER BY R.RoleName
+GO
+
+/* Update GetRoleGroups Stored Procedure */
+/*****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetRoleGroups"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetRoleGroups
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetRoleGroups
+	@PortalID		int
+AS
+	SELECT *
+		FROM {databaseOwner}RoleGroups
+		WHERE  PortalId = @PortalID
+		ORDER BY RoleGroupName    
+GO
+
+/* Update GetRoleGroup Stored Procedure */
+/*****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetRoleGroup"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetRoleGroup
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetRoleGroup
+	@PortalID		int,
+	@RoleGroupId    int
+AS
+	SELECT *
+		FROM {databaseOwner}RoleGroups
+		WHERE  (RoleGroupId = @RoleGroupId OR RoleGroupId IS NULL AND @RoleGroupId IS NULL)
+			AND    PortalId = @PortalID
+GO
+
+/* Update GetRoleGroupByName Stored Procedure */
+/**********************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetRoleGroupByName"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetRoleGroupByName
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetRoleGroupByName
+	@PortalID		int,
+	@RoleGroupId    int
+AS
+	SELECT *
+		FROM {databaseOwner}RoleGroups
+		WHERE  (RoleGroupId = @RoleGroupId OR RoleGroupId IS NULL AND @RoleGroupId IS NULL)
+			AND    PortalId = @PortalID
+GO
+
+/* Fix bug in drop index in 5.0 script - replay failed part of script */
+/**********************************************************************/
+
+ALTER TABLE {databaseOwner}Packages DROP CONSTRAINT DF_Packages_IsSystemPackage
+
+CREATE TABLE {databaseOwner}Tmp_Packages
+	(
+	PackageID int NOT NULL IDENTITY (1, 1),
+	PortalID int NULL,
+	Name varchar(128) NOT NULL,
+	FriendlyName varchar(250) NOT NULL,
+	"Description" varchar(2000) NULL,
+	PackageType varchar(100) NOT NULL,
+	"Version" varchar(50) NOT NULL,
+	License text NULL,
+	Manifest text NULL,
+	"Owner" varchar(100) NULL,
+	Organization varchar(100) NULL,
+	Url varchar(250) NULL,
+	Email varchar(100) NULL,
+	ReleaseNotes text NULL,
+	IsSystemPackage boolean NOT NULL,
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+	)
+	
+ALTER TABLE {databaseOwner}Tmp_Packages ADD CONSTRAINT DF_Packages_IsSystemPackage DEFAULT ((0)) FOR IsSystemPackage
+
+-- IDENTITY_INSERT (handled via GENERATED BY DEFAULT AS IDENTITY)
+
+IF EXISTS(SELECT * FROM {databaseOwner}Packages)
+	 EXEC('INSERT INTO {databaseOwner}Tmp_Packages (PackageID, PortalID, Name, FriendlyName, Description, PackageType, Version, License, Manifest, Owner, Organization, Url, Email, ReleaseNotes, IsSystemPackage, CreatedByUserID, CreatedOnDate, LastModifiedByUserID, LastModifiedOnDate)
+		SELECT PackageID, PortalID, Name, FriendlyName, Description, PackageType, Version, License, Manifest, Owner, Organization, Url, Email, ReleaseNotes, IsSystemPackage, CreatedByUserID, CreatedOnDate, LastModifiedByUserID, LastModifiedOnDate FROM {databaseOwner}Packages WITH (HOLDLOCK TABLOCKX)')
+
+-- IDENTITY_INSERT (handled via GENERATED BY DEFAULT AS IDENTITY)
+
+ALTER TABLE {databaseOwner}Assemblies DROP CONSTRAINT FK_PackageAssemblies_PackageAssemblies
+
+ALTER TABLE {databaseOwner}DesktopModules DROP CONSTRAINT FK_DesktopModules_Packages
+
+ALTER TABLE {databaseOwner}LanguagePacks DROP CONSTRAINT FK_LanguagePacks_Packages
+
+DROP TABLE {databaseOwner}Packages
+
+EXECUTE sp_rename N'{databaseOwner}Tmp_Packages', N'Packages', 'OBJECT' 
+
+ALTER TABLE {databaseOwner}Packages ADD CONSTRAINT PK_Packages PRIMARY KEY CLUSTERED ( PackageID )
+
+CREATE UNIQUE NONCLUSTERED INDEX IX_Packages ON {databaseOwner}Packages ( Owner, Name, PortalID )
+
+ALTER TABLE {databaseOwner}LanguagePacks ADD CONSTRAINT FK_LanguagePacks_Packages FOREIGN KEY ( PackageID ) REFERENCES {databaseOwner}Packages ( PackageID ) ON UPDATE  NO ACTION ON DELETE  CASCADE 
+	
+ALTER TABLE {databaseOwner}DesktopModules WITH NOCHECK ADD CONSTRAINT FK_DesktopModules_Packages FOREIGN KEY ( PackageID ) REFERENCES {databaseOwner}Packages ( PackageID ) ON UPDATE  CASCADE ON DELETE  CASCADE 
+
+ALTER TABLE {databaseOwner}Assemblies ADD CONSTRAINT FK_PackageAssemblies_PackageAssemblies FOREIGN KEY ( PackageID ) REFERENCES {databaseOwner}Packages ( PackageID ) ON UPDATE  NO ACTION ON DELETE  CASCADE 
+	
+GO
+
+/* Fix bug in upgrade.cs that incorrectly points a module control at an bytea */
+/******************************************************************************/
+UPDATE {databaseOwner}ModuleControls SET  ControlSrc='DesktopModules/Admin/Extensions/Editors/ImportModuleDefinition.ascx' where controlkey='ImportModuleDefinition'
+
+GO
+
+
+/* Updated GetTabsByPackageID Procedure to use tabs view instead of tabs table */
+/****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetTabsByPackageID"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetTabsByPackageID"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabsByPackageID"
+	@PortalID INT,
+	@PackageID INT,
+	@ForHost boolean
+AS
+
+IF (@ForHost = 1)
+	-- Get all host pages and portal pages
+	SELECT DISTINCT T.*
+	FROM {databaseOwner}vw_Modules M 
+		INNER JOIN {databaseOwner}DesktopModules DM 
+			ON M.DesktopModuleID=DM.DesktopModuleID
+		INNER JOIN {databaseOwner}vw_Tabs T 
+			ON T.TabID=M.TabID
+	WHERE DM.PackageID=@PackageID
+		AND T.IsDeleted=0
+		AND M.IsDeleted=0
+	ORDER BY T.PortalID, T.TabName
+ELSE
+	-- Get pages for a specific portal (or host pages only)
+	SELECT DISTINCT T.*
+	FROM {databaseOwner}vw_Modules M 
+		INNER JOIN {databaseOwner}DesktopModules DM 
+			ON M.DesktopModuleID=DM.DesktopModuleID
+		INNER JOIN {databaseOwner}vw_Tabs T 
+			ON T.TabID=M.TabID
+	WHERE DM.PackageID=@PackageID
+		AND ((@PortalID IS NULL AND T.PortalID IS NULL) OR T.PortalID = @PortalID)
+		AND T.IsDeleted=0
+		AND M.IsDeleted=0
+	ORDER BY T.TabName
+GO
+
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

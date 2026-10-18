@@ -1,0 +1,2470 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* Add RoleGroups Table */
+/************************/
+
+IF NOT EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"RoleGroups"') and 0 = 1)
+	BEGIN
+		CREATE TABLE {databaseOwner}RoleGroups
+		(
+			"RoleGroupID" int IDENTITY(0,1) NOT NULL,
+			"PortalID" int NOT NULL,
+			"RoleGroupName" varchar(50) NOT NULL,
+			"Description" varchar(1000) NULL
+		)
+
+		ALTER TABLE {databaseOwner}RoleGroups
+			ADD CONSTRAINT "PK_RoleGroups" PRIMARY KEY NONCLUSTERED ("RoleGroupID")
+
+		ALTER TABLE {databaseOwner}RoleGroups
+			ADD CONSTRAINT "IX_RoleGroupName" UNIQUE NONCLUSTERED ("PortalID" ASC, "RoleGroupName" ASC)
+
+		ALTER TABLE {databaseOwner}RoleGroups  WITH NOCHECK 
+			ADD CONSTRAINT "FK_RoleGroups_Portals" FOREIGN KEY("PortalID") REFERENCES {databaseOwner}"Portals" ("PortalID") ON DELETE CASCADE
+
+		ALTER TABLE {databaseOwner}Roles 
+			ADD RoleGroupID int NULL
+
+		ALTER TABLE {databaseOwner}Roles 
+			ADD CONSTRAINT FK_Roles_RoleGroups FOREIGN KEY (RoleGroupID) REFERENCES {databaseOwner}RoleGroups (RoleGroupID)
+	END
+GO
+
+/* Update Role Table */
+/*********************/
+
+ALTER TABLE {databaseOwner}Roles 
+	ADD RSVPCode varchar(50) NULL, IconFile varchar(100) NULL
+
+
+/* Add Role Group Stored Procedures */
+/************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"AddRoleGroup"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddRoleGroup"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddRoleGroup"
+
+	@PortalId         int,
+	@RoleGroupName    varchar(50),
+	@Description      varchar(1000)
+
+AS
+
+INSERT INTO {databaseOwner}RoleGroups (
+  PortalId,
+  RoleGroupName,
+  Description
+)
+VALUES (
+  @PortalId,
+  @RoleGroupName,
+  @Description
+)
+
+SELECT lastval()
+
+GO
+
+/* Add Delete Role Group Stored Procedures */
+/*******************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"DeleteRoleGroup"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"DeleteRoleGroup"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"DeleteRoleGroup"
+
+	@RoleGroupId      int
+	
+AS
+
+DELETE  
+FROM {databaseOwner}RoleGroups
+WHERE  RoleGroupId = @RoleGroupId
+
+GO
+
+/* Add Get Role Group Stored Procedures */
+/****************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetRoleGroup"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetRoleGroup"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetRoleGroup"
+
+	@PortalId		int,
+	@RoleGroupId    int
+	
+AS
+
+SELECT
+	RoleGroupId,
+	PortalId,
+	RoleGroupName,
+	Description
+FROM {databaseOwner}RoleGroups
+WHERE  (RoleGroupId = @RoleGroupId OR RoleGroupId IS NULL AND @RoleGroupId IS NULL)
+	AND    PortalId = @PortalId
+
+GO
+
+/* Add Get Role Groups Stored Procedures */
+/*****************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetRoleGroups"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetRoleGroups"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetRoleGroups"
+
+	@PortalId		int
+	
+AS
+
+SELECT
+	RoleGroupId,
+	PortalId,
+	RoleGroupName,
+	Description
+FROM {databaseOwner}RoleGroups
+WHERE  PortalId = @PortalId
+
+GO
+
+/* Add Update Role Group Stored Procedures */
+/*******************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"UpdateRoleGroup"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateRoleGroup"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateRoleGroup"
+
+	@RoleGroupId      int,
+	@RoleGroupName	  varchar(50),
+	@Description      varchar(1000)
+
+AS
+
+UPDATE {databaseOwner}RoleGroups
+SET    RoleGroupName = @RoleGroupName,
+	   Description = @Description
+WHERE  RoleGroupId = @RoleGroupId
+
+GO
+
+
+/* Update Add Role Stored Procedures */
+/*************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"AddRole"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddRole"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddRole"
+
+	@PortalId         int,
+	@RoleGroupId      int,
+	@RoleName         varchar(50),
+	@Description      varchar(1000),
+	@ServiceFee       numeric(19,4),
+	@BillingPeriod    int,
+	@BillingFrequency char(1),
+	@TrialFee         numeric(19,4),
+	@TrialPeriod      int,
+	@TrialFrequency   char(1),
+	@IsPublic         boolean,
+	@AutoAssignment   boolean,
+	@RSVPCode         varchar(50),
+	@IconFile         varchar(100)
+
+AS
+
+INSERT INTO {databaseOwner}Roles (
+  PortalId,
+  RoleGroupId,
+  RoleName,
+  Description,
+  ServiceFee,
+  BillingPeriod,
+  BillingFrequency,
+  TrialFee,
+  TrialPeriod,
+  TrialFrequency,
+  IsPublic,
+  AutoAssignment,
+  RSVPCode,
+  IconFile
+)
+VALUES (
+  @PortalId,
+  @RoleGroupId,
+  @RoleName,
+  @Description,
+  @ServiceFee,
+  @BillingPeriod,
+  @BillingFrequency,
+  @TrialFee,
+  @TrialPeriod,
+  @TrialFrequency,
+  @IsPublic,
+  @AutoAssignment,
+  @RSVPCode,
+  @IconFile
+)
+
+SELECT lastval()
+
+GO
+
+/* Update Get Portal Roles Stored Procedures */
+/*********************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetPortalRoles"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalRoles"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPortalRoles"
+
+	@PortalId     int
+
+AS
+
+SELECT R.RoleId,
+       R.PortalId,
+       R.RoleGroupId,
+       R.RoleName,
+       R.Description,
+       'ServiceFee' = case when convert(int,R.ServiceFee) <> 0 then R.ServiceFee else null end,
+       'BillingPeriod' = case when convert(int,R.ServiceFee) <> 0 then R.BillingPeriod else null end,
+       'BillingFrequency' = case when convert(int,R.ServiceFee) <> 0 then L1.Text else '' end,
+       'TrialFee' = case when R.TrialFrequency <> 'N' then R.TrialFee else null end,
+       'TrialPeriod' = case when R.TrialFrequency <> 'N' then R.TrialPeriod else null end,
+       'TrialFrequency' = case when R.TrialFrequency <> 'N' then L2.Text else '' end,
+       'IsPublic' = case when R.IsPublic = 1 then 'True' else 'False' end,
+       'AutoAssignment' = case when R.AutoAssignment = 1 then 'True' else 'False' end,
+       RSVPCode,
+       IconFile
+FROM {databaseOwner}Roles R
+	LEFT OUTER JOIN {databaseOwner}Lists L1 on R.BillingFrequency = L1.Value
+	LEFT OUTER JOIN {databaseOwner}Lists L2 on R.TrialFrequency = L2.Value
+WHERE  PortalId = @PortalId
+	OR     PortalId is null
+ORDER BY R.RoleName
+
+GO
+
+/* Update Get Role Stored Procedures */
+/*************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetRole"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetRole"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetRole"
+
+	@RoleId   int,
+	@PortalId int
+
+AS
+
+SELECT RoleId,
+       PortalId,
+       RoleGroupId,
+       RoleName,
+       Description,
+       ServiceFee,
+       BillingPeriod,
+       BillingFrequency,
+       TrialFee,
+       TrialPeriod,
+       TrialFrequency,
+       IsPublic,
+       AutoAssignment,
+       RSVPCode,
+       IconFile
+FROM   Roles
+WHERE  RoleId = @RoleId
+	AND    PortalId = @PortalId
+
+GO
+
+/* Update Get Role By Name Stored Procedures */
+/*********************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetRoleByName"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetRoleByName"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetRoleByName"
+
+	@PortalId int,
+	@RoleName varchar(50)
+
+AS
+
+SELECT RoleId,
+       PortalId,
+       RoleGroupId,
+       RoleName,
+       Description,
+       ServiceFee,
+       BillingPeriod,
+       BillingFrequency,
+       TrialFee,
+       TrialPeriod,
+       TrialFrequency,
+       IsPublic,
+       AutoAssignment,
+       RSVPCode,
+       IconFile
+FROM   Roles
+WHERE  PortalId = @PortalId 
+	AND RoleName = @RoleName
+
+GO
+
+/* Add Get Roles By Group Stored Procedures */
+/********************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetRolesByGroup"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetRolesByGroup"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetRolesByGroup"
+
+	@RoleGroupId     int,
+	@PortalId		 int
+
+AS
+
+SELECT R.RoleId,
+       R.PortalId,
+       R.RoleGroupId,
+       R.RoleName,
+       R.Description,
+       'ServiceFee' = case when convert(int,R.ServiceFee) <> 0 then R.ServiceFee else null end,
+       'BillingPeriod' = case when convert(int,R.ServiceFee) <> 0 then R.BillingPeriod else null end,
+       'BillingFrequency' = case when convert(int,R.ServiceFee) <> 0 then L1.Text else '' end,
+       'TrialFee' = case when R.TrialFrequency <> 'N' then R.TrialFee else null end,
+       'TrialPeriod' = case when R.TrialFrequency <> 'N' then R.TrialPeriod else null end,
+       'TrialFrequency' = case when R.TrialFrequency <> 'N' then L2.Text else '' end,
+       'IsPublic' = case when R.IsPublic = 1 then 'True' else 'False' end,
+       'AutoAssignment' = case when R.AutoAssignment = 1 then 'True' else 'False' end,
+       R.RSVPCode,
+       R.IconFile
+FROM {databaseOwner}Roles R
+	LEFT OUTER JOIN {databaseOwner}Lists L1 on R.BillingFrequency = L1.Value
+	LEFT OUTER JOIN {databaseOwner}Lists L2 on R.TrialFrequency = L2.Value
+WHERE  (RoleGroupId = @RoleGroupId OR (RoleGroupId IS NULL AND @RoleGroupId IS NULL))
+	AND PortalId = @PortalId
+ORDER BY R.RoleName
+
+GO
+
+/* Update UserRole Table */
+/*************************/
+
+ALTER TABLE {databaseOwner}UserRoles 
+	ADD EffectiveDate timestamp NULL
+
+GO
+
+/* Update Get Roles By User Stored Procedures */
+/**********************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetRolesByUser"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetRolesByUser"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetRolesByUser"
+    
+	@UserId        int,
+	@PortalId      int
+
+AS
+
+SELECT Roles.RoleName,
+       Roles.RoleId
+	FROM UserRoles
+		INNER JOIN Users on UserRoles.UserId = Users.UserId
+		INNER JOIN Roles on UserRoles.RoleId = Roles.RoleId
+	WHERE  Users.UserId = @UserId
+		AND    Roles.PortalId = @PortalId
+		AND    (EffectiveDate <= NOW() or EffectiveDate is null)
+		AND    (ExpiryDate >= NOW() or ExpiryDate is null)
+GO
+
+/* Update Update Role Stored Procedures */
+/****************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"UpdateRole"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateRole"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateRole"
+
+	@RoleId           int,
+	@RoleGroupId      int,
+	@Description      varchar(1000),
+	@ServiceFee       numeric(19,4),
+	@BillingPeriod    int,
+	@BillingFrequency char(1),
+	@TrialFee         numeric(19,4),
+	@TrialPeriod      int,
+	@TrialFrequency   char(1),
+	@IsPublic         boolean,
+	@AutoAssignment   boolean,
+	@RSVPCode         varchar(50),
+	@IconFile         varchar(100)
+
+AS
+
+UPDATE {databaseOwner}Roles
+SET    RoleGroupId = @RoleGroupId,
+       Description = @Description,
+       ServiceFee = @ServiceFee,
+       BillingPeriod = @BillingPeriod,
+       BillingFrequency = @BillingFrequency,
+       TrialFee = @TrialFee,
+       TrialPeriod = @TrialPeriod,
+       TrialFrequency = @TrialFrequency,
+       IsPublic = @IsPublic,
+       AutoAssignment = @AutoAssignment,
+       RSVPCode = @RSVPCode,
+       IconFile = @IconFile
+WHERE  RoleId = @RoleId
+
+GO
+
+/* Update Add User Role Stored Procedure */
+/*****************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"AddUserRole"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddUserRole"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddUserRole"
+
+	@PortalId		int,
+	@UserId			int,
+	@RoleId			int,
+	@EffectiveDate	timestamp = null,
+	@ExpiryDate		timestamp = null
+
+AS
+DECLARE @UserRoleId int
+
+SELECT @UserRoleId = null
+
+SELECT @UserRoleId = UserRoleId
+	FROM   UserRoles
+	WHERE  UserId = @UserId AND RoleId = @RoleId
+ 
+IF @UserRoleId IS NOT NULL
+	BEGIN
+		UPDATE UserRoles
+			SET ExpiryDate = @ExpiryDate,
+				EffectiveDate = @EffectiveDate	
+			WHERE  UserRoleId = @UserRoleId
+		SELECT @UserRoleId
+	END
+ELSE
+	BEGIN
+		INSERT INTO UserRoles (
+			UserId,
+			RoleId,
+			EffectiveDate,
+			ExpiryDate
+		  )
+		VALUES (
+			@UserId,
+			@RoleId,
+			@EffectiveDate,
+			@ExpiryDate
+		  )
+
+	SELECT lastval()
+END
+
+GO
+
+/* Update Get UserRole Stored Procedures */
+/*****************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetUserRole"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetUserRole"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUserRole"
+
+	@PortalId int, 
+	@UserId int, 
+	@RoleId int
+
+AS
+SELECT	r.*, 
+        ur.UserRoleID, 
+        ur.UserID, 
+        ur.EffectiveDate, 
+        ur.ExpiryDate, 
+        ur.IsTrialUsed
+	FROM	UserRoles ur
+		INNER JOIN UserPortals up on ur.UserId = up.UserId
+		INNER JOIN Roles r on r.RoleID = ur.RoleID
+	WHERE   up.UserId = @UserId
+		AND     up.PortalId = @PortalId
+		AND     ur.RoleId = @RoleId
+GO
+
+/* Update Get UserRoles By Name Stored Procedures */
+/**************************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetUserRolesByUsername"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetUserRolesByUsername"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUserRolesByUsername"
+
+@PortalId int, 
+@Username varchar(100), 
+@Rolename varchar(50)
+
+AS
+SELECT	R.*,        
+        'FullName' = U.FirstName + ' ' + U.LastName,
+        UR.UserRoleID,
+        UR.UserID,
+		UR.EffectiveDate,
+        UR.ExpiryDate,
+        UR.IsTrialUsed
+	FROM	UserRoles UR
+		INNER JOIN Users U ON UR.UserID = U.UserID
+		INNER JOIN Roles R ON R.RoleID = UR.RoleID
+	WHERE  R.PortalId = @PortalId
+		AND    (U.Username = @Username or @Username is NULL)
+		AND    (R.Rolename = @Rolename or @RoleName is NULL)
+GO
+
+/* Update Update UserRole Stored Procedures */
+/********************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"UpdateUserRole"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateUserRole"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateUserRole" 
+    @UserRoleId int, 
+	@EffectiveDate	timestamp = null,
+	@ExpiryDate		timestamp = null
+AS
+
+UPDATE UserRoles 
+	SET ExpiryDate = @ExpiryDate,
+		EffectiveDate = @EffectiveDate	
+	WHERE  UserRoleId = @UserRoleId
+GO
+
+/* Update Find Banners Stored Procedures */
+/*****************************************/
+	
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"FindBanners"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"FindBanners"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}FindBanners
+
+@PortalId     int,
+@BannerTypeId int,
+@GroupName    varchar(100)
+
+AS
+
+SELECT  BannerId,
+        Banners.VendorId,
+        BannerName,
+        URL,
+        'ImageFile' = case when Files.FileName is null 
+			then Banners.ImageFile 
+			else Files.Folder + Files.FileName end,
+        Impressions,
+        CPM,
+        Banners.Views,
+        Banners.ClickThroughs,
+        StartDate,
+        EndDate,
+        BannerTypeId,
+        Description,
+        GroupName,
+        Criteria,
+        Banners.Width,
+        Banners.Height
+FROM    Banners
+INNER JOIN Vendors ON Banners.VendorId = Vendors.VendorId
+LEFT OUTER JOIN Files ON Banners.ImageFile = 'fileid=' + convert(varchar,Files.FileID)
+WHERE   (Banners.BannerTypeId = @BannerTypeId or @BannerTypeId is null)
+AND     (Banners.GroupName = @GroupName or @GroupName is null)
+AND     ((Vendors.PortalId = @PortalId) or (@PortalId is null and Vendors.PortalId is null))
+AND     Vendors.Authorized = 1 
+AND     (NOW() <= Banners.EndDate or Banners.EndDate is null)
+ORDER BY BannerId
+
+GO
+
+/* Add Fields to Users Table */
+/*****************************/
+
+ALTER TABLE {databaseOwner}Users 
+	ADD 
+		DisplayName varchar(128) NOT NULL CONSTRAINT DF_Users_DisplayName DEFAULT '',
+		UpdatePassword boolean NOT NULL CONSTRAINT DF_Users_UpdatePassword DEFAULT 0
+GO
+
+/* Update the User Portals Table */
+/*********************************/
+
+IF EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"UserPortals"') and 0 = 1)
+	BEGIN
+		ALTER TABLE UserPortals 
+			ADD Authorised boolean NOT NULL CONSTRAINT DF_UserPortals_Authorised DEFAULT 1
+	END
+GO
+
+/* Update Add User Stored Procedures */
+/*************************************/
+	
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"AddUser"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddUser"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddUser"
+
+	@PortalID		int,
+	@Username		varchar(100),
+	@FirstName		varchar(50),
+	@LastName		varchar(50),
+	@AffiliateId    int,
+	@IsSuperUser    boolean,
+	@Email          varchar(256),
+	@DisplayName    varchar(100),
+	@UpdatePassword	boolean,
+	@Authorised		boolean
+
+AS
+
+DECLARE @UserID int
+
+SELECT @UserID = UserID
+	FROM   Users
+	WHERE  Username = @Username
+
+IF @UserID is null
+	BEGIN
+		INSERT INTO Users (
+			Username,
+			FirstName, 
+			LastName, 
+			AffiliateId,
+			IsSuperUser,
+			Email,
+			DisplayName,
+			UpdatePassword
+		  )
+		VALUES (
+			@Username,
+			@FirstName, 
+			@LastName, 
+			@AffiliateId,
+			@IsSuperUser,
+			@Email,
+			@DisplayName,
+			@UpdatePassword
+		)
+
+		SELECT @UserID = lastval()
+	END
+
+IF @IsSuperUser = 0
+	BEGIN
+		IF not exists ( SELECT 1 FROM UserPortals WHERE UserID = @UserID AND PortalID = @PortalID )
+			BEGIN
+				INSERT INTO UserPortals (
+					UserID,
+					PortalID,
+					Authorised
+				)
+				VALUES (
+					@UserID,
+					@PortalID,
+					@Authorised
+				)
+			END
+	END
+
+SELECT @UserID
+
+GO
+
+/* Add Users View */
+/******************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_Users"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"vw_Users"
+GO
+
+CREATE VIEW {databaseOwner}"vw_Users"
+AS
+SELECT 
+	U.UserId,
+    UP.PortalId,
+    U.Username,
+    U.FirstName,
+    U.LastName,
+    U.DisplayName,
+	U.IsSuperUser,
+	U.Email,
+    U.AffiliateId,
+    U.UpdatePassword,
+    UP.Authorised
+FROM Users U
+	LEFT OUTER JOIN UserPortals UP On U.UserId = UP.UserId
+GO
+
+/* Update Get User Stored Procedures */
+/*************************************/
+	
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetUser"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetUser"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUser"
+
+	@PortalId int,
+	@UserId int
+
+AS
+SELECT * FROM vw_Users U
+WHERE  UserId = @UserId
+	AND    (PortalId = @PortalId or IsSuperUser = 1)
+GO
+
+/* Add Get All Users Stored Procedures */
+/***************************************/
+	
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetAllUsers"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetAllUsers"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetAllUsers"
+
+    @PortalId		int,
+    @PageIndex      int,
+    @PageSize       int
+AS
+BEGIN
+    -- Set the page bounds
+    DECLARE @PageLowerBound INT
+    DECLARE @PageUpperBound INT
+    SET @PageLowerBound = @PageSize * @PageIndex
+    SET @PageUpperBound = @PageSize - 1 + @PageLowerBound
+
+    -- Create a temp table TO store the select results
+    CREATE TABLE #PageIndexForUsers
+    (
+        IndexId int IDENTITY (0, 1) NOT NULL,
+        UserId int
+    )
+
+    -- Insert into our temp table
+    INSERT INTO #PageIndexForUsers (UserId)
+        SELECT UserId FROM	vw_Users 
+		WHERE ( PortalId = @PortalId or @PortalId is null )
+		ORDER BY FirstName + ' ' + LastName
+
+    SELECT  *
+    FROM	vw_Users u, 
+			#PageIndexForUsers p
+    WHERE  u.UserId = p.UserId 
+		AND (PortalId = @PortalId OR (PortalId Is Null AND @PortalId is null ))
+        AND p.IndexId >= @PageLowerBound AND p.IndexId <= @PageUpperBound
+	ORDER BY FirstName + ' ' + LastName
+
+    SELECT  TotalRecords = COUNT(*)
+    FROM    #PageIndexForUsers
+
+END
+
+GO
+
+/* Add Get Users By Email Stored Procedures */
+/********************************************/
+	
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetUsersByEmail"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetUsersByEmail"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUsersByEmail"
+    @PortalId		int,
+    @EmailToMatch   varchar(256),
+    @PageIndex      int,
+    @PageSize       int
+AS
+BEGIN
+    -- Set the page bounds
+    DECLARE @PageLowerBound INT
+    DECLARE @PageUpperBound INT
+    SET @PageLowerBound = @PageSize * @PageIndex
+    SET @PageUpperBound = @PageSize - 1 + @PageLowerBound
+
+    -- Create a temp table TO store the select results
+    CREATE TABLE #PageIndexForUsers
+    (
+        IndexId int IDENTITY (0, 1) NOT NULL,
+        UserId int
+    )
+
+    -- Insert into our temp table
+    IF( @EmailToMatch IS NULL )
+        INSERT INTO #PageIndexForUsers (UserId)
+            SELECT UserId FROM	vw_Users 
+            WHERE  Email IS NULL
+				AND ( PortalId = @PortalId OR (PortalId Is Null AND @PortalId is null ))
+            ORDER BY Email
+    ELSE
+        INSERT INTO #PageIndexForUsers (UserId)
+            SELECT UserId FROM	vw_Users 
+            WHERE  LOWER(Email) LIKE LOWER(@EmailToMatch)
+				AND ( PortalId = @PortalId OR (PortalId Is Null AND @PortalId is null ))
+            ORDER BY Email
+
+    SELECT  *
+    FROM	vw_Users u, 
+			#PageIndexForUsers p
+    WHERE  u.UserId = p.UserId
+			AND ( PortalId = @PortalId OR (PortalId Is Null AND @PortalId is null ))
+			AND p.IndexId >= @PageLowerBound AND p.IndexId <= @PageUpperBound
+    ORDER BY LOWER(u.Email)
+
+    SELECT  TotalRecords = COUNT(*)
+    FROM    #PageIndexForUsers
+
+END
+
+
+GO
+
+/* Add Get Users By Profile Property Stored Procedures */
+/*******************************************************/
+	
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetUsersByProfileProperty"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetUsersByProfileProperty"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUsersByProfileProperty"
+    @PortalId		int,
+    @PropertyName   varchar(256),
+    @PropertyValue  varchar(256),
+    @PageIndex      int,
+    @PageSize       int
+AS
+BEGIN
+    -- Set the page bounds
+    DECLARE @PageLowerBound INT
+    DECLARE @PageUpperBound INT
+    SET @PageLowerBound = @PageSize * @PageIndex
+    SET @PageUpperBound = @PageSize - 1 + @PageLowerBound
+
+    -- Create a temp table TO store the select results
+    CREATE TABLE #PageIndexForUsers
+    (
+        IndexId int IDENTITY (0, 1) NOT NULL,
+        UserId int
+    )
+
+    -- Insert into our temp table
+    INSERT INTO #PageIndexForUsers (UserId)
+        SELECT U.UserId 
+		FROM   ProfilePropertyDefinition P
+			INNER JOIN UserProfile UP ON P.PropertyDefinitionID = UP.PropertyDefinitionID 
+			INNER JOIN vw_Users U ON UP.UserID = U.UserID
+		WHERE (PropertyName = @PropertyName) AND (PropertyValue LIKE @PropertyValue OR PropertyText LIKE @PropertyValue )
+			AND U.Portalid = @PortalId OR (U.PortalId Is Null AND @PortalId is null )
+		ORDER BY U.DisplayName
+
+    SELECT  *
+    FROM	vw_Users u, 
+			#PageIndexForUsers p
+    WHERE  u.UserId = p.UserId
+			AND ( PortalId = @PortalId OR (PortalId Is Null AND @PortalId is null ))
+			AND p.IndexId >= @PageLowerBound AND p.IndexId <= @PageUpperBound
+		ORDER BY U.DisplayName
+
+    SELECT  TotalRecords = COUNT(*)
+    FROM    #PageIndexForUsers
+    
+END
+
+GO
+
+/* Add Get User By RoleName Stored Procedures */
+/**********************************************/
+	
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetUsersByRolename"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetUsersByRolename"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUsersByRolename"
+
+	@PortalId	int,
+	@Rolename	varchar(50)
+
+AS
+SELECT     
+		U.UserID, 
+		UP.PortalId, 
+		U.Username, 
+		U.FirstName, 
+		U.LastName, 
+		U.DisplayName, 
+		U.IsSuperUser, 
+		U.Email, 
+		U.AffiliateId, 
+		U.UpdatePassword
+	FROM UserPortals AS UP 
+			RIGHT OUTER JOIN UserRoles  UR 
+			INNER JOIN Roles R ON UR.RoleID = R.RoleID 
+			RIGHT OUTER JOIN Users AS U ON UR.UserID = U.UserID 
+		ON UP.UserId = U.UserID	
+	WHERE ( UP.PortalId = @PortalId OR @PortalId IS null )
+		AND (R.RoleName = @Rolename)
+	ORDER BY U.FirstName + ' ' + U.LastName
+GO
+
+/* Add Get Users By User Name Stored Procedures */
+/************************************************/
+	
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetUsersByUserName"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetUsersByUserName"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUsersByUserName"
+    @PortalId			int,
+    @UserNameToMatch	varchar(256),
+    @PageIndex			int,
+    @PageSize			int
+AS
+BEGIN
+    -- Set the page bounds
+    DECLARE @PageLowerBound INT
+    DECLARE @PageUpperBound INT
+    SET @PageLowerBound = @PageSize * @PageIndex
+    SET @PageUpperBound = @PageSize - 1 + @PageLowerBound
+
+    -- Create a temp table TO store the select results
+    CREATE TABLE #PageIndexForUsers
+    (
+        IndexId int IDENTITY (0, 1) NOT NULL,
+        UserId int
+    )
+
+    -- Insert into our temp table
+    INSERT INTO #PageIndexForUsers (UserId)
+        SELECT UserId FROM	vw_Users 
+        WHERE  Username LIKE @UserNameToMatch
+			AND ( PortalId = @PortalId OR (PortalId Is Null AND @PortalId is null ))
+	    ORDER BY UserName
+
+    SELECT  *
+    FROM	vw_Users u, 
+			#PageIndexForUsers p
+    WHERE  u.UserId = p.UserId
+			AND ( PortalId = @PortalId OR (PortalId Is Null AND @PortalId is null ))
+			AND p.IndexId >= @PageLowerBound AND p.IndexId <= @PageUpperBound
+    ORDER BY u.UserName
+
+    SELECT  TotalRecords = COUNT(*)
+    FROM    #PageIndexForUsers
+END
+
+GO
+
+/* Update Get User By Name Stored Procedures */
+/*********************************************/
+	
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetUserByUsername"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetUserByUsername"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUserByUsername"
+
+	@PortalId int,
+	@Username varchar(100)
+
+AS
+SELECT * FROM vw_Users
+WHERE  Username = @Username
+	AND    (PortalId = @PortalId OR IsSuperUser = 1 OR @PortalId is null)
+GO
+
+/* Update Update User Stored Procedures */
+/****************************************/
+	
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"UpdateUser"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateUser"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateUser"
+
+	@UserId         int,
+	@PortalId		int,
+	@FirstName		varchar(50),
+	@LastName		varchar(50),
+	@Email          varchar(256),
+	@DisplayName    varchar(100),
+	@UpdatePassword	boolean,
+	@Authorised		boolean
+
+AS
+UPDATE Users
+SET
+	FirstName = @FirstName,
+    LastName = @LastName,
+    Email = @Email,
+	DisplayName = @DisplayName,
+	UpdatePassword = @UpdatePassword
+WHERE  UserId = @UserId
+
+UPDATE UserPortals
+SET
+	Authorised = @Authorised
+WHERE  UserId = @UserId
+	AND PortalId = @PortalId
+
+GO
+
+
+/* Add Profile Property Definition Table */
+/*****************************************/
+
+IF NOT EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"ProfilePropertyDefinition"') and 0 = 1)
+	BEGIN
+		CREATE TABLE {databaseOwner}ProfilePropertyDefinition
+			(
+				PropertyDefinitionID integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+				PortalID int NOT NULL,
+				ModuleDefID int NULL,
+				Deleted boolean NOT NULL,
+				DataType int NOT NULL,
+				DefaultValue varchar(50) NULL,
+				PropertyCategory varchar(50) NOT NULL,
+				PropertyName varchar(50) NOT NULL,
+				Length int NOT NULL CONSTRAINT DF_ProfilePropertyDefinition_Length DEFAULT 0,
+				Required boolean NOT NULL,
+				ValidationExpression varchar(100) NULL,
+				ViewOrder int NOT NULL,
+				Visible boolean NOT NULL
+			)
+
+		ALTER TABLE {databaseOwner}ProfilePropertyDefinition 
+			ADD CONSTRAINT PK_ProfilePropertyDefinition PRIMARY KEY CLUSTERED (PropertyDefinitionID)
+
+		CREATE UNIQUE INDEX IX_ProfilePropertyDefinition ON ProfilePropertyDefinition(PortalID ASC, ModuleDefID ASC, PropertyName ASC) 
+		CREATE INDEX IX_ProfilePropertyDefinition_PropertyName ON ProfilePropertyDefinition(PropertyName ASC) 
+
+	END	
+GO
+
+/* Add Add Property Definition Stored Procedures */
+/*************************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"AddPropertyDefinition"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddPropertyDefinition"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddPropertyDefinition"
+	@PortalId int,
+	@ModuleDefId int,
+	@DataType int,
+	@DefaultValue varchar(50),
+	@PropertyCategory varchar(50),
+	@PropertyName varchar(50),
+	@Required boolean,
+	@ValidationExpression varchar(100),
+	@ViewOrder int,
+	@Visible boolean,
+    @Length int
+
+as
+
+INSERT INTO {databaseOwner}ProfilePropertyDefinition	(
+		PortalId,
+		ModuleDefId,
+		Deleted,
+		DataType,
+		DefaultValue,
+		PropertyCategory,
+		PropertyName,
+		Required,
+		ValidationExpression,
+		ViewOrder,
+		Visible,
+        Length
+	)
+	VALUES	(
+		@PortalId,
+		@ModuleDefId,
+		0,
+		@DataType,
+		@DefaultValue,
+		@PropertyCategory,
+		@PropertyName,
+		@Required,
+		@ValidationExpression,
+		@ViewOrder,
+		@Visible,
+        @Length
+	) 
+	
+SELECT lastval()
+
+GO
+
+/* Add Delete Property Definition Stored Procedures */
+/****************************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"DeletePropertyDefinition"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"DeletePropertyDefinition"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"DeletePropertyDefinition"
+
+	@PropertyDefinitionId int
+
+AS
+
+UPDATE {databaseOwner}ProfilePropertyDefinition 
+	SET Deleted = 1
+	WHERE  PropertyDefinitionId = @PropertyDefinitionId
+GO
+
+/* Add Get Property Definition Stored Procedures */
+/*************************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetPropertyDefinition"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetPropertyDefinition"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPropertyDefinition"
+
+	@PropertyDefinitionID	int
+
+AS
+SELECT	{databaseOwner}ProfilePropertyDefinition.*
+FROM	{databaseOwner}ProfilePropertyDefinition
+WHERE PropertyDefinitionID = @PropertyDefinitionID
+	AND Deleted = 0
+GO
+
+/* Add Get Property Definitions By Portal Stored Procedures */
+/************************************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetPropertyDefinitionsByPortal"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetPropertyDefinitionsByPortal"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPropertyDefinitionsByPortal"
+
+	@PortalID	int
+
+AS
+
+SELECT	{databaseOwner}ProfilePropertyDefinition.*
+FROM	{databaseOwner}ProfilePropertyDefinition
+WHERE PortalID = @PortalID
+	AND Deleted = 0
+ORDER BY ViewOrder
+
+GO
+
+/* Add Update Property Definition Stored Procedures */
+/****************************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"UpdatePropertyDefinition"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdatePropertyDefinition"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdatePropertyDefinition"
+	@PropertyDefinitionId int,
+	@DataType int,
+	@DefaultValue varchar(50),
+	@PropertyCategory varchar(50),
+	@PropertyName varchar(50),
+	@Required boolean,
+	@ValidationExpression varchar(100),
+	@ViewOrder int,
+	@Visible boolean,
+    @Length int
+
+as
+
+UPDATE {databaseOwner}ProfilePropertyDefinition 
+	SET DataType = @DataType,
+		DefaultValue = @DefaultValue,
+		PropertyCategory = @PropertyCategory,
+		PropertyName = @PropertyName,
+		Required = @Required,
+		ValidationExpression = @ValidationExpression,
+		ViewOrder = @ViewOrder,
+		Visible = @Visible,
+        Length = @Length
+	WHERE PropertyDefinitionId = @PropertyDefinitionId	
+
+GO
+
+/* Add Add Default Property Definitions Stored Procedure */
+/**********************************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"AddDefaultPropertyDefinitions"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddDefaultPropertyDefinitions"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddDefaultPropertyDefinitions"
+	@PortalId int
+
+AS
+	DECLARE @TextDataType as int
+	SELECT @TextDataType = (SELECT EntryID FROM Lists WHERE ListName = 'DataType' AND Value = 'Text')
+	DECLARE @CountryDataType as int
+	SELECT @CountryDataType = (SELECT EntryID FROM Lists WHERE ListName = 'DataType' AND Value = 'Country')
+	DECLARE @RegionDataType as int
+	SELECT @RegionDataType = (SELECT EntryID FROM Lists WHERE ListName = 'DataType' AND Value = 'Region')
+	DECLARE @TimeZoneDataType as int
+	SELECT @TimeZoneDataType = (SELECT EntryID FROM Lists WHERE ListName = 'DataType' AND Value = 'TimeZone')
+	DECLARE @LocaleDataType as int
+	SELECT @LocaleDataType = (SELECT EntryID FROM Lists WHERE ListName = 'DataType' AND Value = 'Locale')
+	DECLARE @RichTextDataType as int
+	SELECT @RichTextDataType = (SELECT EntryID FROM Lists WHERE ListName = 'DataType' AND Value = 'RichText')
+	
+	DECLARE @RC int
+
+	--Add Name Properties
+	EXECUTE @RC = {databaseOwner}"AddPropertyDefinition" @PortalId, -1, @TextDataType, '', 'Name','Prefix', 0, '', 1, 1, 50
+	EXECUTE @RC = {databaseOwner}"AddPropertyDefinition" @PortalId, -1, @TextDataType, '', 'Name','FirstName' ,0, '', 3, 1, 50
+	EXECUTE @RC = {databaseOwner}"AddPropertyDefinition" @PortalId, -1, @TextDataType, '', 'Name','MiddleName' ,0, '', 5, 1, 50
+	EXECUTE @RC = {databaseOwner}"AddPropertyDefinition" @PortalId, -1, @TextDataType, '', 'Name','LastName' ,0, '', 7, 1, 50
+	EXECUTE @RC = {databaseOwner}"AddPropertyDefinition" @PortalId, -1, @TextDataType, '', 'Name','Suffix' ,0, '', 9, 1, 50
+	
+	--Add Address Properties
+	EXECUTE @RC = {databaseOwner}"AddPropertyDefinition" @PortalId, -1, @TextDataType, '', 'Address','Unit' ,0, '', 11, 1, 50
+	EXECUTE @RC = {databaseOwner}"AddPropertyDefinition" @PortalId, -1, @TextDataType, '', 'Address','Street' ,0, '', 13, 1, 50
+	EXECUTE @RC = {databaseOwner}"AddPropertyDefinition" @PortalId, -1, @TextDataType, '', 'Address','City' ,0, '', 15, 1, 50
+	EXECUTE @RC = {databaseOwner}"AddPropertyDefinition" @PortalId, -1, @RegionDataType, '', 'Address','Region' ,0, '', 17, 1, 0
+	EXECUTE @RC = {databaseOwner}"AddPropertyDefinition" @PortalId, -1, @CountryDataType, '', 'Address','Country' ,0, '', 19, 1, 0
+	EXECUTE @RC = {databaseOwner}"AddPropertyDefinition" @PortalId, -1, @TextDataType, '', 'Address','PostalCode' ,0, '', 21, 1, 50
+
+	--Add Contact Info Properties
+	EXECUTE @RC = {databaseOwner}"AddPropertyDefinition" @PortalId, -1, @TextDataType, '', 'Contact Info','Telephone' ,0, '', 23, 1, 50
+	EXECUTE @RC = {databaseOwner}"AddPropertyDefinition" @PortalId, -1, @TextDataType, '', 'Contact Info','Cell' ,0, '', 25, 1, 50
+	EXECUTE @RC = {databaseOwner}"AddPropertyDefinition" @PortalId, -1, @TextDataType, '', 'Contact Info','Fax' ,0, '', 27, 1, 50
+	EXECUTE @RC = {databaseOwner}"AddPropertyDefinition" @PortalId, -1, @TextDataType, '', 'Contact Info','Website' ,0, '', 29, 1, 50
+	EXECUTE @RC = {databaseOwner}"AddPropertyDefinition" @PortalId, -1, @TextDataType, '', 'Contact Info','IM' ,0, '', 31, 1, 50
+
+	--Add Preferences Properties
+	EXECUTE @RC = {databaseOwner}"AddPropertyDefinition" @PortalId, -1, @RichTextDataType, '', 'Preferences','Biography' ,0, '', 33, 1, 0
+	EXECUTE @RC = {databaseOwner}"AddPropertyDefinition" @PortalId, -1, @TimeZoneDataType, '', 'Preferences','TimeZone' ,0, '', 35, 1, 0
+	EXECUTE @RC = {databaseOwner}"AddPropertyDefinition" @PortalId, -1, @LocaleDataType, '', 'Preferences','PreferredLocale' ,0, '', 37, 1, 0
+
+
+GO
+
+Grant EXECUTE on {databaseOwner}"AddDefaultPropertyDefinitions" to public
+GO
+
+/* Update Get Permissions By Tab Stored Procedures */
+/***************************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetPermissionsByTabID"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetPermissionsByTabID"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPermissionsByTabID
+	@TabID int
+AS
+
+SELECT
+	P."PermissionID",
+	P."PermissionCode",
+	P."PermissionKey",
+	P."ModuleDefID",
+	P."PermissionName"
+FROM
+	{databaseOwner}Permission P
+WHERE
+	P.PermissionCode = 'SYSTEM_TAB'
+
+GO
+
+/* Add Get Online User Stored Procedures */
+/*****************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetOnlineUser"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}GetOnlineUser
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetOnlineUser	@UserID int
+
+AS
+
+SELECT
+		UsersOnline.UserID,
+		Users.UserName
+	FROM   UsersOnline
+	INNER JOIN Users ON UsersOnline.UserID = Users.UserID
+	WHERE  UsersOnline.UserID = @UserID
+
+GO
+
+/* Add Get Online Users Stored Procedures */
+/******************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetOnlineUsers"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}GetOnlineUsers
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetOnlineUsers	@PortalID int
+
+AS
+
+SELECT 
+	UO.UserID, 
+	U.Username
+	FROM UsersOnline UO
+		INNER JOIN Users U ON UO.UserID = U.UserID 
+		INNER JOIN UserPortals UP ON U.UserID = UP.UserId
+	WHERE  UP.PortalID = @PortalID
+	
+GO
+
+/* Add UserProfile Table */
+/*************************/
+
+IF NOT EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"UserProfile"') and 0 = 1)
+	BEGIN
+		CREATE TABLE {databaseOwner}UserProfile
+		(
+			"ProfileID" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+			"UserID" int NOT NULL,
+			"PropertyDefinitionID" int NOT NULL,
+			"PropertyValue" varchar(3750) NULL,
+			"PropertyText" text NULL,
+			"Visibility" int NOT NULL DEFAULT 0,
+			"LastUpdatedDate" timestamp NOT NULL
+		)
+
+		ALTER TABLE {databaseOwner}UserProfile
+			ADD CONSTRAINT "PK_UserProfile" PRIMARY KEY NONCLUSTERED ("ProfileID")
+
+		ALTER TABLE {databaseOwner}UserProfile  WITH NOCHECK 
+			ADD CONSTRAINT "FK_UserProfile_Users" FOREIGN KEY("UserID") REFERENCES {databaseOwner}"Users" ("UserID") ON DELETE CASCADE
+
+		ALTER TABLE {databaseOwner}UserProfile  WITH NOCHECK 
+			ADD CONSTRAINT "FK_UserProfile_ProfilePropertyDefinition" FOREIGN KEY("PropertyDefinitionID") REFERENCES {databaseOwner}"ProfilePropertyDefinition" ("PropertyDefinitionID") ON DELETE CASCADE
+
+	END
+GO
+
+/* Add GetProfilePropertyDefinitionID Function */
+/***********************************************/
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetProfilePropertyDefinitionID"
+(
+	@PortalID				int,
+	@PropertyName			varchar(50)
+)
+RETURNS int
+
+AS
+BEGIN
+	DECLARE @DefinitionID int
+	SELECT @DefinitionID = -1
+
+	IF  @PropertyName IS NULL
+		OR LENGTH(@PropertyName) = 0
+		RETURN -1
+
+	IF @PortalID IS NULL
+		SET @POrtalID = -1
+
+	SET @DefinitionID = (SELECT PropertyDefinitionID 
+							FROM ProfilePropertyDefinition
+							WHERE PortalID = @PortalID
+								AND PropertyName = @PropertyName
+						)
+	
+	RETURN @DefinitionID
+END
+
+GO
+
+Grant EXECUTE on {databaseOwner}"GetProfilePropertyDefinitionID" to public
+GO
+
+/* Add GetProfileElement Function */
+/**********************************/
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetProfileElement"
+(
+	@fieldName AS varchar(100),
+	@fields AS varchar(4000),
+	@values AS varchar(4000)
+)
+
+RETURNS varchar(4000)
+
+AS
+
+BEGIN
+
+	-- If input is invalid, return null.
+	IF  @fieldName IS NULL
+		OR LENGTH(@fieldName) = 0
+		OR @fields IS NULL
+		OR LENGTH(@fields) = 0
+		OR @values IS NULL
+		OR LENGTH(@values) = 0
+		RETURN NULL
+
+	-- locate FieldName in Fields
+	DECLARE @fieldNameToken AS varchar(20)
+	DECLARE @fieldNameStart AS INTEGER, @valueStart AS INTEGER, @valueLength AS INTEGER
+
+	-- Only handle string type fields (:S:)
+	SET @fieldNameStart = strpos(@fieldName + ':S',@Fields,0)
+
+	-- If field is not found, return null
+	IF @fieldNameStart = 0 RETURN NULL
+	SET @fieldNameStart = @fieldNameStart + LENGTH(@fieldName) + 3
+
+	-- Get the field token which I've defined as the start of the field offset to the end of the length
+	SET @fieldNameToken =
+	SUBSTRING(@Fields,@fieldNameStart,LENGTH(@Fields)-@fieldNameStart)
+
+	-- Get the values for the offset and length
+	SET @valueStart = {databaseOwner}getelement(1,@fieldNameToken,':')
+	SET @valueLength = {databaseOwner}getelement(2,@fieldNameToken,':')
+
+	-- Check for sane values, 0 length means the profile item was stored, just no data
+	IF @valueLength = 0 RETURN ''
+
+	-- Return the string
+	RETURN SUBSTRING(@values, @valueStart+1, @valueLength)
+END
+
+GO
+
+Grant EXECUTE on {databaseOwner}"GetProfileElement" to public
+GO
+
+/* Add GetElement Function */
+/***************************/
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetElement"
+(
+	@ord AS INT,
+	@str AS VARCHAR(8000),
+	@delim AS VARCHAR(1) 
+)
+RETURNS INT
+
+AS
+
+BEGIN
+	-- If input is invalid, return null.
+	IF  @str IS NULL
+		OR LENGTH(@str) = 0
+		OR @ord IS NULL
+		OR @ord < 1
+		-- @ord > "is the" expression that calculates the number of elements.
+		OR @ord > LENGTH(@str) - LENGTH(REPLACE(@str, @delim, '')) + 1
+		RETURN NULL
+ 
+	DECLARE @pos AS INT, @curord AS INT
+	SELECT @pos = 1, @curord = 1
+	-- Find next element's start position and increment index.
+	WHILE @curord < @ord
+		SELECT
+			@pos = strpos(@delim, @str, @pos) + 1,
+			@curord = @curord + 1
+	RETURN    CAST(SUBSTRING(@str, @pos, strpos(@delim, @str + @delim, @pos) - @pos) AS INT)
+END
+
+GO
+
+Grant EXECUTE on {databaseOwner}"GetElement" to public
+GO
+
+/* Add GetUserProfile Procedure */
+/********************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetUserProfile"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}GetUserProfile
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetUserProfile
+
+	@UserId int
+
+AS
+SELECT
+	ProfileID,
+	UserID,
+	PropertyDefinitionID,
+	'PropertyValue' = case when (PropertyValue Is Null) then PropertyText else PropertyValue end,
+	Visibility,
+	LastUpdatedDate
+	FROM	UserProfile
+	WHERE   UserId = @UserId
+GO
+
+/* Add UpdateUserProfileProperty Procedure */
+/*******************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"UpdateUserProfileProperty"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}UpdateUserProfileProperty
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateUserProfileProperty"
+
+	@ProfileID				int,
+	@UserID					int,
+	@PropertyDefinitionID	int,
+	@PropertyValue			text,
+	@Visibility				int,
+	@LastUpdatedDate		timestamp
+
+AS
+IF @ProfileID IS NULL OR @ProfileID = -1
+	-- Try the UserID/PropertyDefinitionID to see if the Profile property exists
+	SELECT @ProfileID = ProfileID
+		FROM   UserProfile
+		WHERE  UserID = @UserID AND PropertyDefinitionID = @PropertyDefinitionID
+ 
+IF @ProfileID IS NOT NULL
+	-- Update Property
+	BEGIN
+		UPDATE UserProfile
+			SET PropertyValue = case when (DATALENGTH(@PropertyValue) > 7500) then NULL else @PropertyValue end,
+				PropertyText = case when (DATALENGTH(@PropertyValue) > 7500) then @PropertyValue else NULL end,
+				Visibility = @Visibility,
+				LastUpdatedDate = @LastUpdatedDate
+			WHERE  ProfileID = @ProfileID
+		SELECT @ProfileID
+	END
+ELSE
+	-- Insert New Property
+	BEGIN
+		INSERT INTO UserProfile (
+			UserID,
+			PropertyDefinitionID,
+			PropertyValue,
+			PropertyText,
+			Visibility,
+			LastUpdatedDate
+		  )
+		VALUES (
+			@UserID,
+			@PropertyDefinitionID,
+			case when (DATALENGTH(@PropertyValue) > 7500) then NULL else @PropertyValue end,
+			case when (DATALENGTH(@PropertyValue) > 7500) then @PropertyValue else NULL end,
+			@Visibility,
+			@LastUpdatedDate
+		  )
+
+	SELECT lastval()
+END
+GO
+
+/* Update AddModule Procedure */
+/******************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"AddModule"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}AddModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddModule
+    
+@PortalId                      int,
+@ModuleDefId                   int,
+@ModuleTitle                   varchar(256),
+@AllTabs                       boolean,
+@Header                        text,
+@Footer                        text,
+@StartDate                     timestamp,
+@EndDate                       timestamp,
+@InheritViewPermissions        boolean,
+@IsDeleted                     boolean
+
+AS
+
+INSERT INTO Modules ( 
+  PortalId,
+  ModuleDefId,
+  ModuleTitle,
+  AllTabs,
+  Header,
+  Footer, 
+  StartDate,
+  EndDate,
+  InheritViewPermissions,
+  IsDeleted
+)
+values (
+  @PortalId,
+  @ModuleDefId,
+  @ModuleTitle,
+  @AllTabs,
+  @Header,
+  @Footer, 
+  @StartDate,
+  @EndDate,
+  @InheritViewPermissions,
+  @IsDeleted
+)
+
+select lastval()
+
+GO
+
+/* Update UpdateModule Procedure */
+/*********************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"UpdateModule"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}UpdateModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateModule
+
+@ModuleId               int,
+@ModuleTitle            varchar(256),
+@AllTabs                boolean, 
+@Header                 text,
+@Footer                 text,
+@StartDate              timestamp,
+@EndDate                timestamp,
+@InheritViewPermissions	boolean,
+@IsDeleted              boolean
+
+AS
+
+UPDATE Modules
+SET    ModuleTitle = @ModuleTitle,
+       AllTabs = @AllTabs,
+       Header = @Header,
+       Footer = @Footer, 
+       StartDate = @StartDate,
+       EndDate = @EndDate,
+       InheritViewPermissions = @InheritViewPermissions,
+       IsDeleted = @IsDeleted
+WHERE  ModuleId = @ModuleId
+
+GO
+
+
+/* Secure File Storage */
+/***********************/
+
+ALTER TABLE {databaseOwner}Files ADD
+	FolderID int NOT NULL CONSTRAINT DF_Files_FolderID DEFAULT 0,
+        Content bytea NULL
+GO
+
+/* make FolderPath values consistent with Files table Folder column */
+UPDATE Folders
+	SET    FolderPath = FolderPath + '/'
+WHERE  FolderPath <> '' AND RIGHT(FolderPath, 1) <> '/'
+GO
+
+/* Handle Updating Files table with new FolderID column based on Folders table */
+UPDATE Files
+	SET    FolderID = FO.FolderID
+FROM   Files F, Folders FO
+WHERE F.Folder = FO.FolderPath
+	AND ( ( F.PortalID = FO.PortalID ) OR ( F.PortalID is NULL AND  FO.PortalID is NULL ) )
+GO
+
+/* This deletes the files with no valid folder Ids */
+/***************************************************/
+
+DELETE Files
+	WHERE FolderID Is NULL
+GO
+
+ALTER TABLE {databaseOwner}Files
+	DROP CONSTRAINT DF_Files_FolderID
+GO
+
+ALTER TABLE {databaseOwner}Files ADD CONSTRAINT
+	FK_Files_Folders FOREIGN KEY
+	(
+	FolderID
+	) REFERENCES {databaseOwner}Folders
+	(
+	FolderID
+	) 
+
+GO
+
+ALTER TABLE {databaseOwner}Folders ADD
+	StorageLocation int NOT NULL CONSTRAINT DF_Folders_StorageLocation DEFAULT 0,
+	IsProtected boolean NOT NULL CONSTRAINT DF_Folders_IsProtected DEFAULT 0,
+	IsCached boolean NOT NULL CONSTRAINT DF_Folders_IsCached DEFAULT 0
+GO
+
+/* This sets all portal root folders to protected */
+update Folders
+Set     IsProtected = 1
+WHERE
+	FolderPath = ''
+GO
+
+/* This sets all containers root folders to protected */
+update Folders
+Set     IsProtected = 1
+WHERE
+	FolderPath = 'Containers/'
+GO
+
+/* This sets all skins root folders to protected */
+update Folders
+Set     IsProtected = 1
+WHERE
+	FolderPath = 'Skins/'
+GO
+
+/* This sets all cache root folders to protected */
+UPDATE Folders
+	SET     IsProtected = 1
+WHERE
+	FolderPath = 'Cache/'
+GO
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"AddFile"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddFile"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddFile
+
+@PortalId    int,
+@FileName    varchar(100),
+@Extension   varchar(100),
+@Size        int,
+@WIdth       int,
+@Height      int,
+@ContentType varchar(200),
+@Folder      varchar(200),
+@FolderID    int
+
+as
+
+insert into Files ( 
+  PortalId,
+  FileName,
+  Extension,
+  Size,
+  WIdth,
+  Height,
+  ContentType,
+  Folder,
+  FolderID
+)
+values (
+  @PortalId,
+  @FileName,
+  @Extension,
+  @Size,
+  @WIdth,
+  @Height,
+  @ContentType,
+  @Folder,
+  @FolderID
+)
+
+select lastval()
+
+GO
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetAllFiles"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetAllFiles"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetAllFiles"
+
+AS
+
+SELECT
+	FileId,
+             FO.PortalId,
+             FileName,
+             Extension,
+             Size,
+             Width,
+             Height,
+             ContentType,
+             F.FolderID,
+             'Folder' = FolderPath,
+	     StorageLocation,
+             IsCached
+FROM 
+	Files F
+
+INNER JOIN 
+	Folders FO on F.FolderID = FO.FolderID
+GO
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetFile"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetFile"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetFile
+
+@FileName  varchar(100),
+@PortalId  int,
+@FolderID  int
+
+as
+
+select FileId,
+       Folders.PortalId,
+       FileName,
+       Extension,
+       Size,
+       Width,
+       Height,
+       ContentType,
+       Files.FolderID,
+       'Folder' = FolderPath,
+       StorageLocation,
+       IsCached
+from Files
+inner join Folders on Files.FolderID = Folders.FolderID
+where  FileName = @FileName 
+and    Files.FolderID = @FolderID
+and    ((Folders.PortalId = @PortalId) or (@PortalId is null and Folders.PortalId is null))
+
+GO
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetFiles"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetFiles"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFiles"
+
+@PortalId   int,
+@FolderID   int
+
+AS
+
+SELECT 
+	FileId,
+             FO.PortalId,
+             FileName,
+             Extension,
+             Size,
+             Width,
+             Height,
+             ContentType,
+             F.FolderID,
+	     'Folder' = FolderPath,
+             StorageLocation,
+             IsCached
+FROM 
+	Files F
+INNER JOIN 
+	Folders FO on F.FolderID = FO.FolderID
+WHERE   
+	F.FolderID = @FolderID
+AND     
+	((FO.PortalId = @PortalId) or (@PortalId is NULL AND FO.PortalId is NULL))
+ORDER BY FileName
+GO
+
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetFileById"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetFileById"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetFileById
+
+@FileId   int,
+@PortalId int
+
+as
+
+select FileId,
+       Folders.PortalId,
+       FileName,
+       Extension,
+       Size,
+       Width,
+       Height,
+       ContentType,
+       Files.FolderID,
+       'Folder' = FolderPath,
+       StorageLocation,
+       IsCached
+from   Files
+inner join Folders on Files.FolderID = Folders.FolderID
+where  FileId = @FileId
+and    ((Folders.PortalId = @PortalId) or (@PortalId is null and Folders.PortalId is null))
+
+GO
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"UpdateFile"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateFile"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateFile
+
+@FileId      int,
+@FileName    varchar(100),
+@Extension   varchar(100),
+@Size        int,
+@WIdth       int,
+@Height      int,
+@ContentType varchar(200),
+@Folder      varchar(200),
+@FolderID    int
+
+as
+
+update Files
+set    FileName = @FileName,
+       Extension = @Extension,
+       Size = @Size,
+       WIdth = @WIdth,
+       Height = @Height,
+       ContentType = @ContentType,
+       Folder = @Folder,
+       FolderID = @FolderID
+where  FileId = @FileId
+
+GO
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"DeleteFile"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"DeleteFile"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteFile
+
+@PortalId int,
+@FileName varchar(100),
+@FolderID int
+
+AS
+
+delete 
+from   Files
+where  FileName = @FileName
+and    FolderID = @FolderID
+and    ((PortalId = @PortalId) or (@PortalId is null and PortalId is null))
+
+GO
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"UpdateFileContent"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateFileContent"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateFileContent
+
+@FileId      int,
+@Content     bytea
+
+as
+
+update Files
+set    Content = @Content
+where  FileId = @FileId
+
+GO
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetFileContent"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetFileContent"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetFileContent
+
+@FileId   int,
+@PortalId int
+
+as
+
+select Content
+from   Files
+where  FileId = @FileId
+and    ((Files.PortalId = @PortalId) or (@PortalId is null and Files.PortalId is null))
+
+GO
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetFolders"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetFolders"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFolders"
+	@PortalID int,
+	@FolderID int,
+	@FolderPath varchar(300)
+AS
+SELECT *
+	FROM Folders
+	WHERE ((PortalID = @PortalID) or (PortalID is null and @PortalID is null))
+		AND (FolderID = @FolderID or @FolderID = -1)
+		AND (FolderPath = @FolderPath or @FolderPath = '')
+	ORDER BY FolderPath
+GO
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"AddFolder"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddFolder"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddFolder"
+	@PortalID int,
+	@FolderPath varchar(300),
+	@StorageLocation int,
+	@IsProtected boolean,
+    @IsCached boolean
+AS
+	IF NOT EXISTS (SELECT 1 FROM Folders WHERE PortalID = @PortalID and FolderPath = @FolderPath)
+	BEGIN
+		INSERT INTO Folders
+		(PortalID, FolderPath, StorageLocation, IsProtected, IsCached)
+		VALUES
+		(@PortalID, @FolderPath, @StorageLocation, @IsProtected, @IsCached)
+		
+		SELECT lastval()
+	END
+
+GO
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"UpdateFolder"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateFolder"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateFolder
+	@PortalID int,
+	@FolderID int,
+	@FolderPath varchar(300),
+	@StorageLocation int,
+	@IsProtected boolean,
+    @IsCached boolean
+AS
+	UPDATE Folders
+	SET FolderPath = @FolderPath,
+	        StorageLocation = @StorageLocation,
+	        IsProtected = @IsProtected,
+            IsCached = @IsCached
+	WHERE ((PortalID = @PortalID) or (PortalID is null and @PortalID is null))
+	AND FolderID = @FolderID
+
+GO
+
+/* Add Transfer Profile Support Procedure */
+/******************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"TransferUsersFromFlatProfile"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}TransferUsersFromFlatProfile
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"TransferUsersFromFlatProfile"
+
+	@PropertyName	varchar(100)
+
+AS
+DECLARE @sql varchar(8000)
+	SELECT @sql = 'INSERT INTO UserProfile (UserID, PropertyDefinitionID, PropertyValue, LastUpdatedDate) '
+	SELECT @sql = @sql + 
+				'SELECT fp.UserID, 
+					pd.PropertyDefinitionID, 
+					Convert(varchar(50),' + column_name + ') AS PropertyValue, 
+					fp.LastUpdatedDate 
+				FROM FlatProfile fp 
+					INNER JOIN ProfilePropertyDefinition pd 
+						ON fp.PortalID = pd.PortalID 
+						AND pd.PropertyName = ''' + column_name + '''
+				WHERE fp.' + column_name + ' IS NOT NULL 
+				UNION '
+	FROM information_schema.columns
+	WHERE table_name='FlatProfile' AND column_name = @PropertyName 
+	SELECT @sql = Left(@sql,LENGTH(@sql)-5)
+
+	EXEC (@sql)
+GO
+
+Grant EXECUTE on {databaseOwner}"TransferUsersFromFlatProfile" to public
+GO
+
+
+/* Update ModuleControl definition for Register */
+/************************************************/
+
+UPDATE ModuleControls
+	SET ControlSrc = 'Admin/Users/ManageUsers.ascx'
+	WHERE ControlKey = 'Register'
+GO
+	
+/* Update DisplayName value in Users */
+/*************************************/
+
+UPDATE Users
+	SET DisplayName = FirstName + ' ' + LastName
+
+GO
+
+/* Add New Data Types to Lists */
+/*******************************/
+
+DECLARE @RC int
+
+--Add Data Types
+		EXECUTE @RC = {databaseOwner}"AddListEntry" 'DataType', 'Unknown', 'UseSystemType', '', 0, 0, NULL
+		EXECUTE @RC = {databaseOwner}"AddListEntry" 'DataType', 'Text', 'DotNetNuke.UI.WebControls.TextEditControl, DotNetNuke', '', 0, 0, NULL
+		EXECUTE @RC = {databaseOwner}"AddListEntry" 'DataType', 'Integer', 'DotNetNuke.UI.WebControls.IntegerEditControl, DotNetNuke', '', 0, 0, NULL
+		EXECUTE @RC = {databaseOwner}"AddListEntry" 'DataType', 'TrueFalse', 'DotNetNuke.UI.WebControls.CheckEditControl, DotNetNuke', '', 0, 0, NULL
+		EXECUTE @RC = {databaseOwner}"AddListEntry" 'DataType', 'TimeZone', 'DotNetNuke.UI.WebControls.DNNTimeZoneEditControl, DotNetNuke', '', 0, 0, NULL
+		EXECUTE @RC = {databaseOwner}"AddListEntry" 'DataType', 'Locale', 'DotNetNuke.UI.WebControls.DNNLocaleEditControl, DotNetNuke', '', 0, 0, NULL
+		EXECUTE @RC = {databaseOwner}"AddListEntry" 'DataType', 'Page', 'DotNetNuke.UI.WebControls.DNNPageEditControl, DotNetNuke', '', 0, 0, NULL
+		EXECUTE @RC = {databaseOwner}"AddListEntry" 'DataType', 'RichText', 'DotNetNuke.UI.WebControls.DNNRichTextEditControl, DotNetNuke', '', 0, 0, NULL
+		EXECUTE @RC = {databaseOwner}"AddListEntry" 'DataType', 'Country', 'DotNetNuke.UI.WebControls.DNNCountryEditControl, DotNetNuke', '', 0, 0, NULL
+		EXECUTE @RC = {databaseOwner}"AddListEntry" 'DataType', 'Region', 'DotNetNuke.UI.WebControls.DNNRegionEditControl, DotNetNuke', '', 0, 0, NULL
+		EXECUTE @RC = {databaseOwner}"AddListEntry" 'DataType', 'List', 'DotNetNuke.UI.WebControls.DNNListEditControl, DotNetNuke', '', 0, 0, NULL
+
+GO
+
+/* Add Default Profile Properties */
+/**********************************/
+
+DECLARE @RC int
+DECLARE @PortalID int
+
+--Add Host Properties
+EXECUTE @RC = {databaseOwner}"AddDefaultPropertyDefinitions" -1
+
+--Iterate through each portal
+SELECT @PortalID = min(PortalID)
+FROM   {databaseOwner}Portals
+WHILE @PortalID is not null
+BEGIN
+
+	-- Add Portal Properties
+	EXECUTE @RC = {databaseOwner}"AddDefaultPropertyDefinitions" @PortalId
+
+  SELECT @PortalID = min(PortalID)
+  FROM   {databaseOwner}Portals
+  WHERE  PortalID > @PortalID
+END
+
+GO
+
+/* Transfer Profile  */
+/*********************/
+
+--Create Temp Table
+CREATE TABLE {databaseOwner}FlatProfile (
+     "UserID" "int" ,
+     "PortalID" "int",
+     "Username" "nvarchar" (256) NULL ,
+     "FirstName" "nvarchar" (256) NULL ,
+     "LastName" "nvarchar" (256) NULL ,
+     "Street" "nvarchar" (256) NULL ,
+     "Unit" "nvarchar" (128) NULL ,
+     "City" "nvarchar" (256) NULL ,
+     "Country" "nvarchar" (256) NULL ,
+     "Region" "nvarchar" (256) NULL ,
+     "PostalCode" "nvarchar" (128) NULL ,
+     "Telephone" "nvarchar" (128) NULL ,
+     "Cell" "nvarchar" (128) NULL ,
+     "Fax" "nvarchar" (128) NULL ,
+     "Website" "nvarchar" (256) NULL ,
+     "IM" "nvarchar" (256) NULL,
+     "PreferredLocale" "nvarchar" (128) NULL ,
+     "TimeZone" "nvarchar" (256) NULL,
+	 "LastUpdatedDate" "timestamp"
+	
+) 
+GO
+
+--Extract from Profile Blob to Temp Table
+INSERT INTO FlatProfile
+	SELECT 
+		users.userid,
+		userportals.portalid,
+		users.username,
+		users.firstname,
+		users.lastname,
+		{databaseOwner}GetProfileElement('Street',PropertyNames,PropertyValuesString) Street,  
+		{databaseOwner}GetProfileElement('Unit',PropertyNames,PropertyValuesString) Unit,  
+		{databaseOwner}GetProfileElement('City',PropertyNames,PropertyValuesString) City,
+		{databaseOwner}GetProfileElement('Country',PropertyNames,PropertyValuesString) Country,
+		{databaseOwner}GetProfileElement('Region',PropertyNames,PropertyValuesString) Region,
+		{databaseOwner}GetProfileElement('PostalCode',PropertyNames,PropertyValuesString) PostalCode,
+		{databaseOwner}GetProfileElement('Telephone',PropertyNames,PropertyValuesString) Telephone,
+		{databaseOwner}GetProfileElement('Cell',PropertyNames,PropertyValuesString) Cell, 
+		{databaseOwner}GetProfileElement('Fax',PropertyNames,PropertyValuesString) Fax,
+		{databaseOwner}GetProfileElement('Website',PropertyNames,PropertyValuesString) Website,  
+		{databaseOwner}GetProfileElement('IM',PropertyNames,PropertyValuesString) IM,
+		{databaseOwner}GetProfileElement('PreferredLocale',PropertyNames,PropertyValuesString) PreferredLocale,
+		{databaseOwner}GetProfileElement('TimeZone',PropertyNames,PropertyValuesString) TimeZone,
+		aspnet_profile.LastUpdatedDate
+                from {databaseOwner}userportals
+                inner join {databaseOwner}users on {databaseOwner}users.userid = {databaseOwner}userportals.userid
+                inner join aspnet_users on aspnet_users.username = {databaseOwner}users.username
+                inner join aspnet_profile on aspnet_profile.userid = aspnet_users.userid
+                inner join aspnet_applications on aspnet_applications.applicationid = aspnet_users.applicationid and aspnet_applications.applicationname = N'' + cast({databaseOwner}userportals.portalid as nvarchar)
+
+GO
+
+--Move to UserProfile Table
+EXECUTE TransferUsersFromFlatProfile N'FirstName'
+EXECUTE TransferUsersFromFlatProfile N'LastName'
+EXECUTE TransferUsersFromFlatProfile N'Unit'
+EXECUTE TransferUsersFromFlatProfile N'Street'
+EXECUTE TransferUsersFromFlatProfile N'City'
+EXECUTE TransferUsersFromFlatProfile N'Region'
+EXECUTE TransferUsersFromFlatProfile N'PostalCode'
+EXECUTE TransferUsersFromFlatProfile N'Country'
+EXECUTE TransferUsersFromFlatProfile N'Telephone'
+EXECUTE TransferUsersFromFlatProfile N'Fax'
+EXECUTE TransferUsersFromFlatProfile N'Cell'
+EXECUTE TransferUsersFromFlatProfile N'Website'
+EXECUTE TransferUsersFromFlatProfile N'IM'
+EXECUTE TransferUsersFromFlatProfile N'TimeZone'
+EXECUTE TransferUsersFromFlatProfile N'PreferredLocale'
+
+GO
+
+--Drop temp objects
+DROP TABLE {databaseOwner}FlatProfile
+DROP FUNCTION IF EXISTS {databaseOwner}TransferUsersFromFlatProfile
+
+GO
+
+/* Add Transfer Users Support Procedure */
+/****************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"TransferUsersToSameContext"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"TransferUsersToSameContext"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}TransferUsersToSameContext
+
+	@ApplicationName varchar(256),
+	@PortalID int
+
+AS
+
+	-- Declare Variables
+	DECLARE @ApplicationId varchar(256)
+
+	-- First Check that the Application exists and if not create it
+	IF (SELECT ApplicationName FROM aspnet_Applications WHERE ApplicationName = @ApplicationName) IS NULL 
+		BEGIN
+			INSERT INTO aspnet_Applications  (
+				ApplicationName,
+				LoweredApplicationName)
+				VALUES (
+				@ApplicationName,
+				LOWER(@ApplicationName))
+		END
+
+	-- Next Get the ApplicationId that corresponds to the ApplicationName
+	SET @ApplicationId = (SELECT ApplicationId FROM aspnet_Applications WHERE ApplicationName = @ApplicationName)
+
+	IF @PortalID IS NOT NULL
+		BEGIN
+			-- Update Authorised Flag before Transferring Users
+			UPDATE UserPortals
+				SET UserPortals.Authorised = AM.IsApproved
+				FROM aspnet_Applications A
+					INNER JOIN aspnet_Users AU ON A.ApplicationId = AU.ApplicationId 
+					INNER JOIN aspnet_Membership AM ON A.ApplicationId = AM.ApplicationId 
+						AND AU.UserId = AM.UserId 
+					LEFT OUTER JOIN Users U
+						INNER JOIN UserPortals UP ON U.UserID = UP.UserId 
+						ON AU.UserName = U.Username 
+							AND A.ApplicationName = N'' + CAST(UP.PortalId AS nvarchar)
+				
+			-- Update Membership
+			UPDATE aspnet_Membership
+				SET ApplicationId = @ApplicationId
+				FROM aspnet_Applications A
+					INNER JOIN aspnet_Users AU ON A.ApplicationId = AU.ApplicationId 
+					INNER JOIN aspnet_Membership AM ON A.ApplicationId = AM.ApplicationId 
+						AND AU.UserId = AM.UserId 
+					LEFT OUTER JOIN TransferredUsers TU ON AU.UserName = TU.Username 
+					LEFT OUTER JOIN Users U
+						INNER JOIN UserPortals UP ON U.UserID = UP.UserId 
+						ON AU.UserName = U.Username 
+							AND A.ApplicationName = N'' + CAST(UP.PortalId AS nvarchar)
+				WHERE  (TU.TransferredAppId IS NULL) AND (UP.PortalId = @PortalID)
+
+			-- Update Users
+			UPDATE aspnet_Users
+				SET ApplicationId = @ApplicationId
+				FROM aspnet_Applications A
+					INNER JOIN aspnet_Users AU ON A.ApplicationId = AU.ApplicationId 
+					LEFT OUTER JOIN TransferredUsers TU ON AU.UserName = TU.Username 
+					LEFT OUTER JOIN Users U
+						INNER JOIN UserPortals UP ON U.UserID = UP.UserId 
+						ON AU.UserName = U.Username 
+							AND A.ApplicationName = N'' + CAST(UP.PortalId AS nvarchar)
+				WHERE  (TU.TransferredAppId IS NULL) AND (UP.PortalId = @PortalID)
+
+			--Add Users transferred to Transferred Users Table
+			INSERT INTO TransferredUsers
+				SELECT 
+					A.ApplicationId, 
+					AU.UserName
+				FROM  aspnet_Applications A
+					INNER JOIN aspnet_Users AU ON A.ApplicationId = AU.ApplicationId 
+					LEFT OUTER JOIN TransferredUsers TU ON AU.UserName = TU.Username 
+					LEFT OUTER JOIN Users U 
+						INNER JOIN UserPortals UP ON U.UserID = UP.UserId 
+					ON AU.UserName = U.Username
+				WHERE     (TU.TransferredAppId IS NULL) AND (A.ApplicationName = @ApplicationName) AND (UP.PortalId = @PortalID)
+		END
+	ELSE
+		BEGIN
+			-- Update Membership
+			UPDATE aspnet_Membership
+				SET ApplicationId = @ApplicationId
+				FROM aspnet_Applications A
+					INNER JOIN aspnet_Membership M ON A.ApplicationId = M.ApplicationId
+				WHERE     (A.ApplicationName = N'-1')
+				
+			-- Update Users
+			UPDATE aspnet_Users
+				SET ApplicationId = @ApplicationId
+				FROM aspnet_Users AU 
+					INNER JOIN aspnet_Applications A ON AU.ApplicationId = A.ApplicationId
+				WHERE     (A.ApplicationName = N'-1')
+
+			--Add Users transferred to Transferred Users Table
+			INSERT INTO TransferredUsers
+				SELECT 
+					A.ApplicationId, 
+					AU.UserName
+				FROM  aspnet_Applications A
+					INNER JOIN aspnet_Users AU ON A.ApplicationId = AU.ApplicationId 
+					LEFT OUTER JOIN TransferredUsers TU ON AU.UserName = TU.Username 
+					LEFT OUTER JOIN Users U ON AU.UserName = U.Username
+				WHERE     (TU.TransferredAppId IS NULL) AND (A.ApplicationName = @ApplicationName) AND (U.IsSuperUser = 1)
+		END
+		
+GO
+
+Grant EXECUTE on {databaseOwner}TransferUsersToSameContext to public
+GO
+
+/* Transfer Users  */
+/*******************/
+
+--Create Temp Table to hold users
+CREATE TABLE {databaseOwner}TransferredUsers (
+     "TransferredAppId" "uuid" ,
+     "Username" "nvarchar" (256) NULL
+)
+ 
+GO
+
+--Declare Variables
+DECLARE @PortalID int
+
+-- Transfer Super Users
+EXECUTE TransferUsersToSameContext N'DotNetNuke', NULL
+
+--Iterate through Portals to transfer users
+SELECT @PortalID = min(PortalID)
+FROM   {databaseOwner}Portals
+WHILE @PortalID IS NOT NULL
+BEGIN
+
+	-- Transfer Portal Users
+	EXECUTE TransferUsersToSameContext N'DotNetNuke', @PortalID
+
+	SELECT @PortalID = min(PortalID)
+	FROM   {databaseOwner}Portals
+	WHERE  PortalID > @PortalID
+END
+
+GO
+
+--Drop temp objects
+DROP TABLE {databaseOwner}TransferredUsers
+DROP FUNCTION IF EXISTS {databaseOwner}TransferUsersToSameContext
+
+GO
+
+/* Add New LogTypes  */
+/*********************/
+
+INSERT INTO {databaseOwner}EventLogTypes (
+		LogTypeKey,
+		LogTypeFriendlyName,
+		LogTypeDescription,
+		LogTypeOwner,
+		LogTypeCSSClass)
+	VALUES (
+		'LOGIN_USERLOCKEDOUT',
+		'User Locked Out',
+		'',
+		'DotNetNuke.Logging.EventLogType',
+		'OperationFailure'
+	)
+	
+INSERT INTO {databaseOwner}EventLogTypes (
+		LogTypeKey,
+		LogTypeFriendlyName,
+		LogTypeDescription,
+		LogTypeOwner,
+		LogTypeCSSClass)
+	VALUES (
+		'LOGIN_USERNOTAPPROVED',
+		'User Not Approved',
+		'',
+		'DotNetNuke.Logging.EventLogType',
+		'OperationFailure'  
+	)
+
+GO
+
+/* New setting for banners */
+/***************************/
+
+INSERT INTO {databaseOwner}ModuleSettings
+	(moduleid,settingname,settingvalue)
+	SELECT m.ModuleID , 'padding','4'
+	FROM {databaseOwner}Modules m
+		INNER JOIN ModuleDefinitions md ON m.ModuleDefID = md.ModuleDefID
+	WHERE FriendlyName='Banners'
+
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/
+

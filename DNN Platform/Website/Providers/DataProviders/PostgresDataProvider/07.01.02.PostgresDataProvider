@@ -1,0 +1,648 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/*** Fix bug DNN-27669: Filter the user's Deleted flag in SortedUsers table. ***/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetUsersAdvancedSearch"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetUsersAdvancedSearch"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUsersAdvancedSearch" 
+(
+    @PortalID int,                          -- portal                
+    @UserId int,                            -- for determining correct visibility permissions
+    @FilterUserId int,                      -- for filtering relationships on    
+    @FilterRoleId int,                      -- for filtering by roles
+    @RelationshipTypeId int,                -- for filtering by relationships
+    @IsAdmin boolean,                           -- determines visibility
+    @PageSize int,                          -- page size
+    @PageIndex int,                         -- 0 based page index
+    @SortBy varchar(100),                  -- sort field
+    @SortAscending boolean,                     -- sort flag indicating whether sort is asc or desc
+    @PropertyNames text,           -- list of property names to filter
+    @PropertyValues text           -- list of property values to filter
+)
+AS
+    -- Setup Top XX
+    DECLARE @topSql varchar(20) SET @topSql = ''
+    IF @PageSize > -1 BEGIN SET @topSql = ' TOP ' + CONVERT(varchar(20), @PageSize) END
+                
+    -- Setup Specific Page
+    DECLARE @minRowNumberSql varchar(20) SET @minRowNumberSql =  CONVERT(varchar(20), ((@PageIndex * @PageSize) + 1))
+    -- Setup Pivot Field List
+    DECLARE @pivotSql text SELECT @pivotSql = {databaseOwner}GetProfileFieldSql(@PortalID, '')
+
+    -- Get User specific columns
+    DECLARE @UserColumns TABLE(ColumnName varchar(100))
+    INSERT INTO @UserColumns SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'vw_Users'
+
+    -- Lists Filters names and values into tables
+    DECLARE @PropertyNamesTable TABLE (RowNumber INT, RowValue text)
+    DECLARE @PropertyValuesTable TABLE (RowNumber INT, RowValue text)
+    INSERT INTO @PropertyNamesTable SELECT * FROM {databaseOwner}ConvertListToTable(',', @PropertyNames)                      
+    INSERT INTO @PropertyValuesTable SELECT * FROM {databaseOwner}ConvertListToTable(',', @PropertyValues)
+                
+    -- Gets filters that are on the User rather than Profile Properties
+    DECLARE @UserFiltersTable TABLE (RowNumber Int, RowValue text)
+    INSERT INTO @UserFiltersTable SELECT * FROM {databaseOwner}ConvertListToTable(',',@PropertyNames) WHERE RowValue IN (SELECT * FROM @UserColumns)
+
+
+    DECLARE @sql text SET @sql = ''
+    DECLARE @filterSql textSET @filterSql = ''
+
+    -- ///////////////////////////////////////////////////
+    -- FILTERING by PROFILE PROPERTY or USER PROPERTY
+    -- ///////////////////////////////////////////////////
+    --IF @PropertyNames IS NOT NULL AND @PropertyNames <> ''
+    IF ((SELECT COUNT(*) FROM @PropertyNamesTable) > 0) AND ((SELECT COUNT(*) FROM @PropertyValuesTable)> 0) 
+	    BEGIN
+            DECLARE @propertyFilter text
+            DECLARE @userFilter text
+            DECLARE @userFilterJoin text SET @userFilterJoin = ''
+            DECLARE @profilePropertyCount INT
+            DECLARE @userFilterCount INT
+            DECLARE @propertyAndUserFilter varchar(10) SET @propertyAndUserFilter = ''
+            DECLARE @groupBy varchar(300)
+
+            -- Filters on Profile Properties    
+            ;WITH CTE_PropertyNames(RowNumber, RowValue) AS
+            (              SELECT * FROM @PropertyNamesTable
+                            WHERE RowValue NOT IN (SELECT ColumnName FROM @UserColumns)),
+            CTE_PropertyValues(RowNumber, RowValue) AS
+            (              SELECT * FROM @PropertyValuesTable
+                            WHERE RowValue NOT IN (SELECT ColumnName FROM @UserColumns))
+
+            SELECT @propertyFilter = COALESCE(@propertyFilter + ' OR ' , ' ') 
+                                        + ' (PropertyName=''' + N.RowValue 
+                                        + ''' AND ((PropertyValue LIKE ''' + V.RowValue +'%'') OR (PropertyValue LIKE ''% ' + V.RowValue +'%'')))'
+            FROM CTE_PropertyNames AS N INNER JOIN CTE_PropertyValues AS V ON N.RowNumber = V.RowNumber
+                                
+            -- Filters on User Property                           
+            SELECT @userFilter = COALESCE(@userFilter + ' AND ', ' ')  
+										+ ' ((u.' + N.RowValue + ' LIKE ''' + V.RowValue +'%'') OR (u.' + N.RowValue + ' LIKE ''% ' + V.RowValue +'%'')) '
+            FROM @UserFiltersTable AS N  INNER JOIN @PropertyValuesTable AS V ON N.RowNumber = V.RowNumber
+                                
+            SELECT @userFilterCount = COUNT(*) FROM @UserFiltersTable
+            IF @userFilterCount > 0 BEGIN SET @userFilterJoin = ' INNER JOIN vw_Users u ON u.UserId = p.UserId ' END
+
+            -- Determining the Group By Clause -- dependant on types of filters used
+            SELECT @profilePropertyCount = COUNT(*) FROM {databaseOwner}ConvertListToTable(',', @PropertyNames)
+            WHERE RowValue IN (SELECT PropertyName FROM ProfilePropertyDefinition WHERE PortalID = @PortalId)
+            AND RowValue NOT IN (SELECT ColumnName FROM @UserColumns)
+
+            IF @profilePropertyCount > 0
+                BEGIN SET @groupBy = ' GROUP BY p.UserId HAVING COUNT(*) = ' + CONVERT(varchar(20),@profilePropertyCount ) END
+            ELSE
+                BEGIN SET @groupBy = ' GROUP BY p.UserId HAVING COUNT(*) > 0 '     END
+
+            IF ( @profilePropertyCount > 0 AND @userFilterCount > 0)
+            BEGIN SET @propertyAndUserFilter = ' AND ' END
+
+            -- CREATE FINAL FILTER
+            SET @filterSql = ' DECLARE @MatchingUsers TABLE (UserID INT, Occurrances INT) INSERT INTO @MatchingUsers SELECT p.UserID, COUNT(*) AS occurances ' 
+                                        + ' FROM {databaseOwner}vw_profile p ' + @userFilterJoin
+                                        + ' WHERE ' + COALESCE(' ( ' + @propertyFilter + ') ', ' ') + @propertyAndUserFilter + COALESCE(@userFilter, ' ') 
+										+ ' AND ((Visibility = 0) OR (Visibility = 1 AND ' + CONVERT(varchar(20), @UserId) + ' > 0) OR (Visibility = 2 AND ' + CONVERT(varchar(20), @IsAdmin) + ' = 1))' 
+                                        + @groupBy
+		END
+
+        -- ///////////////////////////////////////////////////      
+        -- SETUP ROLE AND RELATIONSHIP FILTERS
+        -- ///////////////////////////////////////////////////
+        DECLARE @roleAndRelationshipFilter varchar(1000)
+        DECLARE @roleFilter varchar(100) SET @roleFilter = ''
+        DECLARE @relationshipFilter varchar(1000) SET @relationshipFilter = ''
+        DECLARE @roleAndRelationshipFlag boolean SET @roleAndRelationshipFlag  = 0
+        DECLARE @RoleAndRelationshipSelect varchar(100) SET @RoleAndRelationshipSelect = ''
+                                
+        -- Filter by Role
+        IF @FilterRoleId <> -1 
+            BEGIN
+                SET @roleAndRelationshipFlag = 1
+                SET @roleFilter = ' JOIN UserRoles UR ON U.UserID = UR.UserID AND UR.RoleID = ' + CONVERT(varchar(20), @FilterRoleId)
+            END
+
+        -- Filter by Relationship
+        IF @RelationshipTypeId <> -1  
+            BEGIN
+                SET @roleAndRelationshipFlag = 1
+                SET @relationshipFilter = ' JOIN Relationships REL ON REL.PortalID = ' + CONVERT(varchar(20), @PortalID)
+                                            + ' AND RelationshipTypeID = ' + CONVERT(varchar(20), @RelationshipTypeId) 
+                                            + ' JOIN UserRelationships UREL ON REL.RelationshipID = UREL.RelationshipID AND
+                                            ((UREL.UserID = ' + CONVERT(varchar(20), @FilterUserId) + ' AND UREL.RelatedUserID = U.UserID) OR
+                                            (UREL.UserID = U.UserID AND UREL.RelatedUserID = ' + CONVERT(varchar(20), @FilterUserId) + '))'
+                                            + ' WHERE UREL.Status = 2'
+            END 
+
+        IF @roleAndRelationshipFlag = 1 BEGIN SET @RoleAndRelationshipSelect = ' AND s.UserId IN (SELECT userID FROM  RoleAndRelationUsers) ' END
+
+        SET @roleAndRelationshipFilter =  ', RoleAndRelationUsers AS ( SELECT U.userId FROM vw_Users U ' + @roleFilter + @relationshipFilter + ' )' 
+
+        -- ///////////////////////////////////////////////////  
+        -- SET UP SORT
+        -- ///////////////////////////////////////////////////
+        DECLARE @sortSql varchar(1000) SET @sortSql = ''
+        DECLARE @propertySort varchar(1000) SET @propertySort = ''
+        DECLARE @filterJoin varchar(100) SET @filterJoin = ''
+        DECLARE @filterSortSql varchar(1000) SET @filterSortSql = ''
+        DECLARE @sortByUserProperty boolean         
+        SELECT @sortByUserProperty = COUNT(*) FROM @UserColumns WHERE ColumnName = @SortBy
+
+        IF ( @profilePropertyCount > 0 OR @userFilterCount > 0)
+	        BEGIN SET @filterJoin = ' INNER JOIN @MatchingUsers m ON m.UserID = s.UserID ' END
+
+        -- Determine the Type of Sort
+        IF (@SortBy IS NOT NULL AND @SortBy <> '') AND @sortByUserProperty <> 1
+	        BEGIN -- Sort By Profile Property
+                SET @sortSql = {databaseOwner}GetSortSql(@SortBy,@SortAscending,'UserID')
+                SET @propertySort = {databaseOwner}GetSortSql('PropertyValue',@SortAscending,'UserID')
+                SET @filterSortSql = ' ;WITH SortedUsers AS ( SELECT ROW_NUMBER() OVER( ' + @propertySort + ' ) AS RowNumber, *  ' 
+                                                + ' FROM vw_Profile WHERE PortalId = ' + CONVERT(varchar(20), @PortalID) + ' AND PropertyName = ''' + @SortBy + ''' )'
+                                                + ' , MatchingSorted AS ( SELECT ROW_NUMBER() OVER(ORDER BY "RowNumber") AS RowNumber, s.UserId FROM SortedUsers s '
+                                                + @filterJoin + ' ) '
+	        END
+        ELSE
+		    BEGIN   
+                -- Sort By User Property
+                IF @sortByUserProperty = 1 BEGIN SET @sortSql = {databaseOwner}GetSortSql(@SortBy,@SortAscending,'UserID')END
+                                
+                -- Default: Sort By UserID
+                ELSE BEGIN SET @sortSql = {databaseOwner}GetSortSql('UserID',@SortAscending,'UserID') END                        
+                SET @filterSortSql = ' ;WITH SortedUsers AS ( SELECT ROW_NUMBER() OVER( ' + @sortSql + ' ) AS RowNumber, * '
+                                                + ' FROM vw_Users WHERE (PortalID = ' + CONVERT(varchar(20), @PortalID) + ' OR PortalID Is NULL) AND IsDeleted = 0)'
+                                                + ' , MatchingSorted AS ( SELECT ROW_NUMBER() OVER(ORDER BY "RowNumber") AS RowNumber, s.UserId FROM SortedUsers s '
+                                                + @filterJoin + ' ) '
+	        END
+
+		-- Check if any Profile Property Definitions exist for this portal
+		IF @pivotSql is not null
+			BEGIN
+				-- SELECT with PIVOT
+				SET @pivotSql = 'SELECT * FROM PivotedUsers PIVOT (MAX(PropertyValue) for PropertyName in (' + @pivotSql + ') ) as pivotTable '
+			END
+		ELSE
+			BEGIN
+				-- SELECT with DISTINCT
+				SET @pivotSql = 'SELECT distinct UserID, PortalID, Username, Email, DisplayName, IsSuperUser, IsDeleted, AffiliateID, UpdatePassword, Authorised FROM PivotedUsers '
+			END
+
+        -- ///////////////////////////////////////////////////
+        -- CREATE FINAL QUERY
+        -- ///////////////////////////////////////////////////
+        SET @sql = @filterSql
+                + ' DECLARE @TempUsers TABLE (SortOrder INT, UserID INT) '
+                + @filterSortSql
+                + @roleAndRelationshipFilter
+                + ' INSERT INTO @TempUsers SELECT ' + @topSql + ' * FROM (SELECT '
+                + ' ROW_NUMBER() OVER ( ORDER BY "RowNumber" ) AS RowNumber, s.UserId FROM MatchingSorted s ' 
+                + ' WHERE 1=1 ' + @roleAndRelationshipSelect
+				+ ') t WHERE RowNumber >= '+ @minRowNumberSql
+                + ' ;WITH PivotedUsers AS ( SELECT U.UserID, U.PortalID, U.Username, U.Email, U.DisplayName, U.IsSuperUser, U.IsDeleted, U.CreatedOnDate,        
+                                                U.AffiliateID, U.UpdatePassword, U.Authorised, Prop.PropertyName,
+                                                CASE
+                                                    WHEN (P.Visibility = 0) THEN P.PropertyValue
+                                                    WHEN (P.Visibility = 1 AND ' + CONVERT(varchar(20), @IsAdmin) + ' = 1) THEN P.PropertyValue
+                                                    WHEN (P.Visibility = 1 AND ' + CONVERT(varchar(20), @IsAdmin) + ' = 0 AND ' + CONVERT(varchar(20), @UserId) + ' > 0) THEN P.PropertyValue
+                                                    WHEN U.UserID = ' + CONVERT(varchar(20), @UserId) + ' OR (P.Visibility = 2 AND ' + CONVERT(varchar(20), @IsAdmin) + ' = 1) THEN P.PropertyValue
+                                                    ELSE NULL
+                                                END AS PropertyValue
+                                            FROM   vw_Users AS U
+                                                INNER JOIN UserProfile AS P ON U.UserID = P.UserID
+                                                LEFT OUTER JOIN ProfilePropertyDefinition AS Prop ON 
+                                                (Prop.PropertyDefinitionID = P.PropertyDefinitionID and Prop.Deleted = 0 and Prop.PortalID = ' + CONVERT(varchar(20), @PortalID) + ')
+                                            WHERE U.UserId IN (SELECT UserId FROM @TempUsers)
+                                            )' +
+                @pivotSql + @sortSql            
+
+        EXEC(@sql)
+GO
+
+/*** Fix bug DNN-3102: Check the deleted status in sp Journal_GetStatsForGroup. ***/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"Journal_GetStatsForGroup"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"Journal_GetStatsForGroup"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Journal_GetStatsForGroup"
+	@PortalId INT,
+	@GroupId INT
+AS
+SELECT Count(j.JournalTypeId) as JournalTypeCount, 
+	   jt.JournalType 
+	   FROM {databaseOwner}"Journal" AS j 
+	   INNER JOIN {databaseOwner}"Journal_Types" AS jt ON jt.JournalTypeId = j.JournalTypeId
+	WHERE j.GroupId = @GroupId AND j.PortalId = @PortalId AND j.IsDeleted = 0
+	Group BY j.JournalTypeId, jt.JournalType
+
+GO
+
+
+/* Add audit Columns to TabUrls table */
+/**************************************/
+
+ALTER TABLE {databaseOwner}TabUrls ADD
+	CreatedByUserID int NULL,
+	CreatedOnDate timestamp NULL,
+	LastModifiedByUserID int NULL,
+	LastModifiedOnDate timestamp NULL
+GO
+
+/* Update SaveTabUrl */
+/*********************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"SaveTabUrl"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"SaveTabUrl"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"SaveTabUrl" 
+	@TabID				int,
+	@SeqNum				int,
+	@PortalAliasID		int,
+	@PortalAliasUsage	int,
+	@Url				varchar(200),
+	@QueryString		varchar(200),
+	@CultureCode		varchar(50),
+	@HttpStatus			varchar(50),
+	@IsSystem			boolean,
+	@ModifiedByUserID	int
+AS
+	IF @HttpStatus = '200'
+		BEGIN
+			UPDATE {databaseOwner}TabUrls
+				SET HttpStatus = '301',
+				"LastModifiedByUserID"= @ModifiedByUserID,
+				"LastModifiedOnDate"= NOW()
+				WHERE TabID = @TabID
+					AND CultureCode = @CultureCode
+					AND (@PortalAliasID = @PortalAliasID OR (PortalAliasId IS NULL AND @PortalAliasID IS NULL))
+					AND HttpStatus = '200'
+		END  
+	IF EXISTS (SELECT * FROM {databaseOwner}TabUrls WHERE TabId = @TabID AND SeqNum = @SeqNum)
+		BEGIN
+			UPDATE {databaseOwner}TabUrls
+				SET 
+					PortalAliasId = @PortalAliasID,
+					PortalAliasUsage = @PortalAliasUsage,
+					Url = @Url,
+					QueryString = @QueryString,
+					CultureCode = @CultureCode,
+					HttpStatus = @HttpStatus,
+					IsSystem = @IsSystem,
+					"LastModifiedByUserID"= @ModifiedByUserID,
+					"LastModifiedOnDate"= NOW()
+			WHERE TabId = @TabID AND SeqNum = @SeqNum 
+		END
+	ELSE
+		BEGIN
+			INSERT INTO {databaseOwner}TabUrls
+					( TabId ,
+					  SeqNum ,
+					  Url ,
+					  QueryString ,
+					  HttpStatus ,
+					  CultureCode ,
+					  IsSystem,
+					  PortalAliasId ,
+					  PortalAliasUsage,
+					  "CreatedByUserID",
+					  "CreatedOnDate",
+				  	  "LastModifiedByUserID",
+					  "LastModifiedOnDate"
+					)
+			VALUES  ( @TabID ,
+					  @SeqNum ,
+					  @Url ,
+					  @QueryString ,
+					  @HttpStatus ,
+					  @CultureCode ,
+					  @IsSystem,
+					  @PortalAliasID ,
+					  0,
+					  @ModifiedByUserID,
+					  NOW(),
+					  @ModifiedByUserID,
+					  NOW()
+					)
+		END
+GO
+
+/***** Fix bug 25792: update sp Dashboard_GetDbFileInfo. *****/
+IF (EXISTS (SELECT name FROM sys.objects WHERE (name = N'Dashboard_GetDbFileInfo') AND (type = 'P')))
+	DROP FUNCTION IF EXISTS {databaseOwner}Dashboard_GetDbFileInfo
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}Dashboard_GetDbFileInfo
+AS
+	IF to_regclass('sys.database_files') IS NULL
+		BEGIN
+		SELECT 'Total Size' AS FileType,
+					'Total' AS Name,
+					SUM(reserved_page_count)*8 AS Size,
+					'n/a' AS FileName
+				FROM sys.dm_db_partition_stats
+		END
+	ELSE
+		BEGIN
+			SELECT	CASE LOWER(RIGHT(physical_name,3))
+						WHEN 'mdf' THEN 'DATA'
+						WHEN 'ldf' THEN 'LOG'
+						ELSE 'UNKNOWN'
+					END as FileType,
+						name AS Name,
+						size*8 AS Size,
+						physical_name AS FileName
+					FROM sys.database_files
+		END
+GO
+
+/***** Fix DNN-3329 - Default page size in language editor should be very large *****/
+UPDATE {databaseOwner}ModuleSettings
+SET SettingValue = 1000
+WHERE   SettingName = 'PageSize'
+        AND ModuleID IN (
+        SELECT  ModuleID
+        FROM    {databaseOwner}Modules M
+                INNER JOIN {databaseOwner}ModuleDefinitions MD ON M.ModuleDefID = MD.ModuleDefID
+        WHERE   MD.DefinitionName = 'Languages' )
+GO
+
+/***** Fix DNN-26445 Optimization of GetScheduledNextTask *****/
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetScheduleNextTask"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"GetScheduleNextTask"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetScheduleNextTask"
+	@Server varchar(150)
+AS
+SELECT /* TOP 1 -> add LIMIT */
+        S."ScheduleID" ,
+        S."TypeFullName" ,
+        S."TimeLapse" ,
+        S."TimeLapseMeasurement" ,
+        S."RetryTimeLapse" ,
+        S."RetryTimeLapseMeasurement" ,
+        S."RetainHistoryNum" ,
+        S."AttachToEvent" ,
+        S."CatchUpEnabled" ,
+        S."Enabled" ,
+        S."ObjectDependencies" ,
+        S."Servers" ,
+        S."CreatedByUserID" ,
+        S."CreatedOnDate" ,
+        S."LastModifiedByUserID" ,
+        S."LastModifiedOnDate" ,
+        S."FriendlyName" ,
+        H."NextStart"
+FROM    {databaseOwner}"Schedule" S
+        CROSS APPLY ( SELECT /* TOP 1 -> add LIMIT */
+                                "NextStart"
+                      FROM      {databaseOwner}"ScheduleHistory"
+                      WHERE     ( "ScheduleID" = S."ScheduleID" )
+                      ORDER BY  "NextStart" DESC
+                    ) AS H ( "NextStart" )
+WHERE   ( S."Enabled" = 1 )
+        AND ( ( S."Servers" LIKE ( ',%' + @Server + '%,' ) )
+              OR ( S."Servers" IS NULL )
+            )
+ORDER BY H."NextStart" ASC
+
+GO
+
+/***** Fix bug DNN-3322: update the date/timestamp control to new type. *****/
+UPDATE {databaseOwner}"Lists" SET Text = 'DotNetNuke.Web.UI.WebControls.PropertyEditorControls.DateEditControl, DotNetNuke.Web'
+	WHERE ListName = 'DataType' AND Value = 'Date'
+
+UPDATE {databaseOwner}"Lists" SET Text = 'DotNetNuke.Web.UI.WebControls.PropertyEditorControls.DateTimeEditControl, DotNetNuke.Web'
+	WHERE ListName = 'DataType' AND Value = 'timestamp'
+GO
+
+
+/***** Fix DNN-3474 SI: blog comments are truncated *****/
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"Journal_Comment_Save"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"Journal_Comment_Save"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Journal_Comment_Save"
+	@JournalId int,
+	@CommentId int,
+	@UserId int,
+	@Comment text,
+	@CommentXML xml,
+	@DateUpdated timestamp
+AS
+
+DECLARE @cxml xml
+DECLARE @xml xml
+DECLARE @cdataComment text
+
+IF EXISTS(SELECT * FROM {databaseOwner}"Journal_Comments" WHERE JournalId = @JournalId AND CommentId = @CommentId)
+BEGIN
+	IF (LENGTH(@Comment) < 2000)
+	BEGIN
+		UPDATE {databaseOwner}"Journal_Comments"
+		SET Comment = @Comment,
+			CommentXML = @CommentXML,
+			DateUpdated = COALESCE(@DateUpdated, timezone('utc', now()))
+		WHERE JournalId = @JournalId AND CommentId = @CommentId
+	END
+	ELSE
+	BEGIN		
+		SET @cxml = (SELECT CommentXML FROM {databaseOwner}"Journal_Comments" WHERE CommentId = @CommentId AND JournalId = @JournalId)
+		IF @cxml IS NULL 
+		BEGIN
+			SET @xml = '<root></root>';
+			UPDATE {databaseOwner}"Journal_Comments"
+			SET CommentXML = @xml
+			WHERE JournalId = @JournalId AND CommentId = @CommentId
+		END
+
+		IF NOT EXISTS(SELECT CommentId FROM {databaseOwner}"Journal_Comments" WHERE JournalId = @JournalId AND CommentId = @CommentID AND CommentXML.exist('/root/comment') = 1)
+		BEGIN
+			UPDATE {databaseOwner}"Journal_Comments"
+			SET CommentXML.modify('insert <comment>NULL</comment> as last into (/root)"1"') 
+			WHERE JournalId = @JournalId AND CommentId = @CommentId AND CommentXML.exist('/root') = 1
+		END
+		
+		SET @cdataComment = '<!"CDATA[' + @Comment + '"]>'
+		UPDATE {databaseOwner}"Journal_Comments"
+		SET CommentXML.modify('replace value of (/root/comment"1"/text())"1" with sql:variable("@cdataComment")'),
+			Comment = NULL,
+			DateUpdated = COALESCE(@DateUpdated, timezone('utc', now()))
+		WHERE JournalId = @JournalId AND CommentId = @CommentId AND CommentXML.exist('/root/comment') = 1
+	END
+END
+ELSE
+BEGIN
+	IF (LENGTH(@Comment) < 2000)
+	BEGIN
+		INSERT INTO {databaseOwner}"Journal_Comments"
+			(JournalId, UserId, Comment, CommentXML, DateCreated, DateUpdated)
+			VALUES
+			(@JournalId, @UserId, @Comment, @CommentXML, timezone('utc', now()), timezone('utc', now()))
+		SET @CommentId = lastval()
+	END
+	ELSE
+	BEGIN
+		INSERT INTO {databaseOwner}"Journal_Comments"
+			(JournalId, UserId, Comment, CommentXML, DateCreated, DateUpdated)
+			VALUES
+			(@JournalId, @UserId, NULL, NULL, timezone('utc', now()), timezone('utc', now()))
+		SET @CommentId = lastval()		
+		
+		SET @cxml = (SELECT CommentXML FROM {databaseOwner}"Journal_Comments" WHERE CommentId = @CommentId AND JournalId = @JournalId)
+		IF @cxml IS NULL 
+		BEGIN			
+			SET @xml = '<root></root>';
+			UPDATE {databaseOwner}"Journal_Comments"
+			SET CommentXML = @xml
+			WHERE JournalId = @JournalId AND CommentId = @CommentId
+		END
+
+		IF NOT EXISTS(SELECT CommentId FROM {databaseOwner}"Journal_Comments" WHERE JournalId = @JournalId AND CommentId = @CommentID AND CommentXML.exist('/root/comment') = 1)
+		BEGIN
+			UPDATE {databaseOwner}"Journal_Comments"
+			SET CommentXML.modify('insert <comment>NULL</comment> as last into (/root)"1"') 
+			WHERE JournalId = @JournalId AND CommentId = @CommentId AND CommentXML.exist('/root') = 1
+		END
+		
+		SET @cdataComment = '<!"CDATA[' + @Comment + '"]>'
+		UPDATE {databaseOwner}"Journal_Comments"
+		SET CommentXML.modify('replace value of (/root/comment"1"/text())"1" with sql:variable("@cdataComment")'),
+			Comment = NULL
+		WHERE JournalId = @JournalId AND CommentId = @CommentId AND CommentXML.exist('/root/comment') = 1
+	END		
+END
+SELECT @CommentId
+
+GO
+
+
+/*** DNN-2935: SI: Recycle Bin - Show Delete Date/Time ***/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"DeleteTabModule"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"DeleteTabModule"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"DeleteTabModule"
+	@TabId      int,
+	@ModuleId   int,
+	@SoftDelete	boolean
+AS
+IF @SoftDelete = 1
+	UPDATE {databaseOwner}TabModules
+		SET	IsDeleted = 1,
+			VersionGuid = gen_random_uuid(),
+			LastModifiedOnDate=NOW()
+	WHERE  TabId = @TabId
+		AND    ModuleId = @ModuleId
+ELSE
+	DELETE
+	FROM   {databaseOwner}TabModules 
+	WHERE  TabId = @TabId
+		AND    ModuleId = @ModuleId
+GO
+
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetRecycleModules"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetRecycleModules"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetRecycleModules"
+	@PortalID int
+AS
+	SELECT  
+		M.OwnerPortalID, 
+		M.PortalID, 
+		M.TabID, 
+		M.TabModuleID, 
+		M.ModuleID, 
+		M.ModuleDefID, 
+		M.ModuleOrder, 
+		M.PaneName, 
+		M.ModuleTitle, 
+		M.CacheTime, 
+		M.CacheMethod, 
+		M.Alignment, 
+		M.Color, 
+		M.Border, 
+		M.IconFile, 
+		M.AllTabs, 
+		M.Visibility, 
+		M.IsDeleted, 
+		M.Header, 
+		M.Footer, 
+		M.StartDate, 
+		M.EndDate, 
+		M.ContainerSrc, 
+		M.DisplayTitle, 
+		M.DisplayPrint, 
+		M.DisplaySyndicate, 
+		M.IsWebSlice, 
+		M.WebSliceTitle, 
+		M.WebSliceExpiryDate, 
+		M.WebSliceTTL, 
+		M.InheritViewPermissions, 
+		M.IsShareable, 
+		M.IsShareableViewOnly, 
+		M.DesktopModuleID, 
+		M.DefaultCacheTime, 
+		M.ModuleControlID, 
+		M.BusinessControllerClass, 
+		M.IsAdmin, 
+		M.SupportedFeatures, 
+		M.ContentItemID, 
+		M."Content", 
+		M.ContentTypeID, 
+		M.ContentKey, 
+		M.Indexed, 
+		M.StateID, 
+		M.CreatedByUserID, 
+		M.CreatedOnDate, 
+		M.LastContentModifiedOnDate, 
+		M.UniqueId, 
+		M.VersionGuid, 
+		M.DefaultLanguageGuid, 
+		M.LocalizedVersionGuid, 
+		M.CultureCode, 
+		TM.LastModifiedByUserID, 
+		TM.LastModifiedOnDate
+	FROM    vw_Modules AS M INNER JOIN
+			TabModules AS TM ON M.TabModuleID = TM.TabModuleID
+	WHERE  M.PortalId = @PortalID
+	ORDER BY M.ModuleId
+
+GO
+
+
+/* update GetPortalsByUser Procedure */
+/*************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetPortalsByUser"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalsByUser"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPortalsByUser"
+	@userID		int 
+AS
+
+	SELECT     {databaseOwner}vw_Portals.*
+FROM         {databaseOwner}UserPortals INNER JOIN
+                      {databaseOwner}vw_Portals ON 
+					  {databaseOwner}UserPortals.PortalId = {databaseOwner}vw_Portals.PortalID
+WHERE     ({databaseOwner}UserPortals.UserId = @userID)
+		AND ({databaseOwner}vw_Portals.DefaultLanguage = {databaseOwner}vw_Portals.CultureCode)
+
+
+GO
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

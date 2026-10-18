@@ -1,0 +1,351 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/***** Fix bug 27208: move webupload control into control panel folder. *****/
+IF NOT EXISTS(SELECT /* TOP 1 -> add LIMIT */ ModuleControlID FROM {databaseOwner}ModuleControls WHERE ControlKey = 'WebUpload' AND ControlSrc = 'Admin/ControlPanel/WebUpload.ascx' AND ModuleDefID IS NULL)
+	BEGIN
+		INSERT INTO {databaseOwner}ModuleControls ( ControlKey, ControlTitle, ModuleDefID, ControlSrc, IconFile, ControlType, ViewOrder )
+		VALUES ( 'WebUpload', 'Upload File', NULL, 'Admin/ControlPanel/WebUpload.ascx', NULL, 0, NULL)
+	END
+GO
+
+/***** Fix bug 27258: add the primary key. *****/
+IF NOT EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'PK_TabSettings') AND xtype = 'PK')
+BEGIN
+	ALTER TABLE {databaseOwner}TabSettings ADD CONSTRAINT "PK_TabSettings" PRIMARY KEY NONCLUSTERED  ("TabID", "SettingName")
+END
+GO
+
+IF NOT EXISTS (SELECT NotificationTypeID FROM {databaseOwner}CoreMessaging_NotificationTypes WHERE Name = 'NewUserRegistration' )
+BEGIN
+
+INSERT INTO {databaseOwner}CoreMessaging_NotificationTypes(
+	"Name"
+      ,"Description"
+      ,"CreatedByUserID"
+      ,"CreatedOnDate"
+      ,"LastModifiedByUserID"
+      ,"LastModifiedOnDate"
+) VALUES (
+	'NewUserRegistration',
+	'New User Registration Notification',
+	-1,
+	NOW(),
+	-1,
+	NOW()
+)
+END
+GO
+
+/***** Fix bug DNNPRO 25417 - Wrong Send to user ID after archiving a message.  *****/
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"CoreMessaging_CreateMessageReply"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"CoreMessaging_CreateMessageReply"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"CoreMessaging_CreateMessageReply"
+    @ConversationID    INT,           -- parent message id
+	@PortalID			INT,			--portalID of message
+    @Body               text, -- message body
+    @SenderUserID       INT,           -- create / update user id
+    @From               varchar(200), -- message from
+	@CreateUpdateUserID INT            -- create / update user id
+AS
+    DECLARE @ReplyAllAllowed boolean
+    DECLARE @NewMessageID INT
+    DECLARE @OriginalSenderUserID INT
+    DECLARE @OriginalTo varchar(2000)
+    DECLARE @OriginalSubject varchar(400)
+
+	--Was Sender a Recipient in the Original Message.
+	SELECT @ReplyAllAllowed = "ReplyAllAllowed",
+	       @OriginalSenderUserID = "SenderUserID",
+		   @OriginalTo = REPLACE(REPLACE("TO" + ',' + "FROM", ',' + @From, ''), @From + ',', ''),
+		   @OriginalSubject = "Subject"
+	FROM {databaseOwner}CoreMessaging_Messages m
+	INNER JOIN {databaseOwner}CoreMessaging_MessageRecipients mr ON m.MessageID = mr.MessageID
+	AND m.MessageID = @ConversationID
+	AND mr.UserID = @SenderUserID
+
+	--Reply can only be create if Sender was Recipient of Orginial message
+	IF @ReplyAllAllowed IS NULL
+	BEGIN
+		SELECT -1
+		RETURN
+	END
+
+	--Create new message
+	INSERT INTO {databaseOwner}CoreMessaging_Messages(
+					"PortalID",
+  					"To",
+					"From",
+					"Subject",
+					"Body",
+					"ConversationID",
+					"ReplyAllAllowed",
+					"SenderUserID",
+                    "CreatedByUserID",
+                    "CreatedOnDate",
+                    "LastModifiedByUserID",
+                    "LastModifiedOnDate"
+                    )
+            VALUES  (
+					@PortalID,
+     			    @OriginalTo,
+					@From,
+				    @OriginalSubject,
+					@Body,
+					@ConversationID,
+					@ReplyAllAllowed,
+					@SenderUserID,
+                    @CreateUpdateUserID , -- CreatedBy - int
+                    timezone('utc', now()) , -- CreatedOn - timestamp
+                    @CreateUpdateUserID , -- LastModifiedBy - int
+                    NOW() -- LastModifiedOn - timestamp
+                    )
+
+	SELECT @NewMessageID = lastval()
+
+	IF (@ReplyAllAllowed = 0) --original message was sent to a Role, reply will be sent to the original sender only
+	BEGIN
+		INSERT INTO {databaseOwner}CoreMessaging_MessageRecipients
+		        ( "MessageID",
+		          "UserID",
+		          "Read",
+		          "Archived",
+		          CreatedByUserID,
+		          CreatedOnDate,
+		          LastModifiedByUserID,
+		          LastModifiedOnDate
+		        )
+		VALUES  ( @NewMessageID, -- MessageID - int
+		          @OriginalSenderUserID, -- UserID - int
+		          0, -- Read - boolean
+		          0, -- Archived - boolean
+		          @CreateUpdateUserID , -- CreatedByUserID - int
+		          NOW() , -- CreatedOnDate - timestamp
+		          @CreateUpdateUserID , -- LastModifiedByUserID - int
+		          NOW()  -- LastModifiedOnDate - timestamp
+		        )
+        
+        IF @OriginalSenderUserID <> @SenderUserID
+        BEGIN
+            INSERT INTO {databaseOwner}CoreMessaging_MessageRecipients
+		            ( "MessageID",
+		              "UserID",
+		              "Read",
+		              "Archived",
+		              CreatedByUserID,
+		              CreatedOnDate,
+		              LastModifiedByUserID,
+		              LastModifiedOnDate
+		            )
+		    VALUES  ( @NewMessageID, -- MessageID - int
+		              @SenderUserID, -- UserID - int
+		              1, -- Read - boolean
+		              0, -- Archived - boolean
+		              @CreateUpdateUserID , -- CreatedByUserID - int
+		              NOW() , -- CreatedOnDate - timestamp
+		              @CreateUpdateUserID , -- LastModifiedByUserID - int
+		              NOW()  -- LastModifiedOnDate - timestamp
+		            )
+        END
+	END
+	ELSE --Reply should be sent to all the original Recipients
+	BEGIN
+		INSERT INTO {databaseOwner}CoreMessaging_MessageRecipients(
+			"MessageID",
+			"UserID",
+			"Read",
+			"Archived",
+            "CreatedByUserID",
+            "CreatedOnDate",
+            "LastModifiedByUserID",
+            "LastModifiedOnDate"
+            )
+			SELECT
+			  @NewMessageID,
+			  UserID,
+			  0,
+			  0,
+              @CreateUpdateUserID , -- CreatedBy - int
+              NOW() , -- CreatedOn - timestamp
+              @CreateUpdateUserID , -- LastModifiedBy - int
+              NOW() -- LastModifiedOn - timestamp
+           FROM {databaseOwner}CoreMessaging_MessageRecipients
+           WHERE MessageID = @ConversationID
+	END
+
+	SELECT  @NewMessageID
+GO
+
+/* Update GetUsersByProfileProperty Procedure */
+/**********************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetUsersByProfileProperty"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetUsersByProfileProperty"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUsersByProfileProperty"
+     @PortalID		int,
+    @PropertyName   varchar(256),
+    @PropertyValue  varchar(256),
+    @PageIndex      int,
+    @PageSize       INT,
+    @IncludeDeleted boolean,
+    @SuperUsersOnly boolean	
+AS
+	BEGIN
+		-- Set the page bounds
+		DECLARE @PageLowerBound INT
+		DECLARE @PageUpperBound INT
+		SET @PageLowerBound = @PageSize * @PageIndex
+		SET @PageUpperBound = @PageSize - 1 + @PageLowerBound
+
+		-- Create a temp table TO store the select results
+		CREATE TABLE #PageIndexForUsers
+		(
+			IndexId int IDENTITY (0, 1) NOT NULL,
+			UserId int,
+			DisplayName varchar(512)
+		)
+
+		-- Insert into our temp table
+		INSERT INTO #PageIndexForUsers (UserId,DisplayName)
+			SELECT DISTINCT U.UserId, U.DisplayName 
+			FROM   {databaseOwner}ProfilePropertyDefinition P
+				INNER JOIN {databaseOwner}UserProfile UP ON P.PropertyDefinitionID = UP.PropertyDefinitionID 
+				INNER JOIN {databaseOwner}vw_Users U ON UP.UserID = U.UserID
+				INNER JOIN {databaseOwner}Lists dt ON dt.EntryID = P.DataType
+				LEFT JOIN {databaseOwner}Lists L ON L.ListName = @PropertyName AND L.Value = UP.PropertyValue AND L.Text LIKE @PropertyValue
+			WHERE (PropertyName = @PropertyName) AND (PropertyValue LIKE @PropertyValue OR PropertyText LIKE @PropertyValue OR (dt.Value = 'List' AND L.EntryID IS NOT NULL ))
+				AND (IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+							--less than equal done to cover IsDeleted in (1,0) for IncludeDeleted...else just IsDeleted = 0
+				     OR IsDeleted Is NULL)
+				AND IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+				AND (P.Portalid = @PortalID OR (@PortalID is null ))
+			ORDER BY U.DisplayName
+
+		SELECT  *
+		FROM	{databaseOwner}vw_Users u, 
+				#PageIndexForUsers p
+		WHERE  u.UserId = p.UserId
+				AND (IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+							--less than equal done to cover IsDeleted in (1,0) for IncludeDeleted...else just IsDeleted = 0
+				     OR IsDeleted Is NULL)
+				AND IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+				AND ( PortalId = @PortalID OR (@PortalID is null ))
+				AND p.IndexId >= @PageLowerBound AND p.IndexId <= @PageUpperBound
+			ORDER BY U.DisplayName
+
+		SELECT  TotalRecords = COUNT(*)
+		FROM    #PageIndexForUsers
+	END
+
+GO
+
+/* Fix bug DNN-2695: Add sp GetUsersByDisplayName. */
+/***************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetUsersByDisplayName"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetUsersByDisplayName"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUsersByDisplayName"
+    @PortalID		int,
+    @NameToMatch	varchar(256),
+    @PageIndex		int,
+    @PageSize		INT,
+    @IncludeDeleted     boolean,
+    @SuperUsersOnly     boolean		
+AS
+	BEGIN
+		-- Set the page bounds
+		DECLARE @PageLowerBound INT
+		DECLARE @PageUpperBound INT
+		SET @PageLowerBound = @PageSize * @PageIndex
+		SET @PageUpperBound = @PageSize - 1 + @PageLowerBound
+
+		-- Create a temp table TO store the select results
+		CREATE TABLE #PageIndexForUsers
+		(
+			IndexId int IDENTITY (0, 1) NOT NULL,
+			UserId int
+		)
+
+		-- Insert into our temp table
+		INSERT INTO #PageIndexForUsers (UserId)
+			SELECT UserId FROM	{databaseOwner}vw_Users 
+			WHERE  DisplayName LIKE @NameToMatch
+				AND (IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+							--less than equal done to cover IsDeleted in (1,0) for IncludeDeleted...else just IsDeleted = 0
+				     OR IsDeleted Is NULL)
+			        AND IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+				AND ( PortalId = @PortalID OR (@PortalID is null ))
+			ORDER BY DisplayName
+
+		SELECT  *
+		FROM	{databaseOwner}vw_Users u, 
+				#PageIndexForUsers p
+		WHERE  u.UserId = p.UserId
+				AND (IsDeleted <= CASE @IncludeDeleted WHEN 0 THEN 0 ELSE 1 END
+							--less than equal done to cover IsDeleted in (1,0) for IncludeDeleted...else just IsDeleted = 0
+				     OR IsDeleted Is NULL)
+			        AND IsSuperUser >= CASE @SuperUsersOnly WHEN 1 THEN 1 ELSE 0 END
+				AND ( PortalId = @PortalID OR (@PortalID is null ))
+				AND p.IndexId >= @PageLowerBound AND p.IndexId <= @PageUpperBound
+		ORDER BY u.DisplayName
+
+		SELECT  TotalRecords = COUNT(*)
+		FROM    #PageIndexForUsers
+	END
+
+GO
+
+/* Add new Column to SearchTypes Table - 26730 */
+ALTER TABLE {databaseOwner}SearchTypes ADD
+	IsPrivate boolean NULL CONSTRAINT DF_SearchTypes_IsPrivate DEFAULT 0
+GO
+
+/* Set default value of new Column in SearchTypes Table */
+UPDATE {databaseOwner}SearchTypes
+	SET IsPrivate = 0
+GO
+
+/***** 27246: make LastContentModifiedOnDate nullable in Modules table *****/
+/* Drop default constraint first*/
+IF  EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'"DF_Modules_LastContentModifiedOnDate"') AND type = 'D')
+BEGIN
+	ALTER TABLE {databaseOwner}"Modules" DROP CONSTRAINT "DF_Modules_LastContentModifiedOnDate"
+END
+GO
+
+/* make column nullable */
+ALTER TABLE {databaseOwner}Modules ALTER COLUMN LastContentModifiedOnDate timestamp NULL
+GO
+
+/* Set LastContentModifiedOnDate to Null when this value is same as CreatedOnDated */
+UPDATE {databaseOwner}Modules
+SET LastContentModifiedOnDate = NULL
+WHERE LastContentModifiedOnDate = CreatedOnDate
+GO
+
+/* Run Site Crawler faster (given above optimization) */
+UPDATE {databaseOwner}Schedule SET TimeLapse = 1, RetryTimeLapse = 30, RetryTimeLapseMeasurement = 's' WHERE FriendlyName = 'Search: Site Crawler' 
+GO
+
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

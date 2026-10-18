@@ -15,6 +15,10 @@
   </PropertyGroup>
   <ItemGroup>
     <AdditionalFiles Include="..\stylecop.json" Link="stylecop.json" />
+    <!-- Dev utilities under Build/Tools are separate projects; do not compile into Cake. -->
+    <Compile Remove="Tools\**" />
+    <None Remove="Tools\**" />
+    <EmbeddedResource Remove="Tools\**" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Cake.BuildSystems.Module" />

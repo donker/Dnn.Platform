@@ -1,0 +1,128 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetFiles"') and 0 = 1)
+DROP FUNCTION IF EXISTS {databaseOwner}"GetFiles"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetFiles
+
+@PortalId   int,
+@Folder varchar(200)
+as
+
+select FileId,
+       PortalId,
+       FileName,
+       Extension,
+       Size,
+       WIdth,
+       Height,
+       ContentType,
+       Folder
+from Files
+where  ((PortalId = @PortalId AND Folder=@Folder) or (@PortalId is null and PortalId is null AND Folder=@Folder))
+order by FileName
+GO
+
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetDesktopModulesByPortal"') and 0 = 1)
+DROP FUNCTION IF EXISTS {databaseOwner}"GetDesktopModulesByPortal"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetDesktopModulesByPortal
+
+@PortalId int
+
+as
+
+select distinct(DesktopModules.DesktopModuleId) as DesktopModuleId,
+       DesktopModules.FriendlyName,
+       DesktopModules.Description,
+       DesktopModules.Version,
+       DesktopModules.IsPremium,
+       DesktopModules.IsAdmin,
+       DesktopModules.businesscontrollerclass,
+       DesktopModules.foldername,
+       DesktopModules.modulename,
+       DesktopModules.supportedfeatures
+from DesktopModules
+left outer join PortalDesktopModules on DesktopModules.DesktopModuleId = PortalDesktopModules.DesktopModuleId
+where  IsAdmin = 0
+and    ( IsPremium = 0 or (PortalId = @PortalId and PortalDesktopModuleId is not null)) 
+order  by FriendlyName
+
+GO
+
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"DeleteModuleSetting"') and 0 = 1)
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteModuleSetting"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteModuleSetting
+@ModuleId      int,
+@SettingName   varchar(50)
+as
+
+DELETE FROM ModuleSettings 
+WHERE ModuleId = @ModuleId
+AND SettingName = @SettingName
+
+GO
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"DeleteModuleSettings"') and 0 = 1)
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteModuleSettings"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteModuleSettings
+@ModuleId      int
+as
+
+DELETE FROM ModuleSettings 
+WHERE ModuleId = @ModuleId
+
+GO
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"DeleteTabModuleSetting"') and 0 = 1)
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteTabModuleSetting"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteTabModuleSetting
+@TabModuleId      int,
+@SettingName   varchar(50)
+as
+
+DELETE FROM TabModuleSettings 
+WHERE TabModuleId = @TabModuleId
+AND SettingName = @SettingName
+
+GO
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"DeleteTabModuleSettings"') and 0 = 1)
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteTabModuleSettings"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteTabModuleSettings
+@TabModuleId      int
+as
+
+DELETE FROM TabModuleSettings 
+WHERE TabModuleId = @TabModuleId
+
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/
+

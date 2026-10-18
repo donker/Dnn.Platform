@@ -1,0 +1,55 @@
+<?xml version="1.0"?>
+<!--
+  Sample snippets for www.dotnetnuke-pg.local after extracting DNN_Platform_*_Install.zip.
+  Merge these into the deployed web.config (do not replace the whole file blindly).
+-->
+<configuration>
+  <connectionStrings>
+    <clear />
+    <add name="SitePostgres"
+         connectionString="Host=10.211.55.2;Port=5432;Database=dnn_platform_pg;Username=dnn_pg;Password=dnnpassword;SSL Mode=Disable"
+         providerName="Npgsql" />
+    <!-- Keep or remove SiteSqlServer; unused when Postgres is the default data provider -->
+  </connectionStrings>
+
+  <system.web>
+    <membership defaultProvider="PostgresMembershipProvider" userIsOnlineTimeWindow="15" hashAlgorithmType="SHA256">
+      <providers>
+        <clear />
+        <add name="PostgresMembershipProvider"
+             type="DotNetNuke.Data.PostgreSql.PostgresMembershipProvider, DotNetNuke.Data.PostgreSql"
+             connectionStringName="SitePostgres"
+             enablePasswordRetrieval="false"
+             enablePasswordReset="true"
+             requiresQuestionAndAnswer="false"
+             minRequiredPasswordLength="7"
+             minRequiredNonalphanumericCharacters="0"
+             requiresUniqueEmail="false"
+             passwordFormat="Hashed"
+             applicationName="DotNetNuke"
+             description="PostgreSQL membership store" />
+      </providers>
+    </membership>
+  </system.web>
+
+  <dotnetnuke>
+    <data defaultProvider="PostgresDataProvider">
+      <providers>
+        <clear />
+        <add name="PostgresDataProvider"
+             type="DotNetNuke.Data.PostgreSql.PostgresDataProvider, DotNetNuke.Data.PostgreSql"
+             connectionStringName="SitePostgres"
+             upgradeConnectionString=""
+             providerPath="~\Providers\DataProviders\PostgresDataProvider\"
+             databaseOwner="dbo" />
+      </providers>
+    </data>
+    <databaseConnection defaultProvider="PostgresDatabaseConnection">
+      <providers>
+        <clear />
+        <add name="PostgresDatabaseConnection"
+             type="DotNetNuke.Data.PostgreSql.PostgresDatabaseConnectionProvider, DotNetNuke.Data.PostgreSql" />
+      </providers>
+    </databaseConnection>
+  </dotnetnuke>
+</configuration>

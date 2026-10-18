@@ -1,0 +1,95 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/*********************/
+/** Add Notes field **/
+/*********************/
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = to_regclass('{databaseOwner}IPFilter') AND name = 'Notes')
+	BEGIN
+		ALTER TABLE {databaseOwner}IPFilter
+			ADD Notes varchar(255) NULL
+	END
+GO
+
+/**************************/
+/** UpdateIPFilter SPROC **/
+/**************************/
+IF EXISTS (SELECT * FROM sys.procedures WHERE object_id = to_regclass(N'{databaseOwner}"UpdateIPFilter"'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"UpdateIPFilter";
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateIPFilter"
+	@IPFilterID		int,
+	@IPAddress		varchar(50),
+	@SubnetMask		varchar(50),
+	@RuleType		smallint,
+	@LastModifiedByUserID int,
+    @Notes          varchar(255)
+AS 
+	BEGIN
+		UPDATE {databaseOwner}IPFilter 
+			SET 
+				IPAddress = @IPAddress,
+				SubnetMask = @SubnetMask,
+				RuleType = @RuleType,
+				LastModifiedByUserID = @LastModifiedByUserID,
+				LastModifiedOnDate = NOW(),
+                Notes = @Notes
+			WHERE IPFilterID = @IPFilterID
+	END
+GO
+
+/**************************/
+/** AddIPFilter SPROC **/
+/**************************/
+
+IF EXISTS (SELECT * FROM sys.procedures WHERE object_id = to_regclass(N'{databaseOwner}"AddIPFilter"'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"AddIPFilter";
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddIPFilter"
+	@IPAddress varchar(50),
+	@SubnetMask varchar(50),
+	@RuleType smallint,
+	@CreatedByUserID int,
+    @Notes varchar(255)
+AS 
+	BEGIN
+		INSERT INTO {databaseOwner}IPFilter  
+		(
+		"IPAddress"
+           ,"SubnetMask"
+           ,"RuleType"
+           ,"CreatedByUserID"
+           ,"CreatedOnDate"
+           ,"LastModifiedByUserID"
+           ,"LastModifiedOnDate"
+           ,"Notes"
+		)  
+		VALUES  
+		( 
+			@IPAddress , 
+			@SubnetMask , 
+			@RuleType,
+			@CreatedByUserID , 
+			NOW() , 
+			@CreatedByUserID , 
+			NOW() ,
+            @Notes
+		) 
+		 
+		SELECT lastval()
+	END
+GO

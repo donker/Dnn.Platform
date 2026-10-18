@@ -1,0 +1,433 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+if exists (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetUsersByRolename"') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetUsersByRolename"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUsersByRolename"
+
+	@PortalId	int,
+	@Rolename	varchar(50)
+
+AS
+
+SELECT     
+		U.UserID, 
+		UP.PortalId, 
+		U.Username, 
+		U.FirstName, 
+		U.LastName, 
+		U.DisplayName, 
+		U.IsSuperUser, 
+		U.Email, 
+		U.AffiliateId, 
+		U.UpdatePassword
+	FROM {databaseOwner}UserPortals AS UP 
+			RIGHT OUTER JOIN {databaseOwner}UserRoles  UR 
+			INNER JOIN {databaseOwner}Roles R ON UR.RoleID = R.RoleID 
+			RIGHT OUTER JOIN {databaseOwner}Users AS U ON UR.UserID = U.UserID 
+		ON UP.UserId = U.UserID	
+	WHERE ( UP.PortalId = @PortalId OR @PortalId IS Null )
+		AND (R.RoleName = @Rolename)
+		AND (R.PortalId = @PortalId OR @PortalId IS Null )
+	ORDER BY U.FirstName + ' ' + U.LastName
+    
+GO
+
+UPDATE {databaseOwner}HostSettings
+	SET SettingValue = 'D'
+	WHERE SettingName = 'ModuleCaching'
+    
+GO
+
+If (SELECT {databaseOwner}fn_GetVersion(3,3,6)) = 0
+	BEGIN
+		IF (SELECT COLUMNPROPERTY( to_regclass('{databaseOwner}"DesktopModules"'),'CompatibleVersions','AllowsNull')) IS Null
+		ALTER TABLE {databaseOwner}DesktopModules ADD
+			CompatibleVersions varchar(500) NULL
+	END
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddDesktopModule"') AND 0 = 1)
+DROP FUNCTION IF EXISTS {databaseOwner}AddDesktopModule
+
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddDesktopModule
+    
+	@ModuleName		varchar(128),
+	@FolderName		varchar(128),
+	@FriendlyName		varchar(128),
+	@Description		varchar(2000),
+	@Version		varchar(8),
+	@IsPremium		boolean,
+	@IsAdmin		boolean,
+	@BusinessController 	varchar(200),
+	@SupportedFeatures	int,
+	@CompatibleVersions	varchar(500)
+
+AS
+
+INSERT INTO {databaseOwner}DesktopModules (
+	ModuleName,
+	FolderName,
+	FriendlyName,
+	Description,
+	Version,
+	IsPremium,
+	IsAdmin,
+	BusinessControllerClass,
+	SupportedFeatures,
+	CompatibleVersions
+)
+VALUES (
+	@ModuleName,
+	@FolderName,
+	@FriendlyName,
+	@Description,
+	@Version,
+	@IsPremium,
+	@IsAdmin,
+	@BusinessController,
+	@SupportedFeatures,
+	@CompatibleVersions
+)
+
+SELECT lastval()
+
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetDesktopModulesByPortal"') AND 0 = 1)
+DROP FUNCTION IF EXISTS {databaseOwner}GetDesktopModulesByPortal
+
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetDesktopModulesByPortal
+
+	@PortalId int
+
+AS
+
+SELECT distinct({databaseOwner}DesktopModules.DesktopModuleId) AS DesktopModuleId,
+       {databaseOwner}DesktopModules.FriendlyName,
+       {databaseOwner}DesktopModules.Description,
+       {databaseOwner}DesktopModules.Version,
+       {databaseOwner}DesktopModules.IsPremium,
+       {databaseOwner}DesktopModules.IsAdmin,
+       {databaseOwner}DesktopModules.businesscontrollerclass,
+       {databaseOwner}DesktopModules.foldername,
+       {databaseOwner}DesktopModules.modulename,
+       {databaseOwner}DesktopModules.supportedfeatures,
+       {databaseOwner}DesktopModules.compatibleversions
+FROM {databaseOwner}DesktopModules
+LEFT OUTER JOIN {databaseOwner}PortalDesktopModules on {databaseOwner}DesktopModules.DesktopModuleId = {databaseOwner}PortalDesktopModules.DesktopModuleId
+WHERE  IsAdmin = 0
+AND    ( IsPremium = 0 OR (PortalId = @PortalId AND PortalDesktopModuleId IS NOT Null)) 
+ORDER BY FriendlyName
+
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateDesktopModule"') AND 0 = 1)
+DROP FUNCTION IF EXISTS {databaseOwner}UpdateDesktopModule
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateDesktopModule
+
+	@DesktopModuleId	int,    
+	@ModuleName		varchar(128),
+	@FolderName		varchar(128),
+	@FriendlyName		varchar(128),
+	@Description		varchar(2000),
+	@Version		varchar(8),
+	@IsPremium		boolean,
+	@IsAdmin		boolean,
+	@BusinessController 	varchar(200),
+	@SupportedFeatures	int,
+	@CompatibleVersions 	varchar(500)
+
+AS
+
+UPDATE 	{databaseOwner}DesktopModules
+SET    	ModuleName = @ModuleName,
+	FolderName = @FolderName,
+	FriendlyName = @FriendlyName,
+	Description = @Description,
+	Version = @Version,
+	IsPremium = @IsPremium,
+	IsAdmin = @IsAdmin,
+	BusinessControllerClass = @BusinessController,
+	SupportedFeatures = @SupportedFeatures,
+	CompatibleVersions = @CompatibleVersions
+WHERE  DesktopModuleId = @DesktopModuleId
+
+GO
+
+/* NOTE: the script below was added AFTER the initial private release AND needs to be manually executed by the Platinum Benefactors */
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}DF_Folders_LastUpdated') AND 0 = 1)
+ALTER TABLE {databaseOwner}Folders
+	DROP CONSTRAINT DF_Folders_LastUpdated
+    
+GO
+
+IF (SELECT COLUMNPROPERTY( to_regclass('{databaseOwner}"Folders"'),'LastUpdated','AllowsNull')) IS NOT Null
+ALTER TABLE {databaseOwner}Folders
+	DROP COLUMN LastUpdated
+
+GO
+
+ALTER TABLE {databaseOwner}Folders ADD
+	LastUpdated timestamp NULL
+
+GO
+   
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddFolder"') AND 0 = 1)
+DROP FUNCTION IF EXISTS {databaseOwner}AddFolder
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddFolder
+
+	@PortalID int,
+	@FolderPath varchar(300),
+	@StorageLocation int,
+	@IsProtected boolean,
+	@IsCached boolean,
+	@LastUpdated timestamp
+
+AS
+
+INSERT INTO {databaseOwner}Folders (
+  PortalID, 
+  FolderPath, 
+  StorageLocation, 
+  IsProtected, 
+  IsCached, 
+  LastUpdated
+)
+VALUES (
+  @PortalID, 
+  @FolderPath, 
+  @StorageLocation, 
+  @IsProtected, 
+  @IsCached, 
+  @LastUpdated
+)
+
+SELECT lastval()
+
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateFolder"') AND 0 = 1)
+DROP FUNCTION IF EXISTS {databaseOwner}UpdateFolder
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateFolder
+
+	@PortalID int,
+	@FolderID int,
+	@FolderPath varchar(300),
+	@StorageLocation int,
+	@IsProtected boolean,
+        @IsCached boolean,
+        @LastUpdated timestamp
+
+AS
+
+UPDATE {databaseOwner}Folders
+SET    FolderPath = @FolderPath,
+       StorageLocation = @StorageLocation,
+       IsProtected = @IsProtected,
+       IsCached = @IsCached,
+       LastUpdated = @LastUpdated
+WHERE  ((PortalID = @PortalID) OR (PortalID IS Null AND @PortalID IS Null))
+AND    FolderID = @FolderID
+
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddFile"') AND 0 = 1)
+DROP FUNCTION IF EXISTS {databaseOwner}AddFile
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddFile
+
+	@PortalId    int,
+	@FileName    varchar(100),
+	@Extension   varchar(100),
+	@Size        int,
+	@Width       int,
+	@Height      int,
+	@ContentType varchar(200),
+	@Folder      varchar(200),
+	@FolderID    int
+AS
+
+DECLARE @FileID int
+
+SELECT @FileId = FileID FROM {databaseOwner}Files WHERE FolderID = @FolderID AND FileName = @FileName
+
+IF @FileID IS Null
+    BEGIN
+      INSERT INTO {databaseOwner}Files (
+        PortalId,
+        FileName,
+        Extension,
+        Size,
+        Width,
+        Height,
+        ContentType,
+        Folder,
+        FolderID
+      )
+      VALUES (
+        @PortalId,
+        @FileName,
+        @Extension,
+        @Size,
+        @Width,
+        @Height,
+        @ContentType,
+        @Folder,
+        @FolderID
+      )
+
+      SELECT @FileID = lastval()
+    END
+ELSE
+    BEGIN
+      UPDATE {databaseOwner}Files
+      SET    FileName = @FileName,
+             Extension = @Extension,
+             Size = @Size,
+             Width = @Width,
+             Height = @Height,
+             ContentType = @ContentType,
+             Folder = @Folder,
+             FolderID = @FolderID
+      WHERE  FileId = @FileID
+    END
+
+SELECT @FileID
+
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"DeleteFile"') AND 0 = 1)
+DROP FUNCTION IF EXISTS {databaseOwner}DeleteFile
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteFile
+	@PortalId int,
+	@FileName varchar(100),
+	@FolderID int
+
+AS
+
+DELETE 
+FROM   {databaseOwner}Files
+WHERE  FileName = @FileName
+AND    FolderID = @FolderID
+AND    ((PortalId = @PortalId) OR (@PortalId IS Null AND PortalId IS Null))
+
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateFile"') AND 0 = 1)
+DROP FUNCTION IF EXISTS {databaseOwner}UpdateFile
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateFile
+	@FileId      int,
+	@FileName    varchar(100),
+	@Extension   varchar(100),
+	@Size        int,
+	@Width       int,
+	@Height      int,
+	@ContentType varchar(200),
+	@Folder      varchar(200),
+	@FolderID    int
+
+AS
+
+UPDATE {databaseOwner}Files
+SET    FileName = @FileName,
+       Extension = @Extension,
+       Size = @Size,
+       Width = @Width,
+       Height = @Height,
+       ContentType = @ContentType,
+       Folder = @Folder,
+       FolderID = @FolderID
+WHERE  FileId = @FileId
+
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetFoldersByUser"') AND 0 = 1)
+DROP FUNCTION IF EXISTS {databaseOwner}GetFoldersByUser
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetFoldersByUser
+	@PortalID int,
+	@UserID int,
+	@IncludeSecure boolean,
+	@IncludeDatabase boolean,
+	@AllowAccess boolean,
+	@PermissionKeys varchar(200)
+
+AS
+SELECT DISTINCT
+	F.FolderID,
+	F.PortalID,
+	F.FolderPath,
+	F.StorageLocation,
+	F.IsProtected,
+	F.IsCached,
+	F.LastUpdated
+FROM {databaseOwner}Roles R
+	INNER JOIN {databaseOwner}UserRoles UR ON R.RoleID = UR.RoleID 
+	RIGHT OUTER JOIN {databaseOwner}Folders F
+		INNER JOIN {databaseOwner}FolderPermission FP ON F.FolderID = FP.FolderID 
+		INNER JOIN {databaseOwner}Permission P ON FP.PermissionID = P.PermissionID 
+	ON R.RoleID = FP.RoleID
+WHERE (	UR.UserID = @UserID
+			OR (FP.RoleID = - 1 AND @UserID IS NOT Null)
+			OR (FP.RoleID = - 3)
+			)
+		AND strpos(P.PermissionKey, @PermissionKeys) > 0
+		AND FP.AllowAccess = @AllowAccess
+	AND F.PortalID = @PortalID
+	AND (F.StorageLocation = 0 
+		OR (F.StorageLocation = 1 AND @IncludeSecure = 1) 
+		OR (F.StorageLocation = 2 AND @IncludeDatabase = 1)
+	)
+ORDER BY F.FolderPath
+
+GO
+
+UPDATE {databaseOwner}Schedule
+SET    Enabled = 0
+WHERE  TypeFullName = 'DotNetNuke.Services.FileSystem.SynchronizeFileSystem, DOTNETNUKE'
+
+GO
+
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

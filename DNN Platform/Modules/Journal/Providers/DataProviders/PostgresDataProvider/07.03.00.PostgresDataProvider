@@ -1,0 +1,65 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/****** Task DNN-3371: add sp Journal_GetSearchItems. ******/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"Journal_GetSearchItems"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}Journal_GetSearchItems
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Journal_GetSearchItems"
+	@PortalId INT,
+	@ModuleId INT,
+	@StartDate timestamp,
+	@StartJournalId INT,
+	@NumbersOfResult INT = 500
+AS
+	WITH ValidJournals AS (
+	SELECT	JournalId
+			FROM (
+					SELECT *, ROW_NUMBER() OVER (ORDER BY JournalId) rownumber FROM (
+						SELECT  DISTINCT(j.JournalId)
+								
+						 FROM {databaseOwner}Journal j
+						INNER JOIN {databaseOwner}Journal_Security js ON js.JournalId = j.JournalId
+						INNER JOIN {databaseOwner}Users u ON u.UserID = j.UserId
+						INNER JOIN {databaseOwner}ContentItems ci ON ci.ContentItemID = j.ContentItemId
+                        LEFT JOIN {databaseOwner}Journal_Comments jc ON jc.JournalId = j.JournalId
+						WHERE ci.ModuleID = @ModuleId
+						AND (j.DateUpdated > @StartDate OR jc.DateUpdated > @StartDate) --check the update time both for journal item and journal comment
+						AND j.JournalId > @StartJournalId
+                        AND j.JournalTypeId IN (1,2,3,4)) AS T
+				 ) AS T WHERE rownumber <= @NumbersOfResult )
+
+				 SELECT  j.JournalId,
+								JournalTypeId,
+								j.UserId,
+								DateUpdated,
+								ProfileId,
+								GroupId,
+								u.DisplayName AS Title,
+								Summary,
+								js.SecurityKey,
+                                ci.TabID,
+								ci.ModuleID
+						 FROM {databaseOwner}Journal j
+						INNER JOIN {databaseOwner}Journal_Security js ON js.JournalId = j.JournalId
+						INNER JOIN ValidJournals vj ON vj.JournalId = j.JournalId
+						INNER JOIN {databaseOwner}Users u ON u.UserID = j.UserId
+                        INNER JOIN {databaseOwner}ContentItems ci ON ci.ContentItemID = j.ContentItemId
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

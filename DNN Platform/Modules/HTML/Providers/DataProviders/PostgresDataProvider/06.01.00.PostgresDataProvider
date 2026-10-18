@@ -1,0 +1,114 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/
+
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='HtmlText' AND COLUMN_NAME='Summary')
+	BEGIN
+		ALTER TABLE {databaseOwner}HtmlText
+			ADD "Summary" "text" NULL
+	END
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}AddHtmlText') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}AddHtmlText
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddHtmlText
+
+@ModuleID        int,
+@Content         text,
+@Summary	     text,
+@StateID         int,
+@IsPublished     boolean,
+@UserID          int,
+@History         int
+
+as
+
+declare @Version int
+
+select @Version = max(Version) from {databaseOwner}HtmlText where ModuleID = @ModuleID
+
+if @Version is null
+  select @Version = 1
+else
+  select @Version = @Version + 1
+
+insert into {databaseOwner}HtmlText (
+  ModuleID,
+  Content,
+  Summary,
+  Version,
+  StateID,
+  IsPublished,
+  CreatedByUserID,
+  CreatedOnDate,
+  LastModifiedByUserID,
+  LastModifiedOnDate
+) 
+values (
+  @ModuleID,
+  @Content,
+  @Summary,
+  @Version,
+  @StateID,
+  @IsPublished,
+  @UserID,
+  NOW(),
+  @UserID,
+  NOW()
+)
+
+if @History > 0
+begin
+  delete
+  from   {databaseOwner}HtmlText
+  where  ModuleID = @ModuleID
+  and    Version <= (@Version - @History)
+end
+
+select lastval()
+
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}UpdateHtmlText') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateHtmlText
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateHtmlText
+
+@ItemID          int,
+@Content         text,
+@Summary		 text,
+@StateID         int,
+@IsPublished     boolean,
+@UserID          int
+
+as
+
+update {databaseOwner}HtmlText
+set    Content              = @Content,
+	   Summary				= @Summary,
+       StateID              = @StateID,
+       IsPublished          = @IsPublished,
+       LastModifiedByUserID = @UserID,
+       LastModifiedOnDate   = NOW()
+where  ItemID = @ItemID
+
+GO

@@ -96,7 +96,7 @@ namespace DotNetNuke.Entities.Content.Workflow
 
             // Reorder states order
             var rep = this.dataContext.GetRepository<WorkflowState>();
-            rep.Update("SET [Order] = [Order] - 1 WHERE WorkflowID = @0 AND [Order] > @1", stateToDelete.WorkflowID, stateToDelete.Order);
+            rep.Update("SET \"Order\" = \"Order\" - 1 WHERE \"WorkflowID\" = @0 AND \"Order\" > @1", stateToDelete.WorkflowID, stateToDelete.Order);
         }
 
         /// <inheritdoc />

@@ -1,0 +1,106 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/***** Users SqlDataProvider                            *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}Personabar_GetUsersByUserIds') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}Personabar_GetUsersByUserIds
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}Personabar_GetUsers') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}Personabar_GetUsers
+GO
+
+IF EXISTS (SELECT * FROM sys.procedures WHERE object_id = to_regclass(N'{databaseOwner}"Personabar_GetUsersBySearchTerm"'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"Personabar_GetUsersBySearchterm"
+GO
+
+/************************************************************/
+/***** Security SqlDataProvider                         *****/
+/************************************************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"SecurityAnalyzer_SearchAllTables"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"SecurityAnalyzer_SearchAllTables"
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"SecurityAnalyzer_GetModulesHasHeaderFooter"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"SecurityAnalyzer_GetModulesHasHeaderFooter"
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"SecurityAnalyzer_GetModifiedSettings"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"SecurityAnalyzer_GetModifiedSettings"
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"PersonaBar_GetPortalStats"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"PersonaBar_GetPortalStats"
+GO
+
+/************************************************************/
+/***** Servers SqlDataProvider                          *****/
+/************************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}PersonaBar_GetDbBackups') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"PersonaBar_GetDbBackups"
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}PersonaBar_GetDbFileInfo') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"PersonaBar_GetDbFileInfo"
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}PersonaBar_GetDbInfo') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"PersonaBar_GetDbInfo"
+GO
+
+IF to_regclass(N'{databaseOwner}"BulkInstall_GetEventLogsPage"') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"BulkInstall_GetEventLogsPage";
+GO
+
+IF to_regclass(N'{databaseOwner}"BulkInstall_GetEventLogsPageTotal"') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"BulkInstall_GetEventLogsPageTotal";
+GO
+
+IF to_regclass(N'{databaseOwner}"BulkInstall_EventLogsPaginated"') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"BulkInstall_EventLogsPaginated";
+GO
+
+IF to_regclass(N'{databaseOwner}"BulkInstall_APIUserByAPIKey"') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"BulkInstall_APIUserByAPIKey";
+GO
+
+IF to_regclass(N'{databaseOwner}"BulkInstall_IPSpecByAddress"') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"BulkInstall_IPSpecByAddress";
+GO
+
+IF to_regclass(N'{databaseOwner}"BulkInstall_APIUsers"') IS NOT NULL
+    DROP TABLE {databaseOwner}"BulkInstall_APIUsers";
+GO
+
+IF to_regclass(N'{databaseOwner}"BulkInstall_IPSpecs"') IS NOT NULL
+    DROP TABLE {databaseOwner}"BulkInstall_IPSpecs";
+GO
+
+IF to_regclass(N'{databaseOwner}"BulkInstall_Sessions"') IS NOT NULL
+    DROP TABLE {databaseOwner}"BulkInstall_Sessions";
+GO
+
+IF to_regclass(N'{databaseOwner}"BulkInstall_EventLogs"') IS NOT NULL
+    DROP TABLE {databaseOwner}"BulkInstall_EventLogs";
+GO
+
+IF to_regclass(N'{databaseOwner}"BulkInstall_Settings"') IS NOT NULL
+    DROP TABLE {databaseOwner}"BulkInstall_Settings";
+GO
+
+/************************************************************/
+/***** End SqlDataProvider                              *****/
+/************************************************************/

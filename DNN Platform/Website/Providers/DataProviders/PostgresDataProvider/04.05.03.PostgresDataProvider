@@ -1,0 +1,198 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+declare @DesktopModuleID int
+
+select @DesktopModuleID = null
+
+select @DesktopModuleID = DesktopModuleID
+from   {databaseOwner}DesktopModules
+where  FriendlyName = 'Feed Explorer'
+
+if @DesktopModuleID is null
+begin
+insert into {databaseOwner}DesktopModules (
+  FriendlyName,
+  Description,
+  Version,
+  IsPremium,
+  IsAdmin,
+  FolderName,
+  ModuleName
+)
+values (
+  'Feed Explorer',
+  'Allows users to browse RSS feeds using a tabbed user interface',
+  '01.00.00',
+  0,
+  0,
+  'FeedExplorer',
+  'FeedExplorer'
+)
+
+SET @DesktopModuleID = @@IDENTITY
+
+DECLARE @ModuleDefID int
+
+insert into {databaseOwner}ModuleDefinitions (
+  FriendlyName,
+  DesktopModuleId,
+  DefaultCacheTime
+)
+values (
+  'Feed Explorer',
+  @DesktopModuleID,
+  -1
+)
+
+SET @ModuleDefID = @@IDENTITY
+
+insert into {databaseOwner}ModuleControls (
+  ControlKey,
+  ControlTitle,
+  ModuleDefID, 
+  ControlSrc, 
+  IconFile,
+  ControlType,
+  ViewOrder
+)
+values (
+  null,
+  null,
+  @ModuleDefID ,
+  'Admin/Syndication/FeedExplorer.ascx',
+  null,
+  0,
+  null
+)
+
+insert into {databaseOwner}ModuleControls (
+  ControlKey,
+  ControlTitle,
+  ModuleDefID, 
+  ControlSrc, 
+  IconFile,
+  ControlType,
+  ViewOrder
+)
+values (
+  'Settings',
+  'Feed Explorer Settings',
+  @ModuleDefID ,
+  'Admin/Syndication/FeedExplorerSettings.ascx',
+  null,
+  1,
+  null
+)
+end
+GO
+
+delete
+from   {databaseOwner}Tabs
+where  PortalID is null
+and    TabName = 'Solutions'
+GO
+
+delete
+from   {databaseOwner}Modules
+where  PortalID is null
+and    ModuleTitle = 'Solutions'
+GO
+
+delete
+from   {databaseOwner}DesktopModules
+where  FriendlyName = 'Solutions'
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPermissionsByTabID"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPermissionsByTabID
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPermissionsByTabID
+	@TabID int
+AS
+
+SELECT  PermissionID,
+	PermissionCode,
+	PermissionKey,
+	ModuleDefID,
+	PermissionName
+FROM    {databaseOwner}Permission
+WHERE   PermissionCode = 'SYSTEM_TAB'
+ORDER BY PermissionID
+
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPermissionsByModuleID"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPermissionsByModuleID
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPermissionsByModuleID
+	@ModuleID int
+AS
+
+SELECT  PermissionID,
+	PermissionCode,
+	ModuleDefID,
+	PermissionKey,
+	PermissionName
+FROM    {databaseOwner}Permission
+WHERE   ModuleDefID = (SELECT ModuleDefID FROM {databaseOwner}Modules WHERE ModuleID = @ModuleID)
+OR 	PermissionCode = 'SYSTEM_MODULE_DEFINITION'
+ORDER BY PermissionID
+
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPermissionsByModuleDefID"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPermissionsByModuleDefID
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPermissionsByModuleDefID
+	@ModuleDefID int
+AS
+
+SELECT  PermissionID,
+	PermissionCode,
+	ModuleDefID,
+	PermissionKey,
+	PermissionName
+FROM    {databaseOwner}Permission
+WHERE   ModuleDefID = @ModuleDefID
+ORDER BY PermissionID
+
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPermissionsByFolderPath"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPermissionsByFolderPath
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPermissionsByFolderPath
+	@PortalID int,
+	@FolderPath varchar(300)
+AS
+
+SELECT  PermissionID,
+	PermissionCode,
+	PermissionKey,
+	PermissionName
+FROM    {databaseOwner}Permission P
+WHERE   PermissionCode = 'SYSTEM_FOLDER'
+ORDER BY PermissionID
+
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

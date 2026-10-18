@@ -1,0 +1,2653 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* Hide Host Tab */
+/*****************/
+
+UPDATE {databaseOwner}Tabs
+	SET IsVisible = 0
+WHERE TabPath = '//Host'
+
+/* Add FolderMappings Table */
+/****************************/
+
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"FolderMappings"') AND type in (N'U'))
+BEGIN
+	CREATE TABLE {databaseOwner}"FolderMappings"
+	(
+		"FolderMappingID" "int" IDENTITY(1,1) NOT NULL,
+		"PortalID" "int" NULL,
+		"MappingName" "nvarchar"(50) NOT NULL,
+		"FolderProviderType" "nvarchar"(50) NOT NULL,
+		"Priority" "int" NULL,
+		"CreatedByUserID" "int" NULL,
+		"CreatedOnDate" "timestamp" NULL,
+		"LastModifiedByUserID" "int" NULL,
+		"LastModifiedOnDate" "timestamp" NULL,
+		CONSTRAINT "PK_FolderMappings" PRIMARY KEY CLUSTERED ("FolderMappingID" ASC)
+	)
+
+	ALTER TABLE {databaseOwner}"FolderMappings"
+	ADD CONSTRAINT IX_FolderMappings
+	UNIQUE NONCLUSTERED (PortalID, MappingName)
+
+	ALTER TABLE {databaseOwner}"FolderMappings"
+	ADD CONSTRAINT FK_FolderMappings_Portals
+	FOREIGN KEY (PortalID)
+	REFERENCES {databaseOwner}"Portals" (PortalID) ON DELETE CASCADE 
+END
+GO
+
+/* Insert Default Host Folder Mappings */
+/***************************************/
+
+IF NOT EXISTS(SELECT FolderMappingID FROM {databaseOwner}"FolderMappings" WHERE PortalID IS NULL AND MappingName = 'Standard')
+BEGIN
+	INSERT INTO {databaseOwner}"FolderMappings" (PortalID, MappingName, FolderProviderType, Priority)
+	VALUES (NULL, 'Standard', 'StandardFolderProvider', 1)
+END
+GO
+
+IF NOT EXISTS(SELECT FolderMappingID FROM {databaseOwner}"FolderMappings" WHERE PortalID IS NULL AND MappingName = 'Secure')
+BEGIN
+	INSERT INTO {databaseOwner}"FolderMappings" (PortalID, MappingName, FolderProviderType, Priority)
+	VALUES (NULL, 'Secure', 'SecureFolderProvider', 2)
+END
+GO
+
+IF NOT EXISTS(SELECT FolderMappingID FROM {databaseOwner}"FolderMappings" WHERE PortalID IS NULL AND MappingName = 'Database')
+BEGIN
+	INSERT INTO {databaseOwner}"FolderMappings" (PortalID, MappingName, FolderProviderType, Priority)
+	VALUES (NULL, 'Database', 'DatabaseFolderProvider', 3)
+END
+GO
+
+
+/* Insert Default Portal Folder Mappings */
+/*****************************************/
+
+IF (SELECT COUNT(PortalID) FROM {databaseOwner}"Portals") > 0 BEGIN
+	DECLARE @PortalID int
+	
+	DECLARE portal_cursor CURSOR FOR
+	SELECT PortalID FROM {databaseOwner}"Portals"
+
+	OPEN portal_cursor
+
+	FETCH NEXT FROM portal_cursor INTO @PortalID
+
+	WHILE @@FETCH_STATUS = 0
+	BEGIN
+		IF NOT EXISTS(SELECT FolderMappingID FROM {databaseOwner}"FolderMappings" WHERE PortalID = @PortalID AND MappingName = 'Standard')
+		BEGIN
+			INSERT INTO {databaseOwner}"FolderMappings" (PortalID, MappingName, FolderProviderType, Priority)
+			VALUES (@PortalID, 'Standard', 'StandardFolderProvider', 1)
+		END
+
+		IF NOT EXISTS(SELECT FolderMappingID FROM {databaseOwner}"FolderMappings" WHERE PortalID = @PortalID AND MappingName = 'Secure')
+		BEGIN
+			INSERT INTO {databaseOwner}"FolderMappings" (PortalID, MappingName, FolderProviderType, Priority)
+			VALUES (@PortalID, 'Secure', 'SecureFolderProvider', 2)
+		END
+
+		IF NOT EXISTS(SELECT FolderMappingID FROM {databaseOwner}"FolderMappings" WHERE PortalID = @PortalID AND MappingName = 'Database')
+		BEGIN
+			INSERT INTO {databaseOwner}"FolderMappings" (PortalID, MappingName, FolderProviderType, Priority)
+			VALUES (@PortalID, 'Database', 'DatabaseFolderProvider', 3)
+		END
+
+		FETCH NEXT FROM portal_cursor INTO @PortalID
+	END
+	
+	CLOSE portal_cursor
+	DEALLOCATE portal_cursor
+END
+GO
+
+/* Add FolderMappingID column to Folders table and fill it with right values */
+/*****************************************************************************/
+
+ALTER TABLE {databaseOwner}"Folders" ADD "FolderMappingID" int NULL
+GO
+
+UPDATE {databaseOwner}"Folders"
+SET "FolderMappingID" = (
+	SELECT FM.FolderMappingID
+	FROM {databaseOwner}"FolderMappings" AS FM
+	WHERE COALESCE(FM.PortalID, -1) = COALESCE({databaseOwner}"Folders".PortalID, -1)
+	AND FolderProviderType = (
+		CASE {databaseOwner}"Folders".StorageLocation
+			WHEN 0 THEN 'StandardFolderProvider'
+			WHEN 1 THEN 'SecureFolderProvider'
+			WHEN 2 THEN 'DatabaseFolderProvider'
+			ELSE 'StandardFolderProvider'
+		END
+	)
+)
+GO
+
+ALTER TABLE {databaseOwner}"Folders" ALTER COLUMN "FolderMappingID" int NOT NULL
+GO
+
+/* Add AddFolderMapping Procedure */
+/**********************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"AddFolderMapping"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddFolderMapping"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddFolderMapping"
+	@PortalID int,
+	@MappingName varchar(50),
+	@FolderProviderType varchar(50),
+	@CreatedByUserID int
+AS
+BEGIN
+	DECLARE @Priority int
+
+	SELECT /* TOP 1 -> add LIMIT */ @Priority = Priority + 1
+	FROM {databaseOwner}"FolderMappings"
+	WHERE "PortalID" = @PortalID
+	ORDER BY Priority DESC
+
+	INSERT INTO {databaseOwner}"FolderMappings" (
+		PortalID,
+		MappingName,
+		FolderProviderType,
+		Priority,
+		CreatedByUserID,
+		CreatedOnDate,
+		LastModifiedByUserID,
+		LastModifiedOnDate
+	)
+	VALUES (
+		@PortalID,
+		@MappingName,
+		@FolderProviderType,
+		@Priority,
+		@CreatedByUserID,
+		NOW(),
+		@CreatedByUserID,
+		NOW()
+	)
+
+	SELECT lastval()
+END
+GO
+
+/* Add UpdateFolderMapping Procedure */
+/*************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"UpdateFolderMapping"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateFolderMapping"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateFolderMapping"
+	@FolderMappingID int,
+	@MappingName varchar(50),
+	@Priority int,
+	@LastModifiedByUserID int
+AS
+BEGIN
+	UPDATE {databaseOwner}"FolderMappings"
+	SET
+		MappingName = @MappingName,
+		Priority = @Priority,
+		LastModifiedByUserID = @LastModifiedByUserID,
+		LastModifiedOnDate = NOW()
+	WHERE FolderMappingID = @FolderMappingID
+END
+GO
+
+/* Add DeleteFolderMapping Procedure */
+/*************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"DeleteFolderMapping"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"DeleteFolderMapping"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"DeleteFolderMapping"
+	@FolderMappingID int
+AS
+BEGIN
+	-- Delete the files contained in folders of the type to delete
+	DELETE
+	FROM {databaseOwner}"Files"
+	WHERE FolderID IN (SELECT FolderID FROM {databaseOwner}"Folders" WHERE FolderMappingID = @FolderMappingID)
+
+	-- Update the folder type to Standard
+	DECLARE @DefaultFolderMappingID int
+
+	SELECT @DefaultFolderMappingID = FM.FolderMappingID
+	FROM {databaseOwner}"FolderMappings" FM
+	JOIN {databaseOwner}"FolderMappings" FM2 ON COALESCE(FM.PortalID, -1) = COALESCE(FM2.PortalID, -1)
+	WHERE FM2.FolderMappingID = @FolderMappingID
+	AND FM.MappingName = 'Standard'
+
+	UPDATE {databaseOwner}"Folders"
+	SET FolderMappingID = @DefaultFolderMappingID
+	WHERE FolderMappingID = @FolderMappingID
+
+	-- Delete the mapping
+	DELETE
+	FROM {databaseOwner}"FolderMappings"
+	WHERE FolderMappingID = @FolderMappingID
+END
+GO
+
+/* Add GetFolderMapping Procedure */
+/**********************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetFolderMapping"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetFolderMapping"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFolderMapping"
+	@FolderMappingID int
+AS
+BEGIN
+	SELECT *
+	FROM {databaseOwner}"FolderMappings"
+	WHERE FolderMappingID = @FolderMappingID
+END
+GO
+
+/* Add GetFolderMappingByMappingName Procedure */
+/***********************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetFolderMappingByMappingName"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetFolderMappingByMappingName"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFolderMappingByMappingName"
+	@PortalID int,
+	@MappingName varchar(50)
+AS
+BEGIN
+	SELECT *
+	FROM {databaseOwner}"FolderMappings"
+	WHERE COALESCE(PortalID, -1) = COALESCE(@PortalID, -1) AND MappingName = @MappingName
+END
+GO
+
+/* Add GetFolderMappings Procedure */
+/***********************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetFolderMappings"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetFolderMappings"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFolderMappings"
+	@PortalID int
+AS
+BEGIN
+	SELECT *
+	FROM {databaseOwner}"FolderMappings"
+	WHERE COALESCE(PortalID, -1) = COALESCE(@PortalID, -1)
+	ORDER BY Priority
+END
+GO
+
+/* Add AddDefaultFolderTypes Procedure */
+/***************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"AddDefaultFolderTypes"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddDefaultFolderTypes"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddDefaultFolderTypes"
+	@PortalID int
+AS
+BEGIN
+	INSERT INTO {databaseOwner}"FolderMappings" (PortalID, MappingName, FolderProviderType, Priority)
+	SELECT @PortalID, 'Standard', 'StandardFolderProvider', 1
+	UNION ALL
+	SELECT @PortalID, 'Secure', 'SecureFolderProvider', 2
+	UNION ALL
+	SELECT @PortalID, 'Database', 'DatabaseFolderProvider', 3
+END
+GO
+
+/* Add FolderMappingsSettings Table */
+/************************************/
+
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"FolderMappingsSettings"') AND type in (N'U'))
+BEGIN
+	CREATE TABLE {databaseOwner}"FolderMappingsSettings"
+	(
+		"FolderMappingID" "int" NOT NULL,
+		"SettingName" "nvarchar"(50) NOT NULL,
+		"SettingValue" "nvarchar"(2000) NOT NULL,
+		"CreatedByUserID" "int" NULL,
+		"CreatedOnDate" "timestamp" NULL,
+		"LastModifiedByUserID" "int" NULL,
+		"LastModifiedOnDate" "timestamp" NULL,
+		CONSTRAINT "PK_FolderMappingsSettings" PRIMARY KEY CLUSTERED ("FolderMappingID" ASC, "SettingName" ASC)
+	)
+
+	ALTER TABLE {databaseOwner}"FolderMappingsSettings" WITH CHECK
+		ADD CONSTRAINT "FK_FolderMappingsSettings_FolderMappings" FOREIGN KEY("FolderMappingID") REFERENCES {databaseOwner}"FolderMappings" ("FolderMappingID") ON DELETE CASCADE
+END
+GO
+
+/* Add AddFolderMappingsSetting Procedure */
+/******************************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"AddFolderMappingsSetting"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddFolderMappingsSetting"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddFolderMappingsSetting"
+	@FolderMappingID int,
+	@SettingName varchar(50),
+	@SettingValue varchar(2000),
+	@CreatedByUserID int
+AS
+BEGIN
+	INSERT INTO {databaseOwner}"FolderMappingsSettings" (
+		FolderMappingID,
+		SettingName,
+		SettingValue,
+		CreatedByUserID,
+		CreatedOnDate,
+		LastModifiedByUserID,
+		LastModifiedOnDate
+	)
+	VALUES (
+		@FolderMappingID,
+		@SettingName,
+		@SettingValue,
+		@CreatedByUserID,
+		NOW(),
+		@CreatedByUserID,
+		NOW()
+	)
+END
+GO
+
+/* Add UpdateFolderMappingsSetting Procedure */
+/*********************************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"UpdateFolderMappingsSetting"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateFolderMappingsSetting"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateFolderMappingsSetting"
+	@FolderMappingID int,
+	@SettingName varchar(50),
+	@SettingValue varchar(2000),
+	@LastModifiedByUserID int
+AS
+BEGIN
+	UPDATE {databaseOwner}"FolderMappingsSettings"
+	SET
+		SettingValue = @SettingValue,
+		LastModifiedByUserID = @LastModifiedByUserID,
+		LastModifiedOnDate = NOW()
+	WHERE FolderMappingID = @FolderMappingID AND SettingName = @SettingName
+END
+GO
+
+/* Add GetFolderMappingsSettings Procedure */
+/*******************************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetFolderMappingsSettings"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetFolderMappingsSettings"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFolderMappingsSettings"
+	@FolderMappingID int
+AS
+BEGIN
+	SELECT SettingName, SettingValue
+	FROM {databaseOwner}"FolderMappingsSettings"
+	WHERE FolderMappingID = @FolderMappingID
+END
+GO
+
+/* Add GetFolderMappingsSetting Procedure */
+/******************************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetFolderMappingsSetting"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetFolderMappingsSetting"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFolderMappingsSetting"
+	@FolderMappingID int,
+	@SettingName varchar(50)
+AS
+BEGIN
+	SELECT *
+	FROM {databaseOwner}"FolderMappingsSettings"
+	WHERE FolderMappingID = @FolderMappingID AND SettingName = @SettingName
+END
+GO
+
+/* Add ModuleControls to work with Folder Mappings */
+/***************************************************/
+
+DECLARE @FileManagerModuleDefID int
+
+SELECT @FileManagerModuleDefID = ModuleDefID
+FROM {databaseOwner}"ModuleDefinitions"
+WHERE FriendlyName = N'File Manager'
+
+IF NOT EXISTS (SELECT ModuleControlID FROM {databaseOwner}"ModuleControls" WHERE ModuleDefID = @FileManagerModuleDefID AND ControlKey = N'FolderMappings')
+BEGIN
+	INSERT INTO {databaseOwner}"ModuleControls" (
+		ModuleDefID,
+		ControlKey,
+		ControlTitle,
+		ControlSrc,
+		ControlType,
+		SupportsPartialRendering
+	)
+	VALUES (
+		@FileManagerModuleDefID,
+		N'FolderMappings',
+		N'Folder Mappings',
+		N'DesktopModules/Admin/FileManager/FolderMappings.ascx',
+		0,
+		1
+	)
+END
+
+IF NOT EXISTS (SELECT ModuleControlID FROM {databaseOwner}"ModuleControls" WHERE ModuleDefID = @FileManagerModuleDefID AND ControlKey = N'EditFolderMapping')
+BEGIN
+	INSERT INTO {databaseOwner}"ModuleControls" (
+		ModuleDefID,
+		ControlKey,
+		ControlTitle,
+		ControlSrc,
+		ControlType,
+		SupportsPartialRendering
+	)
+	VALUES (
+		@FileManagerModuleDefID,
+		N'EditFolderMapping',
+		N'Edit Folder Mapping',
+		N'DesktopModules/Admin/FileManager/EditFolderMapping.ascx',
+		0,
+		1
+	)
+END
+GO
+
+
+/* Add SupportsPopUps Column to ModuleControls Table */
+/*****************************************************/
+
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='ModuleControls' AND COLUMN_NAME='SupportsPopUps')
+	BEGIN
+		-- Add new Column
+		ALTER TABLE {databaseOwner}ModuleControls
+			ADD SupportsPopUps boolean NOT NULL CONSTRAINT DF_ModuleControls_SupportsPopUps DEFAULT ((0))
+	END
+GO
+
+/* Update AddModuleControl */
+/***************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"AddModuleControl"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddModuleControl"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddModuleControl"
+	
+	@ModuleDefID                int,
+	@ControlKey                 varchar(50),
+	@ControlTitle               varchar(50),
+	@ControlSrc                 varchar(256),
+	@IconFile                   varchar(100),
+	@ControlType                int,
+	@ViewOrder                  int,
+	@HelpUrl                    varchar(200),
+	@SupportsPartialRendering   boolean,
+	@SupportsPopUps				boolean,
+	@CreatedByUserID			int
+
+AS
+	INSERT INTO {databaseOwner}ModuleControls (
+		ModuleDefID,
+		ControlKey,
+		ControlTitle,
+		ControlSrc,
+		IconFile,
+		ControlType,
+		ViewOrder,
+		HelpUrl,
+		SupportsPartialRendering,
+		SupportsPopUps,
+		CreatedByUserID,
+		CreatedOnDate,
+		LastModifiedByUserID,
+		LastModifiedOnDate
+	)
+	VALUES (
+		@ModuleDefID,
+		@ControlKey,
+		@ControlTitle,
+		@ControlSrc,
+		@IconFile,
+		@ControlType,
+		@ViewOrder,
+		@HelpUrl,
+		@SupportsPartialRendering,
+		@SupportsPopUps,
+		@CreatedByUserID,
+		NOW(),
+		@CreatedByUserID,
+		NOW()
+	)
+
+	SELECT lastval()
+GO
+
+/* Update UpdateModuleControl */
+/******************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"UpdateModuleControl"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateModuleControl"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateModuleControl"
+	@ModuleControlId				int,
+	@ModuleDefID					int,
+	@ControlKey						varchar(50),
+	@ControlTitle					varchar(50),
+	@ControlSrc						varchar(256),
+	@IconFile						varchar(100),
+	@ControlType					int,
+	@ViewOrder						int,
+	@HelpUrl						varchar(200),
+	@SupportsPartialRendering		boolean,
+	@SupportsPopUps					boolean,
+	@LastModifiedByUserID  			int
+
+AS
+	UPDATE {databaseOwner}ModuleControls
+	SET    
+		ModuleDefId = @ModuleDefId,
+		ControlKey = @ControlKey,
+		ControlTitle = @ControlTitle,
+		ControlSrc = @ControlSrc,
+		IconFile = @IconFile,
+		ControlType = @ControlType,
+		ViewOrder = ViewOrder,
+		HelpUrl = @HelpUrl,
+		SupportsPartialRendering = @SupportsPartialRendering,
+		SupportsPopUps = @SupportsPopUps,
+		LastModifiedByUserID = @LastModifiedByUserID,
+		LastModifiedOnDate = NOW()
+	WHERE  ModuleControlId = @ModuleControlId
+GO
+
+/* Update Terms and privacy so they don't popup */
+/************************************************/
+
+UPDATE {databaseOwner}ModuleControls
+	SET    
+		SupportsPopUps = 0
+	WHERE ControlSrc = 'Admin/Portal/Privacy.ascx'
+		OR ControlSrc = 'Admin/Portal/Terms.ascx'
+
+
+/* Add FolderName Column to Packages  */
+/**************************************/
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='Packages' AND COLUMN_NAME='FolderName')
+	BEGIN
+		-- Add new Column
+		ALTER TABLE {databaseOwner}Packages
+			ADD FolderName varchar(128) NULL
+	END
+GO
+
+
+/* Add IconFile Column to Packages  */
+/************************************/
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='Packages' AND COLUMN_NAME='IconFile')
+	BEGIN
+		-- Add new Column
+		ALTER TABLE {databaseOwner}Packages
+			ADD IconFile varchar(100) NULL
+	END
+GO
+
+/* Update AddPackage */
+/*********************/
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"AddPackage"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddPackage"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddPackage"
+	@PortalID			int,
+	@Name			    varchar(128),
+	@FriendlyName	    varchar(250),
+	@Description	    varchar(2000),
+	@PackageType	    varchar(50),
+	@Version		    varchar(50),
+	@License		    text,
+	@Manifest		    text,
+	@Owner				varchar(100),
+	@Organization		varchar(100),
+	@Url				varchar(250),
+	@Email				varchar(100),
+	@ReleaseNotes	    text,
+	@IsSystemPackage    boolean,
+	@CreatedByUserID	int,
+	@FolderName			varchar(127),
+	@IconFile			varchar(100)
+AS
+	INSERT INTO {databaseOwner}Packages
+	(
+		PortalID,
+		"Name",
+		FriendlyName,
+		"Description",
+		PackageType,
+		Version,
+		License,
+		Manifest,
+		ReleaseNotes,
+		"Owner",
+		Organization,
+		Url,
+		Email,
+		IsSystemPackage,
+		"CreatedByUserID",
+		"CreatedOnDate",
+		"LastModifiedByUserID",
+		"LastModifiedOnDate",
+		FolderName,
+		IconFile
+	)
+	VALUES (
+		@PortalID,
+		@Name,
+		@FriendlyName,
+		@Description,
+		@PackageType,
+		@Version,
+		@License,
+		@Manifest,
+		@ReleaseNotes,
+		@Owner,
+		@Organization,
+		@Url,
+		@Email,
+		@IsSystemPackage,
+		@CreatedByUserID,
+		NOW(),
+		@CreatedByUserID,
+		NOW(),
+		@FolderName,
+		@IconFile
+	)
+	SELECT lastval()
+GO
+
+
+/* Update UpdatePackage */
+/************************/
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"UpdatePackage"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdatePackage"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdatePackage"
+	@PortalID			int,
+	@Name			    varchar(128),
+	@FriendlyName	    varchar(250),
+	@Description	    varchar(2000),
+	@PackageType	    varchar(50),
+	@Version		    varchar(50),
+	@License		    text,
+	@Manifest		    text,
+	@Owner				varchar(100),
+	@Organization		varchar(100),
+	@Url				varchar(250),
+	@Email				varchar(100),
+	@ReleaseNotes	    text,
+	@IsSystemPackage    boolean,
+	@LastModifiedByUserID	int,
+	@FolderName			varchar(128),
+	@IconFile			varchar(100)
+AS
+	UPDATE {databaseOwner}Packages
+		SET	
+			PortalID = @PortalID,
+			FriendlyName = @FriendlyName,
+			"Description" = @Description,
+			PackageType = @PackageType,
+			Version = @Version,
+			License = @License,
+			Manifest = @Manifest,
+			"Owner" = @Owner,
+			Organization = @Organization,
+			Url = @Url,
+			Email = @Email,
+			ReleaseNotes = @ReleaseNotes,
+			IsSystemPackage = @IsSystemPackage,
+			"LastModifiedByUserID" = @LastModifiedByUserID,	"LastModifiedOnDate" = NOW(),
+			FolderName = @FolderName,
+			IconFile = @IconFile
+		WHERE  "Name" = @Name
+GO
+
+
+/* Update Default Packages with Icon Info*/
+/*****************************************/
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/Analytics', IconFile = '~/DesktopModules/Admin/Analytics/analytics.gif' WHERE NAME = 'DotNetNuke.Google Analytics'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/Authentication', IconFile = '~/DesktopModules/Admin/Authentication/authentication.gif' WHERE NAME = 'DotNetNuke.Authentication'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/Banners', IconFile = '~/DesktopModules/Admin/Banners/banners.gif' WHERE NAME = 'DotNetNuke.Banners'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/Dashboard', IconFile = '~/DesktopModules/Admin/Dashboard/dashboard.gif' WHERE NAME = 'DotNetNuke.Dashboard'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/Extensions', IconFile = '~/DesktopModules/Admin/Extensions/extensions.gif' WHERE NAME = 'DotNetNuke.Extensions'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/FeedExplorer', IconFile = '~/DesktopModules/Admin/FeedExplorer/feedExplorer.gif' WHERE NAME = 'DotNetNuke.FeedExplorer'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/HostSettings', IconFile = '~/DesktopModules/Admin/HostSettings/hostSettings.gif' WHERE NAME = 'DotNetNuke.HostSettings'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/Languages', IconFile = '~/DesktopModules/Admin/Languages/languages.gif' WHERE NAME = 'DotNetNuke.Languages'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/Lists', IconFile = '~/DesktopModules/Admin/Lists/lists.gif' WHERE NAME = 'DotNetNuke.Lists'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/LogViewer', IconFile = '~/DesktopModules/Admin/LogViewer/logViewer.gif' WHERE NAME = 'DotNetNuke.LogViewer'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/Marketplace', IconFile = '~/DesktopModules/Admin/Marketplace/marketplace.gif' WHERE NAME = 'DotNetNuke.Marketplace'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/Newsletters', IconFile = '~/DesktopModules/Admin/Newsletters/newsletters.gif' WHERE NAME = 'DotNetNuke.Newsletters'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/RecycleBin', IconFile = '~/DesktopModules/Admin/RecycleBin/recycleBin.gif' WHERE NAME = 'DotNetNuke.RecycleBin'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/Scheduler', IconFile = '~/DesktopModules/Admin/Scheduler/scheduler.gif' WHERE NAME = 'DotNetNuke.Scheduler'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/SearchAdmin', IconFile = '~/DesktopModules/Admin/SearchAdmin/search.gif' WHERE NAME = 'DotNetNuke.SearchAdmin'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/SearchInput', IconFile = '~/DesktopModules/Admin/SearchInput/search.gif' WHERE NAME = 'DotNetNuke.SearchInput'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/SearchResults', IconFile = '~/DesktopModules/Admin/SearchResults/search.gif' WHERE NAME = 'DotNetNuke.SearchResults'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/SiteLog', IconFile = '~/DesktopModules/Admin/SiteLog/siteLog.gif' WHERE NAME = 'DotNetNuke.SiteLog'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/SiteWizard', IconFile = '~/DesktopModules/Admin/SiteWizard/siteWizard.gif' WHERE NAME = 'DotNetNuke.SiteWizard'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/Sitemap', IconFile = '~/DesktopModules/Admin/Sitemap/sitemap.gif' WHERE NAME = 'DotNetNuke.Sitemap'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/SkinDesigner', IconFile = '~/DesktopModules/Admin/SkinDesigner/skinDesigner.gif' WHERE NAME = 'DotNetNuke.Skin Designer'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/Skins', IconFile = '~/DesktopModules/Admin/Skins/skins.gif' WHERE NAME = 'DotNetNuke.Skins'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/Solutions', IconFile = '~/DesktopModules/Admin/Solutions/solutions.gif' WHERE NAME = 'DotNetNuke.Solutions'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/SQL', IconFile = '~/DesktopModules/Admin/SQL/sql.gif' WHERE NAME = 'DotNetNuke.SQL'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/WhatsNew', IconFile = '~/DesktopModules/Admin/WhatsNew/whatsNew.gif' WHERE NAME = 'DotNetNuke.WhatsNew'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/ViewProfile', IconFile = '~/DesktopModules/Admin/ViewProfile/viewProfile.gif' WHERE NAME = 'DotNetNuke.ViewProfile'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/XmlMerge', IconFile = '~/DesktopModules/Admin/XmlMerge/xmlMerge.png' WHERE NAME = 'DotNetNuke.Configuration Manager'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/FileManager', IconFile = '~/DesktopModules/Admin/FileManager/icon_filemanager_32px.gif' WHERE NAME = 'DotNetNuke.FileManager'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/Portals', IconFile = '~/DesktopModules/Admin/Portals/icon_sitesettings_32px.gif' WHERE NAME = 'DotNetNuke.Portals'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/Tabs', IconFile = '~/DesktopModules/Admin/Tabs/icon_tabs_32px.gif' WHERE NAME = 'DotNetNuke.Tabs'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/Security', IconFile = '~/DesktopModules/Admin/Security/icon_users_32px.gif' WHERE NAME = 'DotNetNuke.Security'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/Vendors', IconFile = '~/DesktopModules/Admin/Vendors/icon_Vendors_32px.gif' WHERE NAME = 'DotNetNuke.Vendors'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/Console', IconFile = '~/DesktopModules/Admin/Console/console.gif' WHERE NAME = 'DotNetNuke.Console'
+UPDATE {databaseOwner}Packages SET FolderName = 'DesktopModules/Admin/ContentList', IconFile = '~/DesktopModules/Admin/ContentList/contentList.gif' WHERE NAME = 'DotNetNuke.ContentList'
+
+/* Add Module Categories System Vocabulary */
+/*******************************************/
+
+IF NOT EXISTS(SELECT VocabularyID FROM {databaseOwner}"Taxonomy_Vocabularies" WHERE "Name" = 'Module_Categories')
+BEGIN
+	INSERT INTO {databaseOwner}Taxonomy_Vocabularies	(
+			"VocabularyTypeID",
+			"Name",
+			"Description",
+			"IsSystem",
+			"ScopeTypeID",
+			"CreatedByUserID",
+			"CreatedOnDate",
+			"LastModifiedByUserID",
+			"LastModifiedOnDate"
+		)
+		 VALUES	(
+				1,
+				'Module_Categories',
+				'System Vocabulary to manage Module Categories',
+				1,
+				1,
+				-1,
+				NOW(),
+				-1,
+				NOW()
+			)
+END
+GO
+
+/* Add ContentItemId Column to DesktopModules Table */
+/****************************************************/
+
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='DesktopModules' AND COLUMN_NAME='ContentItemId')
+	BEGIN
+		-- Add new Column
+		ALTER TABLE {databaseOwner}DesktopModules
+			ADD ContentItemId int NOT NULL CONSTRAINT DF_DesktopModules_ContentItemId DEFAULT (-1)
+	END
+
+GO
+
+/* Add DesktopModule View */
+/************************************/
+
+IF EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_DesktopModules"') and 0 = 1)
+	DROP VIEW {databaseOwner}"vw_DesktopModules"
+GO
+
+CREATE VIEW {databaseOwner}"vw_DesktopModules"
+AS
+	SELECT     
+		DM.DesktopModuleID, 
+		DM.FriendlyName, 
+		DM.Description, 
+		DM.Version, 
+		DM.IsPremium, 
+		DM.IsAdmin, 
+		DM.BusinessControllerClass, 
+		DM.FolderName, 
+		DM.ModuleName, 
+		DM.SupportedFeatures, 
+		DM.CompatibleVersions, 
+		DM.Dependencies, 
+		DM.Permissions, 
+		DM.PackageID, 
+		DM.CreatedByUserID, 
+		DM.CreatedOnDate, 
+		DM.LastModifiedByUserID, 
+		DM.LastModifiedOnDate, 
+		CI.ContentItemID, 
+		CI."Content", 
+		CI.ContentTypeID, 
+		CI.TabID, 
+		CI.ModuleID, 
+		CI.ContentKey, 
+		CI.Indexed
+	FROM {databaseOwner}DesktopModules AS DM 
+		 LEFT OUTER JOIN {databaseOwner}ContentItems AS CI ON DM.ContentItemId = CI.ContentItemID
+GO
+
+/* Update AddDesktopModule */
+/***************************/
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"AddDesktopModule"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddDesktopModule"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddDesktopModule"
+	@PackageID			int,
+	@ModuleName			varchar(128),
+	@FolderName			varchar(128),
+	@FriendlyName		varchar(128),
+	@Description		varchar(2000),
+	@Version			varchar(8),
+	@IsPremium			boolean,
+	@IsAdmin			boolean,
+	@BusinessController varchar(200),
+	@SupportedFeatures	int,
+	@CompatibleVersions	varchar(500),
+	@Dependencies       varchar(400),
+	@Permissions		varchar(400),
+	@ContentItemId		int,
+	@CreatedByUserID	int
+
+AS
+	INSERT INTO {databaseOwner}DesktopModules (
+		PackageID,
+		ModuleName,
+		FolderName,
+		FriendlyName,
+		Description,
+		Version,
+		IsPremium,
+		IsAdmin,
+		BusinessControllerClass,
+		SupportedFeatures,
+		CompatibleVersions,
+		Dependencies,
+		Permissions,
+		CreatedByUserID,
+		CreatedOnDate,
+		LastModifiedByUserID,
+		LastModifiedOnDate,
+		ContentItemId
+	)
+	VALUES (
+		@PackageID,
+		@ModuleName,
+		@FolderName,
+		@FriendlyName,
+		@Description,
+		@Version,
+		@IsPremium,
+		@IsAdmin,
+		@BusinessController,
+		@SupportedFeatures,
+		@CompatibleVersions,
+		@Dependencies,
+		@Permissions,
+		@CreatedByUserID,
+		NOW(),
+		@CreatedByUserID,
+		NOW(),
+		@ContentItemId
+	)
+
+	SELECT lastval()
+GO
+
+/* Update UpdateDesktopModule */
+/******************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"UpdateDesktopModule"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateDesktopModule"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateDesktopModule"
+	@DesktopModuleId		int,    
+	@PackageID				int,
+	@ModuleName				varchar(128),
+	@FolderName				varchar(128),
+	@FriendlyName			varchar(128),
+	@Description			varchar(2000),
+	@Version				varchar(8),
+	@IsPremium				boolean,
+	@IsAdmin				boolean,
+	@BusinessController		varchar(200),
+	@SupportedFeatures		int,
+	@CompatibleVersions		varchar(500),
+	@Dependencies			varchar(400),
+	@Permissions			varchar(400),
+	@ContentItemId			int,
+	@LastModifiedByUserID	int
+
+AS
+		UPDATE {databaseOwner}DesktopModules
+		SET    	
+			PackageID = @PackageID,
+			ModuleName = @ModuleName,
+			FolderName = @FolderName,
+			FriendlyName = @FriendlyName,
+			Description = @Description,
+			Version = @Version,
+			IsPremium = @IsPremium,
+			IsAdmin = @IsAdmin,
+			BusinessControllerClass = @BusinessController,
+			SupportedFeatures = @SupportedFeatures,
+			CompatibleVersions = @CompatibleVersions,
+			Dependencies = @Dependencies,
+			Permissions = @Permissions,
+			ContentItemId = @ContentItemId,
+			LastModifiedByUserID = @LastModifiedByUserID,
+			LastModifiedOnDate = NOW()
+	WHERE  DesktopModuleId = @DesktopModuleId
+
+GO
+
+/* Update GetDesktopModules */
+/****************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetDesktopModules"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetDesktopModules"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetDesktopModules"
+AS
+	SELECT *
+	FROM  {databaseOwner}vw_DesktopModules
+	ORDER BY FriendlyName
+
+GO
+
+/* Update GetDesktopModules */
+/****************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetDesktopModulesByPortal"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetDesktopModulesByPortal"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetDesktopModulesByPortal"
+	@PortalId int 
+AS 
+	SELECT DISTINCT DM.* 
+	FROM {databaseOwner}vw_DesktopModules DM 
+	WHERE ( IsPremium = 0 ) 
+	OR  ( DesktopModuleID IN ( 
+		SELECT DesktopModuleID 
+		FROM {databaseOwner}PortalDesktopModules PDM 
+		WHERE PDM.PortalId = @PortalId ) ) 
+	ORDER BY FriendlyName 
+
+
+GO
+
+/* Drop GetDesktopModule */
+/*************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetDesktopModule"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetDesktopModule"
+GO
+
+/* Drop GetDesktopModuleByFriendlyName */
+/***************************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetDesktopModuleByFriendlyName"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetDesktopModuleByFriendlyName"
+GO
+
+/* Drop GetDesktopModuleByModuleName */
+/*************************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetDesktopModuleByModuleName"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetDesktopModuleByModuleName"
+GO
+
+/* Drop GetDesktopModuleByPackageID */
+/************************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetDesktopModuleByPackageID"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetDesktopModuleByPackageID"
+GO
+
+/* Drop GetModuleDefinition */
+/****************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetModuleDefinition"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetModuleDefinition"
+GO
+
+/* Drop GetModuleDefinitionByName */
+/**********************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetModuleDefinitionByName"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetModuleDefinitionByName"
+GO
+
+/* DNN-4991 Add Support for Daylight Saving Time (DST). Make old Timezone Deleted */
+/************************************************************************************/
+
+UPDATE {databaseOwner}ProfilePropertyDefinition
+	SET Visible = 0, Deleted = 1
+WHERE PropertyCategory = N'Preferences'
+AND   PropertyName     = N'TimeZone'
+
+GO
+
+/* DNN-4991 Add Support for Daylight Saving Time (DST). Create new TimeZoneInfo property for ALL portals and Host */
+/******************************************************************************************************************/
+
+DECLARE @PortalID int
+DECLARE @ViewOrder int
+DECLARE @DataType int
+
+--find DataType
+SELECT @DataType = EntryID FROM {databaseOwner}"Lists" WHERE ListName = N'DataType' and Value = N'TimeZoneInfo'
+IF @DataType IS NULL
+BEGIN
+	INSERT INTO {databaseOwner}"Lists" ("ListName", "Value", "Text", "ParentID", "Level", "SortOrder", "DefinitionID", "Description", "PortalID", "SystemList", "CreatedByUserID", "CreatedOnDate", "LastModifiedByUserID", "LastModifiedOnDate") VALUES (N'DataType', N'TimeZoneInfo', N'DotNetNuke.Web.UI.WebControls.DnnTimeZoneEditControl, DotNetNuke.Web', 0, 0, 0, -1, NULL, -1, 1, NULL, NULL, NULL, NULL)
+	SET @DataType = lastval()
+END
+
+--Create new entry for Host
+IF NOT EXISTS(SELECT PropertyDefinitionID FROM {databaseOwner}"ProfilePropertyDefinition" WHERE PropertyCategory = N'Preferences' AND PropertyName = N'PreferredTimeZone' AND PortalID IS NULL)
+BEGIN
+	--try to find old view order
+	SELECT @ViewOrder = ViewOrder FROM {databaseOwner}"ProfilePropertyDefinition" WHERE PropertyCategory = N'Preferences' AND PropertyName = N'TimeZone' AND PortalID IS NULL
+	IF @ViewOrder IS NULL
+	BEGIN
+		SET @ViewOrder = 1
+	END
+	INSERT INTO {databaseOwner}"ProfilePropertyDefinition" ("PortalID", "ModuleDefID", "Deleted", "DataType", "PropertyCategory", "PropertyName", "Length", "Required", "ValidationExpression", "ViewOrder", "Visible", "DefaultValue", "DefaultVisibility") VALUES (NULL, -1, 0, @DataType, N'Preferences', N'PreferredTimeZone', 0, 0, NULL, @ViewOrder, 1, N'', 2)
+END 
+
+--Create new entries for Portals
+
+--Iterate through each portal
+DECLARE Portals_Cursor CURSOR FOR
+SELECT PortalID
+FROM         {databaseOwner}Portals
+
+OPEN Portals_Cursor
+--get first
+FETCH NEXT FROM Portals_Cursor
+into @PortalID
+WHILE @@FETCH_STATUS = 0
+   BEGIN
+	   IF NOT EXISTS(SELECT PropertyDefinitionID FROM {databaseOwner}"ProfilePropertyDefinition" WHERE PropertyCategory = N'Preferences' AND PropertyName = N'PreferredTimeZone' AND PortalID = @PortalID)
+	   BEGIN
+			--try to find old view order
+			SELECT @ViewOrder = ViewOrder FROM {databaseOwner}"ProfilePropertyDefinition" WHERE PropertyCategory = N'Preferences' AND PropertyName = N'TimeZone' AND PortalID = @PortalID
+			IF @ViewOrder IS NULL
+			BEGIN
+				SET @ViewOrder = 1
+			END
+			INSERT INTO {databaseOwner}"ProfilePropertyDefinition" ("PortalID", "ModuleDefID", "Deleted", "DataType", "PropertyCategory", "PropertyName", "Length", "Required", "ValidationExpression", "ViewOrder", "Visible", "DefaultValue", "DefaultVisibility") VALUES (@PortalID, -1, 0, @DataType, N'Preferences', N'PreferredTimeZone', 0, 0, NULL, @ViewOrder, 1, N'', 2)
+	   END 
+
+	   FETCH NEXT FROM Portals_Cursor
+	   into @PortalID
+   END
+CLOSE Portals_Cursor
+DEALLOCATE Portals_Cursor
+GO
+
+/* Update GetEventLog */
+/**********************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetEventLog"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetEventLog"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetEventLog"
+ @PortalID int,
+ @LogTypeKey varchar(35),
+ @PageSize int,
+ @PageIndex int
+AS
+begin
+ -- Set the page bounds
+ DECLARE @PageLowerBound INT
+  , @PageUpperBound INT
+  , @RowsToReturn int
+  , @TotalRecords int
+
+ exec {databaseOwner}CalculatePagingInformation @PageIndex, @PageSize, @RowsToReturn output, @PageLowerBound output, @PageUpperBound output
+
+ begin with "eLog" as (
+  select row_number() over (order by E.LogCreateDate desc) as rowid, e.*
+  from {databaseOwner}EventLog e
+  where (e.LogPortalID = @PortalID or @PortalID IS NULL)
+   AND (e.LogTypeKey Like @LogTypeKey or @LogTypeKey IS NULL)
+ )
+  select * from "eLog"
+  where rowid > @PageLowerBound and rowid < @PageUpperBound
+  order by rowid
+ end
+
+ select count(*) AS TotalRecords
+ from {databaseOwner}EventLog e
+ where (e.LogPortalID = @PortalID or @PortalID IS NULL)
+  AND (e.LogTypeKey Like @LogTypeKey or @LogTypeKey IS NULL)
+
+END
+
+GO
+
+/* DNNPRO-15529 - GetFolders stored procedure doesn't return anything when PortalID is null */
+/********************************************************************************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetFolders"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetFolders"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFolders"
+	@PortalID int
+AS
+BEGIN
+	SELECT *
+	FROM {databaseOwner}Folders
+	WHERE (PortalID = @PortalID) OR (PortalID is null AND @PortalID is null)
+	ORDER BY FolderPath
+END
+GO
+
+
+/* DNN-15383 - Correct if fall through in  DeletePortalDesktopModules */
+/**********************************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"DeletePortalDesktopModules"') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}DeletePortalDesktopModules
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeletePortalDesktopModules
+	@PortalID        int,
+	@DesktopModuleId int
+AS
+BEGIN
+	IF @PortalID is not null AND @DesktopModuleId is not null
+		DELETE FROM {databaseOwner}PortalDesktopModules WHERE PortalId = @PortalID AND DesktopModuleId = @DesktopModuleId
+	ELSE 
+		BEGIN
+			IF @PortalID is not null
+				DELETE FROM {databaseOwner}PortalDesktopModules WHERE PortalId = @PortalID
+			ELSE
+				BEGIN 
+					IF @DesktopModuleId is not null
+						DELETE FROM {databaseOwner}PortalDesktopModules WHERE DesktopModuleId = @DesktopModuleId
+				END
+		END
+END
+GO
+
+/* Update GetFile - Remove PortalID parameter because it's not needed and add FolderMappingID to the results */
+/*************************************************************************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetFile"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetFile"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFile"
+	@FileName varchar(246),
+	@FolderID int
+AS
+BEGIN
+	SELECT FileId,
+		   folders.PortalId,
+		   "FileName",
+		   Extension,
+		   Size,
+		   Width,
+		   Height,
+		   ContentType,
+		   files.FolderID,
+		   'Folder' = FolderPath,
+		   StorageLocation,
+		   IsCached,
+		   files.UniqueId,
+		   files.VersionGuid,	   
+		   files.SHA1Hash,
+		   FolderMappingID
+	FROM {databaseOwner}"Files" AS files
+	INNER JOIN {databaseOwner}"Folders" AS folders ON files.FolderID = folders.FolderID
+	WHERE "FileName" = @FileName AND files.FolderID = @FolderID
+END
+GO
+
+/* Update GetFileById - Remove PortalID parameter because it's not needed and add FolderMappingID to the results */
+/*****************************************************************************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetFileById"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetFileById"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFileById"
+	@FileId int	
+AS
+BEGIN
+	SELECT FileId,
+		   folders.PortalId,
+		   "FileName",
+		   Extension,
+		   Size,
+		   Width,
+		   Height,
+		   ContentType,
+		   files.FolderID,
+		   'Folder' = FolderPath,
+		   StorageLocation,
+		   IsCached,
+		   SHA1Hash,
+		   FolderMappingID
+	FROM {databaseOwner}"Files" AS files
+	INNER JOIN {databaseOwner}"Folders" AS folders ON files.FolderID = folders.FolderID
+	WHERE FileId = @FileId
+END
+GO
+
+/* Update GetFolderByFolderID - Remove PortalID parameter because it's not needed */
+/**********************************************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetFolderByFolderID"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetFolderByFolderID"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFolderByFolderID"
+	@FolderID int
+AS
+BEGIN
+	SELECT *
+	FROM {databaseOwner}"Folders"
+	WHERE FolderID = @FolderID
+END
+GO
+
+/* Set SupportsPartialRendering = 1 for the new Tabs module */
+/************************************************************/
+UPDATE {databaseOwner}ModuleControls
+SET SupportsPartialRendering = 1
+WHERE ControlSrc = 'DesktopModules/Admin/Tabs/Tabs.ascx'  
+GO
+
+
+/* DNN-15736 - Skin Object for Control Panel */
+/*********************************************/
+
+IF (NOT EXISTS(SELECT * FROM {databaseOwner}Packages WHERE Name='DotNetNuke.CONTROLPANEL.SkinObject'))
+	BEGIN
+		EXEC {databaseOwner}AddPackage 
+			@PortalID=NULL,
+			@Name=N'DotNetNuke.CONTROLPANEL.SkinObject',
+			@FriendlyName=N'CONTROLPANEL SkinObject',
+			@Description=N'',
+			@PackageType=N'SkinObject',
+			@Version=N'1.0.0',
+			@License=N'',
+			@Manifest=N'',
+			@Owner=N'DotNetNuke',
+			@Organization=N'DotNetNuke Corporation',
+			@Url=N'www.dotnetnuke.com',
+			@Email=N'support@dotnetnuke.com',
+			@ReleaseNotes=N'',
+			@IsSystemPackage=0,
+			@CreatedByUserID=NULL,
+			@FolderName=NULL,
+			@IconFile=NULL
+
+		DECLARE @NewPackageID AS INT
+		SELECT @NewPackageID = PackageID FROM {databaseOwner}Packages WHERE Name='DotNetNuke.CONTROLPANEL.SkinObject'
+		
+		EXEC {databaseOwner}AddSkinControl 
+			@PackageID=@NewPackageID,
+			@ControlKey=N'CONTROLPANEL',
+			@ControlSrc=N'Admin/Skins/controlpanel.ascx',
+			@SupportsPartialRendering=0,
+			@CreatedByUserID=NULL
+	END
+
+GO
+
+/* Replace incorrect SiteMap module icon */
+/*****************************************/
+UPDATE {databaseOwner}ModuleControls 
+	SET IconFile = '~/images/icon_siteMap_32px.gif' , 
+		SupportsPartialRendering = 1
+	WHERE ControlSrc = 'DesktopModules/Admin/Sitemap/SitemapSettings.ascx'
+GO
+
+/* Set SupportsPartialRendering = 1 for upgraded core module controls (minus SiteMapSettings.ascx and Tabs.ascx)  */
+/************************************************************/
+UPDATE {databaseOwner}ModuleControls
+SET SupportsPartialRendering = 1
+WHERE 
+	ControlSrc = 'DesktopModules/Admin/Security/Roles.ascx'  
+	OR ControlSrc = 'DesktopModules/Admin/Security/EditRoles.ascx'  
+	OR ControlSrc = 'DesktopModules/Admin/Tabs/ManageTabs.ascx'  
+	OR ControlSrc = 'DesktopModules/Admin/Portals/SiteSettings.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Security/Users.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Security/ManageUsers.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Vendors/Vendors.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Vendors/EditVendors.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/FileManager/FileManager.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/SiteLog/SiteLog.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Newsletters/Newsletter.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Vendors/EditBanner.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Security/SecurityRoles.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Portals/Signup.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Portals/Portals.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/HostSettings/HostSettings.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Authentication/Login.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/RecycleBin/RecycleBin.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Vendors/EditAffiliate.ascx'
+	OR ControlSrc = 'Admin/Modules/Import.ascx'
+	OR ControlSrc = 'Admin/Modules/Export.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/LogViewer/LogViewer.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/LogViewer/EditLogTypes.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Scheduler/EditSchedule.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Scheduler/ViewScheduleHistory.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Scheduler/ViewScheduleStatus.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/SearchInput/InputSettings.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/SearchResults/ResultsSettings.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/SiteWizard/SiteWizard.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Lists/ListEditor.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Security/EditProfileDefinition.ascx'
+	OR ControlSrc = 'Admin/Tabs/Import.ascx'
+	OR ControlSrc = 'Admin/Tabs/Export.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/FileManager/FolderMappings.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Dashboard/DashboardControls.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Languages/EditLanguage.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Languages/languageeditorext.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Languages/LanguageSettings.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Languages/resourceverifier.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Languages/LanguagePackWriter.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Skins/editskins.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/SkinDesigner/Attributes.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Console/Settings.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Analytics/GoogleAnalyticsSettings.ascx'
+	OR ControlSrc = 'Admin/Modules/ViewSource.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Languages/languageEnabler.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/Languages/languageeditor.ascx'
+	OR ControlSrc = 'DesktopModules/Admin/ViewProfile/Settings.ascx'
+GO
+
+/*************************/
+/* Support for SQL Azure */
+/*************************/
+
+IF (EXISTS (SELECT name FROM sysobjects WHERE (name = N'aspnet_Setup_RemoveAllRoleMembers') AND (type = 'P')))
+	DROP FUNCTION IF EXISTS dbo.aspnet_Setup_RemoveAllRoleMembers
+GO
+
+IF (EXISTS (SELECT name FROM sysobjects WHERE (name = N'aspnet_Membership_GetNumberOfUsersOnline') AND (type = 'P')))
+	DROP FUNCTION IF EXISTS dbo.aspnet_Membership_GetNumberOfUsersOnline
+GO
+
+CREATE OR REPLACE FUNCTION dbo.aspnet_Membership_GetNumberOfUsersOnline
+	@ApplicationName            varchar(256),
+	@MinutesSinceLastInActive   int,
+	@CurrentTimeUtc             timestamp
+AS
+	BEGIN
+		DECLARE @DateActive timestamp
+		SELECT  @DateActive = DATEADD(minute,  -(@MinutesSinceLastInActive), @CurrentTimeUtc)
+
+		DECLARE @NumOnline int
+		SELECT  @NumOnline = COUNT(*)
+		FROM    dbo.aspnet_Users u,
+				dbo.aspnet_Applications a,
+				dbo.aspnet_Membership m
+		WHERE   u.ApplicationId = a.ApplicationId                  AND
+				LastActivityDate > @DateActive                     AND
+				a.LoweredApplicationName = LOWER(@ApplicationName) AND
+				u.UserId = m.UserId
+		RETURN(@NumOnline)
+	END
+GO
+
+IF (EXISTS (SELECT name FROM sysobjects WHERE (name = N'UpdateListSortOrder') AND (type = 'P')))
+	DROP FUNCTION IF EXISTS {databaseOwner}UpdateListSortOrder
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateListSortOrder
+(
+	@EntryID	int, 
+	@MoveUp		boolean
+)
+AS
+	DECLARE @EntryListName varchar(50)
+	DECLARE @ParentID int
+	DECLARE @CurrentSortValue int
+	DECLARE @ReplaceSortValue int
+	-- Get the current sort order
+	SELECT @CurrentSortValue = "SortOrder", @EntryListName = "ListName", @ParentID = "ParentID" 
+		FROM {databaseOwner}Lists 
+		WHERE "EntryID" = @EntryID
+	-- Move the item up or down?
+	IF (@MoveUp = 1)
+	  BEGIN
+		IF (@CurrentSortValue != 1) -- we rearrange sort order only if list enable sort order - sortorder >= 1
+		  BEGIN
+			SET @ReplaceSortValue = @CurrentSortValue - 1
+			UPDATE {databaseOwner}Lists 
+				SET "SortOrder" = @CurrentSortValue 
+				WHERE "SortOrder" = @ReplaceSortValue And "ListName" = @EntryListName And "ParentID" = @ParentID
+			UPDATE {databaseOwner}Lists 
+				SET "SortOrder" = @ReplaceSortValue 
+				WHERE "EntryID" = @EntryID
+		  END
+	  END
+	ELSE
+	  BEGIN
+		IF (@CurrentSortValue < (SELECT MAX("SortOrder") FROM {databaseOwner}Lists))
+		BEGIN
+		  SET @ReplaceSortValue = @CurrentSortValue + 1
+		  UPDATE {databaseOwner}Lists 
+			SET "SortOrder" = @CurrentSortValue 
+			WHERE SortOrder = @ReplaceSortValue And "ListName" = @EntryListName  And "ParentID" = @ParentID
+		  UPDATE {databaseOwner}Lists 
+			SET "SortOrder" = @ReplaceSortValue 
+			WHERE EntryID = @EntryID
+		END
+	  END
+GO
+
+IF (EXISTS (SELECT name FROM sysobjects WHERE (name = N'Dashboard_GetDbBackups') AND (type = 'P')))
+	DROP FUNCTION IF EXISTS {databaseOwner}Dashboard_GetDbBackups
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}Dashboard_GetDbBackups
+AS
+
+IF strpos(@@VERSION, 'Azure') = 0
+	EXEC ('SELECT /* TOP 20 -> add LIMIT */     
+		name, 
+		backup_start_date as StartDate, 
+		backup_finish_date as FinishDate, 
+		backup_size/1024 as size, 
+		database_name, 
+		CASE type
+			WHEN ''D'' THEN ''Database''
+			WHEN ''I'' THEN ''Differential database''
+			WHEN ''L'' THEN ''Log''
+			WHEN ''F'' THEN ''File or filegroup''
+			WHEN ''G'' THEN ''Differential file''
+			WHEN ''P'' THEN ''Partial''
+			WHEN ''Q'' THEN ''Differential partial''
+		END as BackupType
+	FROM         
+		msdb..backupset
+	WHERE
+		database_name = DB_NAME() 
+	ORDER BY backup_start_date DESC')
+GO
+
+/*****************************/
+/* End Support for SQL Azure */
+/*****************************/
+
+/* Update  GetPackageTypes */
+/***************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetPackageTypes"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetPackageTypes"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPackageTypes"
+AS
+	SELECT 
+		PackageType, 
+		Description, 
+		SecurityAccessLevel, 
+		EditorControlSrc
+	FROM   {databaseOwner}PackageTypes
+GO
+
+/* Update Dashboard_GetInstalledModules Procedure */
+/**************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"Dashboard_GetInstalledModules"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"Dashboard_GetInstalledModules"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Dashboard_GetInstalledModules"
+AS
+	SELECT		
+		DesktopModuleID, 
+		ModuleName,
+		FriendlyName,
+		Version,
+		(SELECT     COUNT(*) AS Instances
+			FROM          {databaseOwner}DesktopModules 
+				INNER JOIN {databaseOwner}ModuleDefinitions ON {databaseOwner}DesktopModules.DesktopModuleID = {databaseOwner}ModuleDefinitions.DesktopModuleID 
+				INNER JOIN {databaseOwner}Modules ON {databaseOwner}ModuleDefinitions.ModuleDefID = {databaseOwner}Modules.ModuleDefID
+			WHERE      ({databaseOwner}DesktopModules.DesktopModuleID = DM.DesktopModuleID)) AS Instances
+	FROM {databaseOwner}DesktopModules AS DM
+	WHERE (IsAdmin = 0)
+	ORDER BY "FriendlyName" ASC
+GO
+
+/* Fix Bug 15970 */
+/*****************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetEventLogConfig"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetEventLogConfig"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetEventLogConfig
+	@ID int
+AS
+SELECT c.*, t.LogTypeFriendlyName
+FROM {databaseOwner}EventLogConfig AS c
+	INNER JOIN {databaseOwner}EventLogTypes AS t ON t.LogTypeKey = c.LogTypeKey
+WHERE (ID = @ID or @ID IS NULL)
+ORDER BY t.LogTypeFriendlyName ASC
+
+GO
+
+/* Update GetAllFiles Procedure to include FolderMappingID in the results */
+/**************************************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetAllFiles"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetAllFiles"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetAllFiles"
+AS
+BEGIN
+	SELECT
+		F.FileId,
+		FO.PortalId,
+		F."FileName",
+		F.Extension,
+		F.Size,
+		F.Width,
+		F.Height,
+		F.ContentType,
+		F.FolderID,
+		'Folder' = FolderPath,
+		FO.StorageLocation,
+		FO.IsCached,
+		F.UniqueId,
+		F.VersionGuid,
+		F.SHA1Hash,
+		FO.FolderMappingID
+	FROM {databaseOwner}"Files" F
+	INNER JOIN {databaseOwner}"Folders" FO on F.FolderID = FO.FolderID
+END
+GO
+
+/* Update GetFiles Procedure to include FolderMappingID in the results and remove PortalID parameter */
+/*****************************************************************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetFiles"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetFiles"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFiles"
+	@FolderID int
+AS
+BEGIN
+	SELECT 
+		FileId,
+		FO.PortalId,
+		"FileName",
+		Extension,
+		Size,
+		Width,
+		Height,
+		ContentType,
+		F.FolderID,
+		'Folder' = FolderPath,
+		StorageLocation,
+		IsCached,
+		FolderMappingID
+	FROM {databaseOwner}"Files" F
+	INNER JOIN {databaseOwner}"Folders" FO ON F.FolderID = FO.FolderID
+	WHERE F.FolderID = @FolderID
+	ORDER BY "FileName"
+END
+GO
+
+/* Update AddFolder Procedure to include FolderMappingID parameter */
+/*******************************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"AddFolder"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddFolder"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddFolder"
+	@PortalID 			int,
+	@UniqueId	 		uuid,
+	@VersionGuid 		uuid,
+	@FolderPath 		varchar(300),
+	@StorageLocation 	int,
+	@IsProtected 		boolean,
+	@IsCached 			boolean,
+	@LastUpdated 		timestamp,
+	@CreatedByUserID  	int,
+	@FolderMappingID	int = 0
+AS
+BEGIN
+	IF @FolderMappingID = 0 BEGIN
+		SELECT @FolderMappingID = FM.FolderMappingID
+		FROM {databaseOwner}"FolderMappings" as FM
+		WHERE COALESCE(FM.PortalID, -1) = COALESCE(@PortalID, -1)
+		AND FolderProviderType = (
+			CASE @StorageLocation
+				WHEN 0 THEN 'StandardFolderProvider'
+				WHEN 1 THEN 'SecureFolderProvider'
+				WHEN 2 THEN 'DatabaseFolderProvider'
+				ELSE 'StandardFolderProvider'
+			END
+		)
+	END
+	
+	INSERT INTO {databaseOwner}"Folders" (
+		PortalID, 
+		UniqueId,
+		VersionGuid,
+		FolderPath, 
+		StorageLocation, 
+		IsProtected, 
+		IsCached, 
+		LastUpdated,
+		CreatedByUserID,
+		CreatedOnDate,
+		LastModifiedByUserID,
+		LastModifiedOnDate,
+		FolderMappingID
+	)
+	VALUES (
+		@PortalID, 
+		@UniqueId,
+		@VersionGuid,
+		@FolderPath, 
+		@StorageLocation, 
+		@IsProtected, 
+		@IsCached, 
+		@LastUpdated,
+		@CreatedByUserID,
+		NOW(),
+		@CreatedByUserID,
+		NOW(),
+		@FolderMappingID
+	)
+	SELECT lastval()
+END
+GO
+
+/* Update UpdateFolder Procedure to include FolderMappingID parameter */
+/**********************************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"UpdateFolder"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateFolder"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateFolder"
+	@PortalID 				int,
+	@VersionGuid 			uuid,	
+	@FolderID 				int,
+	@FolderPath 			varchar(300),
+	@StorageLocation 		int,
+	@IsProtected 			boolean,
+	@IsCached 				boolean,
+	@LastUpdated 			timestamp,
+	@LastModifiedByUserID  	int,
+	@FolderMappingID		int
+AS
+BEGIN
+	UPDATE {databaseOwner}"Folders"
+	SET
+		FolderPath = @FolderPath,
+		VersionGuid = @VersionGuid,
+		StorageLocation = @StorageLocation,
+		IsProtected = @IsProtected,
+		IsCached = @IsCached,
+		LastUpdated = @LastUpdated,
+		LastModifiedByUserID = @LastModifiedByUserID,
+		LastModifiedOnDate = NOW(),
+		FolderMappingID = @FolderMappingID
+	WHERE FolderID = @FolderID
+END
+GO
+
+/* DNN-14506 - PageHeadText is limited to 500 characters */
+/********************************************************/
+ALTER TABLE {databaseOwner}"Tabs"
+	ALTER COLUMN "PageHeadText" "nvarchar" (max) NULL
+GO
+
+/* Add Primary Key to PortalLocalization And remove duplicate record in portal localization */
+
+WITH temp AS
+(
+SELECT  ROW_NUMBER() OVER (PARTITION BY PortalID, CultureCode ORDER BY PortalId ASC, CultureCode ASC ) IndexId ,
+		PortalID ,
+		CultureCode
+FROM    {databaseOwner}"PortalLocalization"
+
+) 
+DELETE FROM temp
+WHERE indexid > 1
+GO
+
+ALTER TABLE {databaseOwner}"PortalLocalization" ADD CONSTRAINT "PK_PortalLocalization" PRIMARY KEY CLUSTERED  ("PortalID", "CultureCode")
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"vw_PortalsDefaultLanguage"') AND type = N'V')
+	DROP VIEW {databaseOwner}"vw_PortalsDefaultLanguage"
+GO
+
+CREATE VIEW {databaseOwner}"vw_PortalsDefaultLanguage"
+AS
+	SELECT DISTINCT    
+		P.PortalID,   
+		PL.PortalName as PortalName, 
+		PL.LogoFile,       
+		PL.FooterText as FooterText,   
+		P.ExpiryDate,   
+		P.UserRegistration,   
+		P.BannerAdvertising,   
+		P.AdministratorId,   
+		P.Currency,   
+		P.HostFee,   
+		P.HostSpace,   
+		P.PageQuota,   
+		P.UserQuota,   
+		P.AdministratorRoleId,   
+		P.RegisteredRoleId,   
+		PL.Description as Description,   
+		PL.KeyWords as KeyWords,   
+		PL.BackgroundFile,   
+		P.GUID,   
+		P.PaymentProcessor,   
+		P.ProcessorUserId,   
+		P.ProcessorPassword,   
+		P.SiteLogHistory,   
+		U.Email,   
+		P.DefaultLanguage,   
+		P.TimezoneOffset,   
+		PL.AdminTabId as AdminTabId,   
+		P.HomeDirectory,   
+		PL.SplashTabId as SplashTabId,   
+		PL.HomeTabId as HomeTabId,   
+		PL.LoginTabId as LoginTabId,   
+		PL.RegisterTabId as RegisterTabId,   
+		PL.UserTabId as UserTabId,  
+		PL.SearchTabId as SearchTabId,  
+		(SELECT /* TOP 1 -> add LIMIT */ TabID FROM {databaseOwner}Tabs WHERE (PortalID IS NULL) AND (ParentId IS NULL)) AS SuperTabId,
+		P.CreatedByUserID, 
+		P.CreatedOnDate, 
+		P.LastModifiedByUserID, 
+		P.LastModifiedOnDate,
+		PL.CultureCode
+	FROM  {databaseOwner}Portals AS P 
+	INNER JOIN ( SELECT PortalID ,
+						PortalName ,
+						CASE WHEN LEFT(LOWER(LogoFile), 7) = 'fileid='
+								THEN ( SELECT  Folder + FileName
+									FROM    {databaseOwner}Files
+									WHERE   fileid = CAST(( RIGHT(LOWER(LogoFile),
+																	LENGTH(LogoFile) - 7) ) AS INT)
+									)
+								ELSE LogoFile
+						END AS LogoFile ,
+						FooterText ,
+						Description ,
+						KeyWords ,
+						CASE WHEN LEFT(LOWER(BackgroundFile), 7) = 'fileid='
+								THEN ( SELECT  Folder + FileName
+									FROM    {databaseOwner}Files
+									WHERE   fileid = CAST(( RIGHT(LOWER(BackgroundFile),
+																	LENGTH(BackgroundFile)
+																	- 7) ) AS INT)
+									)
+								ELSE BackgroundFile
+						END AS BackgroundFile ,
+						AdminTabId ,
+						SplashTabId ,
+						HomeTabId ,
+						LoginTabId ,
+						RegisterTabId ,
+						UserTabId ,
+						SearchTabId ,
+						CultureCode
+					FROM   {databaseOwner}PortalLocalization
+				) AS PL ON P.PortalID = PL.PortalID AND PL.CultureCode = P.DefaultLanguage 
+		LEFT OUTER JOIN {databaseOwner}Users AS U ON P.AdministratorId = U.UserID
+
+GO
+
+/* DNNPRO-15818 - 6.0 Release - SharePoint - File Names too large throw 'Could not find file' error after transfer */
+/*******************************************************************************************************************/
+
+IF  EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"Files"') AND name = N'IX_FileName')
+ALTER TABLE {databaseOwner}"Files" DROP CONSTRAINT "IX_FileName"
+GO
+
+ALTER TABLE {databaseOwner}"Files" ALTER COLUMN "FileName" varchar(246) NOT NULL
+GO
+
+ALTER TABLE {databaseOwner}"Files" ADD CONSTRAINT "IX_FileName" UNIQUE NONCLUSTERED ("FolderID" ASC, "FileName" ASC)
+GO
+
+ALTER TABLE {databaseOwner}"Files" ALTER COLUMN "Folder" varchar(246) NOT NULL
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"AddFile"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddFile"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddFile"
+	@PortalId int,
+	@UniqueId uuid,
+	@VersionGuid uuid,
+	@FileName varchar(246),
+	@Extension varchar(100),
+	@Size int,
+	@Width int,
+	@Height int,
+	@ContentType varchar(200),
+	@Folder varchar(246),
+	@FolderID int,
+	@CreatedByUserID int,
+	@Hash varchar(40)
+AS
+BEGIN
+	DECLARE @FileID int
+
+	UPDATE {databaseOwner}"Files"
+	SET
+		/* retrieves FileId from table */
+		@FileID = FileId,
+		"FileName" = @FileName,
+		VersionGuid = @VersionGuid,
+		Extension = @Extension,
+		Size = @Size,
+		Width = @Width,
+		Height = @Height,
+		ContentType = @ContentType,
+		Folder = @Folder,
+		FolderID = @FolderID,
+		LastModifiedByUserID = @CreatedByUserID,
+		LastModifiedOnDate = NOW(),
+		SHA1Hash = @Hash
+	WHERE FolderID = @FolderID AND "FileName" = @FileName
+
+	IF @@ROWCOUNT = 0
+	BEGIN
+		INSERT INTO {databaseOwner}"Files"
+		(
+			PortalId,
+			UniqueId,
+			VersionGuid,
+			"FileName",
+			Extension,
+			Size,
+			Width,
+			Height,
+			ContentType,
+			Folder,
+			FolderID,
+			CreatedByUserID,
+			CreatedOnDate,
+			LastModifiedByUserID,
+			LastModifiedOnDate,
+			SHA1Hash
+		)
+		VALUES
+		(
+			@PortalId,
+			@UniqueId,
+			@VersionGuid,
+			@FileName,
+			@Extension,
+			@Size,
+			@Width,
+			@Height,
+			@ContentType,
+			@Folder,
+			@FolderID,
+			@CreatedByUserID,
+			NOW(),
+			@CreatedByUserID,
+			NOW(),
+			@Hash
+		)
+
+		SELECT @FileID = lastval()
+	END
+
+	SELECT @FileID
+END
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"UpdateFile"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateFile"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateFile"
+	@FileId int,
+	@VersionGuid uuid,	
+	@FileName varchar(246),
+	@Extension varchar(100),
+	@Size int,
+	@Width int,
+	@Height int,
+	@ContentType varchar(200),	
+	@Folder varchar(246),
+	@FolderID int,
+	@LastModifiedByUserID int,
+	@Hash varchar(40)
+AS
+BEGIN
+	UPDATE {databaseOwner}"Files"
+	SET
+		"FileName" = @FileName,
+		VersionGuid = @VersionGuid,
+		Extension = @Extension,
+		Size = @Size,
+		Width = @Width,
+		Height = @Height,
+		ContentType = @ContentType,
+		Folder = @Folder,
+		FolderID = @FolderID,
+		LastModifiedByUserID = @LastModifiedByUserID,
+		LastModifiedOnDate = NOW(),
+		SHA1Hash = @Hash
+	WHERE FileId = @FileId
+END
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"DeleteFile"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"DeleteFile"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"DeleteFile"
+	@PortalID int,
+	@FileName varchar(246),
+	@FolderID int
+AS
+BEGIN
+	IF @PortalID is null
+	BEGIN
+		DELETE FROM {databaseOwner}"Files" WHERE "FileName" = @FileName AND FolderID = @FolderID AND PortalId IS Null
+	END ELSE BEGIN
+		DELETE FROM {databaseOwner}"Files" WHERE "FileName" = @FileName AND FolderID = @FolderID AND PortalId = @PortalID
+	END
+END
+GO
+
+/* DNNPRO-16023 - Partial match is not supported by Vendors module as to Email search */
+/**************************************************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetVendorsByEmail"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetVendorsByEmail"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetVendorsByEmail"
+	@Filter varchar(50),
+	@PortalID int,
+	@PageSize int,
+	@PageIndex int
+AS
+
+	DECLARE @PageLowerBound int
+	DECLARE @PageUpperBound int
+	-- Set the page bounds
+	SET @PageLowerBound = @PageSize * @PageIndex
+	SET @PageUpperBound = @PageLowerBound + @PageSize + 1
+
+	CREATE TABLE #PageIndex 
+	(
+		IndexID		integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+		VendorId	int
+	)
+
+	INSERT INTO #PageIndex (VendorId)
+	SELECT VendorId
+	FROM {databaseOwner}Vendors
+	WHERE ( (Email like @Filter + '%') AND ((PortalId = @PortalID) or (@PortalID is null and PortalId is null)) )
+	ORDER BY VendorId DESC
+
+
+	SELECT COUNT(*) as TotalRecords
+	FROM #PageIndex
+
+
+	SELECT {databaseOwner}Vendors.*,
+			'Banners' = ( select count(*) from {databaseOwner}Banners where {databaseOwner}Banners.VendorId = {databaseOwner}Vendors.VendorId )
+	FROM {databaseOwner}Vendors
+	INNER JOIN #PageIndex PageIndex
+		ON {databaseOwner}Vendors.VendorId = PageIndex.VendorId
+	WHERE ( (PageIndex.IndexID > @PageLowerBound) OR @PageLowerBound is null )	
+		AND ( (PageIndex.IndexID < @PageUpperBound) OR @PageUpperBound is null )	
+	ORDER BY
+		PageIndex.IndexID	
+
+GO
+
+
+/* Introduce RawUrl to allow banners to work with remote FolderProviders */
+/*************************************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetBanner"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetBanner"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetBanner
+@BannerId int
+as
+select B.BannerId,
+	   B.VendorId,
+	   'ImageFile' = case when F.FileName is null then B.ImageFile else F.Folder + F.FileName end,
+	   B.BannerName,
+	   B.Impressions,
+	   B.CPM,
+	   B.Views,
+	   B.ClickThroughs,
+	   B.StartDate,
+	   B.EndDate,
+	   'CreatedByUser' = U.FirstName + ' ' + U.LastName,
+	   B.CreatedDate,
+	   B.BannerTypeId,
+	   B.Description,
+	   B.GroupName,
+	   B.Criteria,
+	   B.URL,        
+	   B.Width,
+	   B.Height,
+	   B.ImageFile AS ImageFileRaw
+from   {databaseOwner}Banners B 
+inner join {databaseOwner}Vendors V ON B.VendorId = V.VendorId 
+left outer join {databaseOwner}Users U ON B.CreatedByUser = U.UserID
+left outer join {databaseOwner}Files F on B.ImageFile = 'FileId=' + convert(varchar,F.FileID)
+where  B.BannerId = @BannerId
+
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"FindBanners"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"FindBanners"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"FindBanners"
+	@PortalID     int,
+	@BannerTypeId int,
+	@GroupName    varchar(100)
+
+AS
+SELECT  B.BannerId,
+		B.VendorId,
+		BannerName,
+		URL,
+		CASE WHEN LEFT(LOWER(ImageFile), 6) = 'fileid' 
+			THEN
+				(SELECT Folder + FileName  
+					FROM {databaseOwner}Files 
+					WHERE 'fileid=' + convert(varchar,{databaseOwner}Files.FileID) = ImageFile
+				) 
+			ELSE 
+				ImageFile  
+			END 
+		AS ImageFile,
+		Impressions,
+		CPM,
+		B.Views,
+		B.ClickThroughs,
+		StartDate,
+		EndDate,
+		BannerTypeId,
+		Description,
+		GroupName,
+		Criteria,
+		B.Width,
+		B.Height,
+		B.ImageFile AS ImageFileRaw
+FROM    {databaseOwner}Banners B
+INNER JOIN {databaseOwner}Vendors V ON B.VendorId = V.VendorId
+WHERE   (B.BannerTypeId = @BannerTypeId or @BannerTypeId is null)
+AND     (B.GroupName = @GroupName or @GroupName is null)
+AND     ((V.PortalId = @PortalID) or (@PortalID is null and V.PortalId is null))
+AND     V.Authorized = 1 
+AND     (NOW() <= B.EndDate or B.EndDate is null)
+ORDER BY BannerId
+
+GO
+
+/* Add GetDatabaseTimeUtc Procedure */
+/**********************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetDatabaseTimeUtc"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetDatabaseTimeUtc"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetDatabaseTimeUtc"
+AS
+BEGIN
+	SELECT timezone('utc', now())
+END
+GO
+
+/* Add GetDatabaseTime Procedure */
+/**********************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetDatabaseTime"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetDatabaseTime"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetDatabaseTime"
+AS
+BEGIN
+	SELECT NOW()
+END
+GO
+
+/* Update foreign keys in Files table */
+/**************************************/
+
+IF EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = to_regclass(N'{databaseOwner}"FK_Files_Portals"') AND parent_object_id = to_regclass(N'{databaseOwner}"Files"'))
+	ALTER TABLE {databaseOwner}"Files" DROP CONSTRAINT "FK_Files_Portals"
+GO
+
+IF EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = to_regclass(N'{databaseOwner}"FK_Files_Folders"') AND parent_object_id = to_regclass(N'{databaseOwner}"Files"'))
+	ALTER TABLE {databaseOwner}"Files" DROP CONSTRAINT "FK_Files_Folders"
+GO
+
+ALTER TABLE {databaseOwner}"Files" ADD
+	CONSTRAINT "FK_Files_Portals" FOREIGN KEY ("PortalId") REFERENCES {databaseOwner}"Portals" ("PortalID"),
+	CONSTRAINT "FK_Files_Folders" FOREIGN KEY ("FolderID") REFERENCES {databaseOwner}"Folders" ("FolderID") ON DELETE CASCADE
+GO
+
+/* DNNPRO-16326 - Incorrect dates in Settings window from Lists module */
+/***********************************************************************/
+
+IF NOT EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'DF_Modules_CreatedOnDate') AND 0 = 1)
+	ALTER TABLE {databaseOwner}"Modules" 
+		ADD  CONSTRAINT "DF_Modules_CreatedOnDate"  
+				DEFAULT (NOW()) 
+				FOR "CreatedOnDate"
+GO
+
+IF NOT EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'DF_Modules_LastModifiedOnDate') AND 0 = 1)
+	ALTER TABLE {databaseOwner}"Modules" 
+		ADD  CONSTRAINT "DF_Modules_LastModifiedOnDate"  
+				DEFAULT (NOW()) 
+				FOR "LastModifiedOnDate"
+GO
+
+IF NOT EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'DF_TabModules_CreatedOnDate') AND 0 = 1)
+	ALTER TABLE {databaseOwner}"TabModules" 
+		ADD  CONSTRAINT "DF_TabModules_CreatedOnDate"  
+				DEFAULT (NOW()) 
+				FOR "CreatedOnDate"
+GO
+
+IF NOT EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'DF_TabModules_LastModifiedOnDate') AND 0 = 1)
+	ALTER TABLE {databaseOwner}"TabModules" 
+		ADD  CONSTRAINT "DF_TabModules_LastModifiedOnDate"  
+				DEFAULT (NOW()) 
+				FOR "LastModifiedOnDate"
+GO
+
+/* Update StoredProc, Removal of TimeZone Param */
+/************************************************/
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"UpdatePortalInfo"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdatePortalInfo"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdatePortalInfo
+	@PortalID           int,
+	@PortalName         varchar(128),
+	@LogoFile           varchar(50),
+	@FooterText         varchar(100),
+	@ExpiryDate         timestamp,
+	@UserRegistration   int,
+	@BannerAdvertising  int,
+	@Currency           char(3),
+	@AdministratorId    int,
+	@HostFee            numeric(19,4),
+	@HostSpace          int,
+	@PageQuota          int,
+	@UserQuota          int,
+	@PaymentProcessor   varchar(50),
+	@ProcessorUserId    varchar(50),
+	@ProcessorPassword  varchar(50),
+	@Description        varchar(500),
+	@KeyWords           varchar(500),
+	@BackgroundFile     varchar(50),
+	@SiteLogHistory     int,
+	@SplashTabId        int,
+	@HomeTabId          int,
+	@LoginTabId         int,
+	@RegisterTabId      int,
+	@UserTabId          int,
+	@SearchTabId          int,
+	@DefaultLanguage    varchar(10),
+	@HomeDirectory		varchar(100),
+	@LastModifiedByUserID	int,
+	@CultureCode   varchar(50)
+AS
+	UPDATE {databaseOwner}Portals
+		SET    
+		   ExpiryDate = @ExpiryDate,
+		   UserRegistration = @UserRegistration,
+		   BannerAdvertising = @BannerAdvertising,
+		   Currency = @Currency,
+		   AdministratorId = @AdministratorId,
+		   HostFee = @HostFee,
+		   HostSpace = @HostSpace,
+		   PageQuota = @PageQuota,
+		   UserQuota = @UserQuota,
+		   PaymentProcessor = @PaymentProcessor,
+		   ProcessorUserId = @ProcessorUserId,
+		   ProcessorPassword = @ProcessorPassword,
+		   SiteLogHistory = @SiteLogHistory,
+		   DefaultLanguage = @DefaultLanguage,
+		   HomeDirectory = @HomeDirectory,
+		   LastModifiedByUserID = @LastModifiedByUserID,
+		   LastModifiedOnDate = NOW()
+	WHERE  PortalId = @PortalID
+
+IF EXISTS (SELECT * FROM {databaseOwner}PortalLocalization WHERE PortalId = @PortalID AND CultureCode = @CultureCode)
+	BEGIN 
+		UPDATE {databaseOwner}PortalLocalization
+		SET
+			PortalName = @PortalName,
+			LogoFile = @LogoFile,
+			FooterText = @FooterText,
+			Description = @Description,
+			KeyWords = @KeyWords,
+			BackgroundFile = @BackgroundFile,
+			HomeTabId = @HomeTabId,
+			LoginTabId = @LoginTabId,
+			RegisterTabId = @RegisterTabId,
+			UserTabId = @UserTabId,
+			SplashTabId = @SplashTabId,
+			SearchTabId = @SearchTabId,
+			LastModifiedByUserID = @LastModifiedByUserID,
+			LastModifiedOnDate = NOW()
+		WHERE	PortalId = @PortalID AND CultureCode = @CultureCode
+	END 
+ELSE
+	BEGIN 
+		DECLARE @AdminTabId int
+		SET @AdminTabId = (SELECT AdminTabId 
+								FROM {databaseOwner}PortalLocalization 
+								WHERE PortalID = @PortalID and CultureCode='en-US')
+
+		INSERT INTO {databaseOwner}PortalLocalization (
+			"PortalID",
+			"CultureCode",
+			"PortalName",
+			"LogoFile",
+			"FooterText",
+			"Description",
+			"KeyWords",
+			"BackgroundFile",
+			"HomeTabId",
+			"LoginTabId",
+			"UserTabId",
+			"AdminTabId",
+			"SplashTabId",
+			"SearchTabId",
+			"CreatedByUserID",
+			"CreatedOnDate",
+			"LastModifiedByUserID",
+			"LastModifiedOnDate"
+		)
+		VALUES (
+			@PortalID,
+			@CultureCode,
+			@PortalName,
+			@LogoFile, 
+			@FooterText,
+			@Description,
+			@KeyWords,
+			@BackgroundFile,
+			@HomeTabId ,
+			@LoginTabId ,
+			@UserTabId,
+			@AdminTabid,
+			@SplashTabId  ,
+			@SearchTabId,
+			-1,
+			NOW(),
+			-1,
+			NOW()
+		)
+	END
+GO
+
+/* Add new Download host ModuleControl */
+/***************************************/
+
+IF (SELECT COUNT(*) FROM {databaseOwner}ModuleControls WHERE ModuleDefID IS NULL AND ControlKey = 'Download') = 0
+	BEGIN
+		DECLARE @ModuleDefID int
+		SET @ModuleDefID = (SELECT ModuleDefID FROM {databaseOwner}ModuleDefinitions WHERE FriendlyName = 'Extensions')
+
+		INSERT INTO {databaseOwner}ModuleControls
+			( ModuleDefID, ControlKey, ControlTitle, ControlSrc, ControlType )
+			VALUES ( @ModuleDefID, 'Download', 'Downloader', 'DesktopModules/Admin/Extensions/Download.ascx', 3)
+	END
+GO
+
+/* DNNPRO-16575 - Pages module called as Tabs at few places */
+/************************************************************/
+
+UPDATE {databaseOwner}Packages
+	SET 
+		FriendlyName = N'Pages',
+		Description = N'Administrators can manage the Pages within the portal. This module allows you to create a new page, modify an existing page, delete pages, change the page order, and change the hierarchical page level.'
+	WHERE Name = N'DotNetNuke.Tabs'
+
+UPDATE {databaseOwner}DesktopModules
+	SET 
+		FriendlyName = N'Pages',
+		Description = N'Administrators can manage the Pages within the portal. This module allows you to create a new page, modify an existing page, delete pages, change the page order, and change the hierarchical page level.'
+	WHERE ModuleName = N'Tabs'
+
+GO
+
+/* DNN-16275 - LastContentModifiedDate */
+/*****************************************************/
+
+GO
+DO $ BEGIN RAISE NOTICE %; END $; -- N'Creating {databaseOwner}"LastContentModifiedOnDate"'
+GO
+
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='Modules' AND COLUMN_NAME='LastContentModifiedOnDate')
+	BEGIN
+		-- Add new Column
+		ALTER TABLE {databaseOwner}Modules
+			ADD LastContentModifiedOnDate timestamp NOT NULL CONSTRAINT "DF_Modules_LastContentModifiedOnDate"  DEFAULT (NOW())
+	END
+GO
+
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateModuleLastContentModifiedOnDate"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateModuleLastContentModifiedOnDate
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateModuleLastContentModifiedOnDate"
+    @ModuleID	int
+AS
+    UPDATE {databaseOwner}Modules
+        SET    LastContentModifiedOnDate = NOW()
+    WHERE  ModuleID = @ModuleID
+
+GO
+	
+IF EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_TabModules"') and 0 = 1)
+    DROP VIEW {databaseOwner}"vw_TabModules"
+GO
+
+CREATE VIEW {databaseOwner}vw_TabModules
+AS
+    SELECT     
+        M.PortalID, 
+        TM.TabID, 
+        TM.TabModuleID, 
+        M.ModuleID, 
+        M.ModuleDefID, 
+        TM.ModuleOrder, 
+        TM.PaneName, 
+        TM.ModuleTitle, 
+        TM.CacheTime, 
+        TM.CacheMethod, 
+        TM.Alignment, 
+        TM.Color, 
+        TM.Border, 
+        CASE WHEN LEFT(LOWER(TM.IconFile), 6) = 'fileid' THEN (SELECT Folder + FileName FROM {databaseOwner}Files WHERE 'fileid=' + CONVERT(varchar, {databaseOwner}Files.FileID) = TM.IconFile) ELSE TM.IconFile END AS IconFile, 
+        M.AllTabs, 
+        TM.Visibility, 
+        TM.IsDeleted, 
+        TM.Header, 
+        TM.Footer, 
+        M.StartDate, 
+        M.EndDate, 
+        TM.ContainerSrc, 
+        TM.DisplayTitle, 
+        TM.DisplayPrint, 
+        TM.DisplaySyndicate, 
+        TM.IsWebSlice, 
+        TM.WebSliceTitle, 
+        TM.WebSliceExpiryDate, 
+        TM.WebSliceTTL, 
+        M.InheritViewPermissions, 
+        MD.DesktopModuleID, 
+        MD.DefaultCacheTime, 
+        MC.ModuleControlID, 
+        DM.BusinessControllerClass, 
+        DM.IsAdmin, 
+        DM.SupportedFeatures,
+        CI.ContentItemID,
+        CI.Content,
+        CI.ContentTypeID,
+        CI.ContentKey,
+        CI.Indexed,
+        TM.CreatedByUserID, 
+        TM.CreatedOnDate, 
+        TM.LastModifiedByUserID, 
+        TM.LastModifiedOnDate,
+        M.LastContentModifiedOnDate,
+        TM.UniqueId, 
+        TM.VersionGuid, 
+        TM.DefaultLanguageGuid, 
+        TM.LocalizedVersionGuid,
+        TM.CultureCode
+    FROM {databaseOwner}ModuleDefinitions AS MD 
+        INNER JOIN {databaseOwner}Modules AS M ON MD.ModuleDefID = M.ModuleDefID 
+        INNER JOIN {databaseOwner}ModuleControls AS MC ON MD.ModuleDefID = MC.ModuleDefID 
+        INNER JOIN {databaseOwner}DesktopModules AS DM ON MD.DesktopModuleID = DM.DesktopModuleID 
+        LEFT OUTER JOIN {databaseOwner}ContentItems AS CI ON M.ContentItemID = CI.ContentItemID
+        LEFT OUTER JOIN {databaseOwner}TabModules AS TM ON M.ModuleID = TM.ModuleID
+    WHERE (MC.ControlKey IS NULL)
+
+GO
+
+IF EXISTS (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"vw_Modules"') and 0 = 1)
+    DROP VIEW {databaseOwner}"vw_Modules"
+GO
+
+CREATE VIEW {databaseOwner}vw_Modules
+AS
+    SELECT     
+        M.PortalID, 
+        TM.TabID, 
+        TM.TabModuleID, 
+        M.ModuleID, 
+        M.ModuleDefID, 
+        TM.ModuleOrder, 
+        TM.PaneName, 
+        TM.ModuleTitle, 
+        TM.CacheTime, 
+        TM.CacheMethod, 
+        TM.Alignment, 
+        TM.Color, 
+        TM.Border, 
+        CASE WHEN LEFT(LOWER(TM.IconFile), 6) = 'fileid' THEN (SELECT Folder + FileName FROM {databaseOwner}Files WHERE 'fileid=' + CONVERT(varchar, {databaseOwner}Files.FileID) = TM.IconFile) ELSE TM.IconFile END AS IconFile, 
+        M.AllTabs, 
+        TM.Visibility, 
+        TM.IsDeleted, 
+        TM.Header, 
+        TM.Footer, 
+        M.StartDate, 
+        M.EndDate, 
+        TM.ContainerSrc, 
+        TM.DisplayTitle, 
+        TM.DisplayPrint, 
+        TM.DisplaySyndicate, 
+        TM.IsWebSlice, 
+        TM.WebSliceTitle, 
+        TM.WebSliceExpiryDate, 
+        TM.WebSliceTTL, 
+        M.InheritViewPermissions, 
+        MD.DesktopModuleID, 
+        MD.DefaultCacheTime, 
+        MC.ModuleControlID, 
+        DM.BusinessControllerClass, 
+        DM.IsAdmin, 
+        DM.SupportedFeatures,
+        CI.ContentItemID,
+        CI.Content,
+        CI.ContentTypeID,
+        CI.ContentKey,
+        CI.Indexed,
+        M.CreatedByUserID, 
+        M.CreatedOnDate, 
+        M.LastModifiedByUserID, 
+        M.LastModifiedOnDate,
+        M.LastContentModifiedOnDate,
+        TM.UniqueId, 
+        TM.VersionGuid, 
+        TM.DefaultLanguageGuid, 
+        TM.LocalizedVersionGuid,
+        TM.CultureCode
+    FROM {databaseOwner}ModuleDefinitions AS MD 
+        INNER JOIN {databaseOwner}Modules AS M ON MD.ModuleDefID = M.ModuleDefID 
+        INNER JOIN {databaseOwner}ModuleControls AS MC ON MD.ModuleDefID = MC.ModuleDefID 
+        INNER JOIN {databaseOwner}DesktopModules AS DM ON MD.DesktopModuleID = DM.DesktopModuleID 
+        LEFT OUTER JOIN {databaseOwner}ContentItems AS CI ON M.ContentItemID = CI.ContentItemID
+        LEFT OUTER JOIN {databaseOwner}TabModules AS TM ON M.ModuleID = TM.ModuleID
+    WHERE (MC.ControlKey IS NULL)
+
+GO
+
+/* DNNPRO-16756 - Add GetContentItems Procedure */
+/************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetContentItems"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetContentItems
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetContentItems" 
+	@ContentTypeId	int,
+	@TabId			int,
+	@ModuleId		int
+AS
+	SELECT *
+	FROM {databaseOwner}ContentItems
+	WHERE (ContentTypeId = @ContentTypeId OR @ContentTypeId IS NULL)
+		AND (TabId = @TabId OR @TabId IS NULL)
+		AND (ModuleId = @ModuleId OR @ModuleId IS NULL)
+GO
+
+/* DNN-16695 - Breaking Change - TimeZone Profile Property Name */
+/****************************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPropertyDefinitionsByPortal"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPropertyDefinitionsByPortal
+GO
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPropertyDefinitionsByPortal" 
+	@PortalID	int
+AS
+	SELECT	{databaseOwner}ProfilePropertyDefinition.*
+	FROM	{databaseOwner}ProfilePropertyDefinition
+	WHERE  (PortalId = @PortalID OR (PortalId IS NULL AND @PortalID IS NULL))		
+	ORDER BY ViewOrder
+GO
+
+/* DNNPRO-16917 - New Pages screen shows multiple Template Folders */
+/*******************************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetFoldersByPermissions"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetFoldersByPermissions
+GO
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFoldersByPermissions" 
+	@PortalID int,
+	@Permissions varchar(300),
+	@UserID int,
+	@FolderID int,
+	@FolderPath varchar(300)
+
+AS
+	DECLARE @IsSuperUser boolean
+	DECLARE @Admin boolean
+	DECLARE @Read INT
+	DECLARE @Write INT
+	DECLARE @Browse INT
+	DECLARE @Add INT
+
+	--Determine Admin or SuperUser
+	IF @UserId IN (SELECT UserId FROM {databaseOwner}UserRoles WHERE RoleId IN (SELECT RoleId FROM {databaseOwner}Roles WHERE PortalId = @PortalId AND RoleName = 'Administrators')) BEGIN SET @Admin = 1 END
+	SELECT @IsSuperUser = IsSuperUser FROM {databaseOwner}Users WHERE UserId = @UserId
+
+	--Retrieve Permission Ids
+	IF @Permissions LIKE 'READ' BEGIN SELECT /* TOP 1 -> add LIMIT */ @Read = PermissionID FROM {databaseOwner}Permission WHERE PermissionCode = 'SYSTEM_FOLDER' AND PermissionKey = 'READ' END
+	IF @Permissions LIKE 'WRITE' BEGIN SELECT /* TOP 1 -> add LIMIT */ @Write = PermissionID FROM {databaseOwner}Permission WHERE PermissionCode = 'SYSTEM_FOLDER' AND PermissionKey = 'WRITE' END
+	IF @Permissions LIKE 'BROWSE' BEGIN SELECT /* TOP 1 -> add LIMIT */ @Browse = PermissionID FROM {databaseOwner}Permission WHERE PermissionCode = 'SYSTEM_FOLDER' AND PermissionKey = 'BROWSE' END
+	IF @Permissions LIKE 'ADD' BEGIN SELECT /* TOP 1 -> add LIMIT */ @Add = PermissionID FROM {databaseOwner}Permission WHERE PermissionCode = 'SYSTEM_FOLDER' AND PermissionKey = 'ADD' END
+
+	IF @PortalID IS NULL
+		BEGIN
+			SELECT DISTINCT F.*
+			FROM {databaseOwner}Folders F
+			WHERE F.PortalID IS NULL
+				AND (F.FolderID = @FolderID OR @FolderID = -1)
+				AND (F.FolderPath = @FolderPath OR @FolderPath = '')
+		  
+			 ORDER BY F.FolderPath
+		END
+	ELSE
+		BEGIN
+			SELECT DISTINCT F.*
+			FROM {databaseOwner}Folders F
+				JOIN {databaseOwner}FolderPermission FP ON F.FolderId = FP.FolderID
+				JOIN {databaseOwner}Permission P ON FP.PermissionID = P.PermissionID
+				JOIN {databaseOwner}UserRoles UR ON UR.RoleID = FP.RoleID
+				JOIN {databaseOwner}Users U ON U.UserId = UR.UserId
+			WHERE ((F.PortalID = @PortalID) OR (F.PortalID IS NULL AND @PortalID IS NULL))
+				AND (F.FolderID = @FolderID OR @FolderID = -1)
+				AND (F.FolderPath = @FolderPath OR @FolderPath = '')
+				AND 
+					((P.PermissionKey = 'WRITE' OR @IsSuperUser=1 OR @Admin=1) OR
+						FP.PermissionID = CASE WHEN @Read > 0 THEN @Read END OR
+						FP.PermissionID = CASE WHEN @Write > 0 THEN @Write END OR
+						FP.PermissionID = CASE WHEN @Browse > 0 THEN @Browse END OR
+						FP.PermissionID = CASE WHEN @Add > 0 THEN @Add END)
+				AND FP.AllowAccess = 1
+		  
+			 ORDER BY F.FolderPath
+		END
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

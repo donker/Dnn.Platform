@@ -1,0 +1,226 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* Set FriendlyName to TypeFullName in Schedule Table - fix 05.02.00 bug */
+/******************************************************/
+
+ALTER TABLE {databaseOwner}Schedule 
+	ALTER COLUMN FriendlyName varchar(200) NULL
+GO
+
+UPDATE {databaseOwner}Schedule SET FriendlyName = 'Purge Users Online' WHERE TypeFullName = 'DotNetNuke.Entities.Users.PurgeUsersOnline, DOTNETNUKE'
+UPDATE {databaseOwner}Schedule SET FriendlyName = 'Purge Site Log' WHERE TypeFullName = 'DotNetNuke.Services.Log.SiteLog.PurgeSiteLog, DOTNETNUKE'
+UPDATE {databaseOwner}Schedule SET FriendlyName = 'Purge Schedule History' WHERE TypeFullName = 'DotNetNuke.Services.Scheduling.PurgeScheduleHistory, DOTNETNUKE'
+UPDATE {databaseOwner}Schedule SET FriendlyName = 'Purge Log Buffer' WHERE TypeFullName = 'DotNetNuke.Services.Log.EventLog.PurgeLogBuffer, DOTNETNUKE'
+UPDATE {databaseOwner}Schedule SET FriendlyName = 'Send Log Notifications' WHERE TypeFullName = 'DotNetNuke.Services.Log.EventLog.SendLogNotifications, DOTNETNUKE'
+UPDATE {databaseOwner}Schedule SET FriendlyName = 'Search Engine Scheduler' WHERE TypeFullName = 'DotNetNuke.Services.Search.SearchEngineScheduler, DOTNETNUKE'
+UPDATE {databaseOwner}Schedule SET FriendlyName = 'Purge Cache' WHERE TypeFullName = 'DotNetNuke.Services.Cache.PurgeCache, DOTNETNUKE'
+UPDATE {databaseOwner}Schedule SET FriendlyName = 'Purge Module Cache' WHERE TypeFullName = 'DotNetNuke.Services.ModuleCache.PurgeModuleCache, DOTNETNUKE'
+UPDATE {databaseOwner}Schedule SET FriendlyName = 'Purge Output Cache' WHERE TypeFullName = 'DotNetNuke.Services.OutputCache.PurgeOutputCache, DotNetNuke'
+UPDATE {databaseOwner}Schedule SET FriendlyName = LEFT(TypeFullName, 100) WHERE FriendlyName = '' OR FriendlyName IS NULL
+
+GO
+
+/* Set DataType List to be a SystemList */
+/****************************************/
+
+UPDATE {databaseOwner}Lists SET SystemList = 'True' WHERE ListName = 'DataType'
+
+GO
+
+/* Update UpdateSchedule Procedure */
+/******************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateSchedule"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateSchedule
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateSchedule
+@ScheduleID int
+,@TypeFullName varchar(200)
+,@TimeLapse int
+,@TimeLapseMeasurement varchar(2)
+,@RetryTimeLapse int
+,@RetryTimeLapseMeasurement varchar(2)
+,@RetainHistoryNum int
+,@AttachToEvent varchar(50)
+,@CatchUpEnabled boolean
+,@Enabled boolean
+,@ObjectDependencies varchar(300)
+,@Servers varchar(150)
+,@LastModifiedByUserID	int
+,@FriendlyName varchar(200)
+AS
+UPDATE {databaseOwner}Schedule
+SET TypeFullName = @TypeFullName
+,FriendlyName = @FriendlyName
+,TimeLapse = @TimeLapse
+,TimeLapseMeasurement = @TimeLapseMeasurement
+,RetryTimeLapse = @RetryTimeLapse
+,RetryTimeLapseMeasurement = @RetryTimeLapseMeasurement
+,RetainHistoryNum = @RetainHistoryNum
+,AttachToEvent = @AttachToEvent
+,CatchUpEnabled = @CatchUpEnabled
+,Enabled = @Enabled
+,ObjectDependencies = @ObjectDependencies
+,Servers = @Servers,
+"LastModifiedByUserID" = @LastModifiedByUserID,	
+"LastModifiedOnDate" = NOW()
+WHERE ScheduleID = @ScheduleID
+
+GO
+
+/* Update AddSchedule Procedure */
+/******************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddSchedule"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddSchedule
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddSchedule
+
+@TypeFullName varchar(200)
+,@TimeLapse int
+,@TimeLapseMeasurement varchar(2)
+,@RetryTimeLapse int
+,@RetryTimeLapseMeasurement varchar(2)
+,@RetainHistoryNum int
+,@AttachToEvent varchar(50)
+,@CatchUpEnabled boolean
+,@Enabled boolean
+,@ObjectDependencies varchar(300)
+,@Servers varchar(150)
+,@CreatedByUserID	int
+,@FriendlyName varchar(200)
+AS
+INSERT INTO {databaseOwner}Schedule
+(TypeFullName
+,TimeLapse
+,TimeLapseMeasurement
+,RetryTimeLapse
+,RetryTimeLapseMeasurement
+,RetainHistoryNum
+,AttachToEvent
+,CatchUpEnabled
+,Enabled
+,ObjectDependencies
+,Servers
+,FriendlyName
+,"CreatedByUserID"
+,"CreatedOnDate"
+,"LastModifiedByUserID"
+,"LastModifiedOnDate"
+)
+VALUES
+(@TypeFullName
+,@TimeLapse
+,@TimeLapseMeasurement
+,@RetryTimeLapse
+,@RetryTimeLapseMeasurement
+,@RetainHistoryNum
+,@AttachToEvent
+,@CatchUpEnabled
+,@Enabled
+,@ObjectDependencies
+,@Servers
+,@FriendlyName
+,@CreatedByUserID
+,NOW()
+,@CreatedByUserID
+,NOW()
+)
+
+
+select lastval()
+
+GO
+
+/* update templates folder to admin read and write - fix 05.02.00 bug */
+/**********************************************************************/
+
+UPDATE {databaseOwner}folderpermission set AllowAccess=1 where (folderid in(select folderid from {databaseOwner}Folders where FolderPath='Templates/') and roleid in (select roleid from {databaseOwner}roles where RoleName='Administrators'))
+GO
+
+/* Fix GetListEntries Procedure */
+/********************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetListEntries"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetListEntries
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetListEntries  
+
+	@ListName varchar(50),
+	@ParentKey varchar(150),
+	@PortalID int
+
+AS
+SELECT *
+	FROM {databaseOwner}vw_Lists
+	WHERE (ListName = @ListName OR @ListName='')
+		AND (ParentKey = @ParentKey OR @ParentKey = '')
+		AND (PortalID = @PortalID OR @PortalID IS NULL or SystemList=1)
+	ORDER BY "Level", ListName, SortOrder, Text
+GO
+
+/* Fix Packages Unique Index to include PackageType */
+/****************************************************/
+
+DROP INDEX IX_Packages ON Packages
+CREATE UNIQUE NONCLUSTERED INDEX IX_Packages ON Packages ( "Owner", Name, PackageType, PortalID )
+
+GO
+
+/* ensure every portal has a default language         */
+/* This is a temporary procedure that will be deleted */
+/* after application upgrade completes                */
+/******************************************************/
+CREATE OR REPLACE FUNCTION {databaseOwner}UpgradeDefaultLanguages  
+
+AS
+DECLARE @PortalID int
+DECLARE @DefaultLanguage varchar(10)
+DECLARE @LanguageID int
+
+--Iterate through each portal
+DECLARE Languages_Cursor CURSOR FOR
+SELECT PortalID, DefaultLanguage
+FROM   {databaseOwner}Portals
+
+OPEN Languages_Cursor
+--get first
+FETCH NEXT FROM Languages_Cursor
+into @PortalID, @DefaultLanguage
+WHILE @@FETCH_STATUS = 0
+   BEGIN
+set @LanguageID=(select languageid from {databaseOwner}Languages where CultureCode=@DefaultLanguage)
+
+if  not exists(select * from {databaseOwner}PortalLanguages where PortalID=@PortalID) 
+
+exec {databaseOwner}"AddPortalLanguage" @PortalId,@LanguageId,-1
+
+       FETCH NEXT FROM Languages_Cursor
+       into @PortalID, @DefaultLanguage
+
+   END
+CLOSE Languages_Cursor
+DEALLOCATE Languages_Cursor
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

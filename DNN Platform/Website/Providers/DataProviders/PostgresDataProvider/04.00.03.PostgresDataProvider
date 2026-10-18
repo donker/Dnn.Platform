@@ -1,0 +1,59 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"FindBanners"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"FindBanners"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}FindBanners
+
+@PortalId     int,
+@BannerTypeId int,
+@GroupName    varchar(100)
+
+AS
+
+SELECT  BannerId,
+        {databaseOwner}Banners.VendorId,
+        BannerName,
+        URL,
+        'ImageFile' = case when {databaseOwner}Files.FileName is null then {databaseOwner}Banners.ImageFile else {databaseOwner}Files.Folder + {databaseOwner}Files.FileName end,
+        Impressions,
+        CPM,
+        {databaseOwner}Banners.Views,
+        {databaseOwner}Banners.ClickThroughs,
+        StartDate,
+        EndDate,
+        BannerTypeId,
+        Description,
+        GroupName,
+        Criteria,
+        {databaseOwner}Banners.Width,
+        {databaseOwner}Banners.Height
+FROM    {databaseOwner}Banners
+INNER JOIN {databaseOwner}Vendors ON {databaseOwner}Banners.VendorId = {databaseOwner}Vendors.VendorId
+LEFT OUTER JOIN {databaseOwner}Files ON {databaseOwner}Banners.ImageFile = 'fileid=' + convert(varchar,{databaseOwner}Files.FileID)
+WHERE   ({databaseOwner}Banners.BannerTypeId = @BannerTypeId or @BannerTypeId is null)
+AND     ({databaseOwner}Banners.GroupName = @GroupName or @GroupName is null)
+AND     (({databaseOwner}Vendors.PortalId = @PortalId) or (@PortalId is null and {databaseOwner}Vendors.PortalId is null))
+AND     {databaseOwner}Vendors.Authorized = 1 
+ORDER BY BannerId
+
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/
+

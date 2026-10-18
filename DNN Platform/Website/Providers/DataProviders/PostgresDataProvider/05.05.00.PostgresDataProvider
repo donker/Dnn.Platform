@@ -1,0 +1,1995 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* Delete Orphaned Module*/
+/*************************/
+DELETE 
+	FROM {databaseOwner}Modules 
+	WHERE ModuleID IN (SELECT ModuleID FROM {databaseOwner}vw_modules WHERE TabModuleID IS NULL)
+GO
+
+/* Add UniqueId Column to Tabs Table */
+/*************************************/
+
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='Tabs' AND COLUMN_NAME='UniqueId')
+    BEGIN
+        -- Add new Column
+        ALTER TABLE {databaseOwner}Tabs
+            ADD UniqueId uuid NOT NULL CONSTRAINT DF_Tabs_Guid DEFAULT gen_random_uuid()
+
+		ALTER TABLE {databaseOwner}Tabs 
+			ADD CONSTRAINT IX_Tabs_UniqueId UNIQUE NONCLUSTERED
+	    (
+                UniqueId
+		)
+
+    END
+
+GO
+
+/* Add VersionGuid Column to Tabs Table */
+/****************************************/
+
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='Tabs' AND COLUMN_NAME='VersionGuid')
+    BEGIN
+        -- Add new Column
+        ALTER TABLE {databaseOwner}Tabs
+            ADD VersionGuid uuid NOT NULL CONSTRAINT DF_Tabs_VersionGuid DEFAULT gen_random_uuid()
+    END
+
+GO
+
+/* Add DefaultLanguageGuid Column to Tabs Table */
+/************************************************/
+
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='Tabs' AND COLUMN_NAME='DefaultLanguageGuid')
+    BEGIN
+        -- Add new Column
+        ALTER TABLE {databaseOwner}Tabs
+            ADD DefaultLanguageGuid uuid NULL
+    END
+
+GO
+
+/* Add LocalizedVersionGuid Column to Tabs Table */
+/*************************************************/
+
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='Tabs' AND COLUMN_NAME='LocalizedVersionGuid')
+    BEGIN
+        -- Add new Column
+        ALTER TABLE {databaseOwner}Tabs
+            ADD LocalizedVersionGuid uuid NOT NULL CONSTRAINT DF_Tabs_LocalizedVersionGuid DEFAULT gen_random_uuid()
+    END
+
+GO
+
+/* Update Tabs View to Include new Guids */
+/*****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"vw_Tabs"') AND 0 = 1)
+  DROP VIEW {databaseOwner}vw_Tabs
+GO
+    
+CREATE VIEW {databaseOwner}vw_Tabs
+AS
+    SELECT     
+        T.TabID,
+        T.UniqueId, 
+        T.VersionGuid, 
+        T.DefaultLanguageGuid, 
+        T.LocalizedVersionGuid, 
+        T.TabOrder, 
+        T.PortalID, 
+        T.TabName, 
+        T.IsVisible, 
+        T.ParentId, 
+        T."Level", 
+        CASE WHEN LEFT(LOWER(T.IconFile), 7) = 'fileid=' THEN
+                  (SELECT Folder + FileName
+                    FROM  {databaseOwner}Files
+                    WHERE fileid = CAST((RIGHT(LOWER(T.IconFile), LENGTH(T.IconFile) - 7)) AS int)) ELSE T.IconFile END AS IconFile, 
+        CASE WHEN LEFT(LOWER(T.IconFileLarge), 7) = 'fileid=' THEN
+                  (SELECT Folder + FileName
+                    FROM  {databaseOwner}Files
+                    WHERE fileid = CAST((RIGHT(LOWER(T.IconFileLarge), LENGTH(T.IconFileLarge) - 7)) AS int)) ELSE T.IconFileLarge END AS IconFileLarge, 
+        T.DisableLink, 
+        T.Title, 
+        T.Description, 
+        T.KeyWords, 
+        T.IsDeleted, 
+        T.SkinSrc, 
+        T.ContainerSrc, 
+        T.TabPath, 
+        T.StartDate, 
+        T.EndDate, 
+        T.Url, 
+        CASE WHEN EXISTS (SELECT  1 FROM {databaseOwner}Tabs T2 WHERE T2.ParentId = T.TabId) THEN 'true' ELSE 'false' END AS HasChildren, 
+        T.RefreshInterval, 
+        T.PageHeadText, 
+        T.IsSecure, 
+        T.PermanentRedirect, 
+        T.SiteMapPriority,
+        CI.ContentItemID,
+        CI.Content,
+        CI.ContentTypeID, 
+        CI.ModuleID, 
+        CI.ContentKey,
+        CI.Indexed,
+        T.CultureCode,
+        T.CreatedByUserID, 
+        T.CreatedOnDate, 
+        T.LastModifiedByUserID, 
+        T.LastModifiedOnDate
+    FROM {databaseOwner}Tabs AS T
+        LEFT OUTER JOIN  {databaseOwner}ContentItems AS CI ON T.ContentItemID = CI.ContentItemID
+
+GO
+
+/**********************************************************/
+/* Adding UniqueId and VersionGuid Columns to Files Table */
+/**********************************************************/
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='Files' AND COLUMN_NAME='UniqueId')
+     BEGIN
+           -- Add a new UniqueId Column
+           ALTER TABLE {databaseOwner}Files
+                ADD UniqueId uuid NOT NULL CONSTRAINT DF_Files_UniqueId DEFAULT gen_random_uuid()
+
+		   ALTER TABLE {databaseOwner}Files
+				ADD CONSTRAINT IX_Files_UniqueId UNIQUE NONCLUSTERED
+			(
+                UniqueId
+			)
+     END
+GO
+
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='Files' AND COLUMN_NAME='VersionGuid')
+     BEGIN
+           -- Add a new VersionGuid Column
+           ALTER TABLE {databaseOwner}Files
+                ADD VersionGuid uuid NOT NULL CONSTRAINT DF_Files_VersionGuid DEFAULT gen_random_uuid()
+     END
+GO
+
+/**********************************************************/
+/* Adding SHA1Hash Column to Files Table				  */
+/**********************************************************/
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='Files' AND COLUMN_NAME='SHA1Hash')
+     BEGIN
+           -- Add a new SHA1Hash Column
+           ALTER TABLE {databaseOwner}Files
+                ADD SHA1Hash varchar(40)
+     END
+GO
+
+/**********************************************************/
+/* Adding UniqueId and VersionGuid Columns to Folders Table	*/
+/**********************************************************/
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='Folders' AND COLUMN_NAME='UniqueId')
+     BEGIN
+           -- Add a new UniqueId Column
+			ALTER TABLE {databaseOwner}Folders
+                ADD UniqueId uuid NOT NULL CONSTRAINT DF_Folders_UniqueId DEFAULT gen_random_uuid()
+			
+			ALTER TABLE {databaseOwner}Folders 
+				ADD CONSTRAINT IX_Folders_UniqueId UNIQUE NONCLUSTERED
+				(
+					UniqueId
+				)
+     END
+GO
+
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='Folders' AND COLUMN_NAME='VersionGuid')
+     BEGIN
+           -- Add a new VersionGuid Column
+           ALTER TABLE {databaseOwner}Folders
+                ADD VersionGuid uuid NOT NULL CONSTRAINT DF_Folders_VersionGuid DEFAULT gen_random_uuid()
+     END
+GO
+
+/**********************************************************/
+/* Modify AddFile SP									  */
+/**********************************************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddFile"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}AddFile
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddFile
+    @PortalId			int,
+    @UniqueId			uuid,
+    @VersionGuid		uuid,
+    @FileName			varchar(100),
+    @Extension			varchar(100),
+    @Size				int,
+    @Width				int,
+    @Height				int,
+    @ContentType		varchar(200),
+    @Folder				varchar(200),
+    @FolderID			int,
+	@CreatedByUserID  	int,
+	@Hash 				varchar(40)
+AS
+    DECLARE @FileID int
+    SELECT @FileId = FileID FROM {databaseOwner}Files WHERE FolderID = @FolderID AND FileName = @FileName
+
+    IF @FileID IS Null
+        BEGIN
+          INSERT INTO {databaseOwner}Files (
+            PortalId,
+            UniqueId,
+            VersionGuid,
+            FileName,
+            Extension,
+            Size,
+            Width,
+            Height,
+            ContentType,
+            Folder,
+            FolderID,
+			CreatedByUserID,
+			CreatedOnDate,
+			LastModifiedByUserID,
+			LastModifiedOnDate,
+			SHA1Hash
+          )
+          VALUES (
+            @PortalId,
+            @UniqueId,
+            @VersionGuid,
+            @FileName,
+            @Extension,
+            @Size,
+            @Width,
+            @Height,
+            @ContentType,
+            @Folder,
+            @FolderID,
+			@CreatedByUserID,
+			NOW(),
+			@CreatedByUserID,
+			NOW(),
+			@Hash
+          )
+
+          SELECT @FileID = lastval()
+        END
+    ELSE
+        BEGIN
+          UPDATE {databaseOwner}Files
+          SET    FileName = @FileName,
+                 VersionGuid = @VersionGuid,
+                 Extension = @Extension,
+                 Size = @Size,
+                 Width = @Width,
+                 Height = @Height,
+                 ContentType = @ContentType,
+                 Folder = @Folder,
+                 FolderID = @FolderID,
+				 LastModifiedByUserID = @CreatedByUserID,
+				 LastModifiedOnDate = NOW(),
+				 SHA1Hash = @Hash
+          WHERE  FileId = @FileID
+        END
+
+    SELECT @FileID
+GO
+
+/**********************************************************/
+/* Modify UpdateFile SP									  */
+/**********************************************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateFile"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateFile
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateFile"
+    @FileId					int,
+    @VersionGuid			uuid,	
+    @FileName				varchar(100),
+    @Extension				varchar(100),
+    @Size					int,
+    @Width					int,
+    @Height					int,
+    @ContentType			varchar(200),	
+    @Folder					varchar(200),
+    @FolderID				int,
+	@LastModifiedByUserID  	int,
+	@Hash					varchar(40)
+AS
+    UPDATE {databaseOwner}Files
+        SET    FileName = @FileName,
+               VersionGuid = @VersionGuid,
+               Extension = @Extension,
+               Size = @Size,
+               Width = @Width,
+               Height = @Height,
+               ContentType = @ContentType,
+               Folder = @Folder,
+               FolderID = @FolderID,
+               LastModifiedByUserID = @LastModifiedByUserID,
+               LastModifiedOnDate = NOW(),
+			   SHA1Hash = @Hash
+    WHERE  FileId = @FileId
+GO
+
+/**********************************************************/
+/* Modify AddFolder SP									  */
+/**********************************************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddFolder"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}AddFolder
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddFolder"
+    @PortalID 			int,
+    @UniqueId	 		uuid,
+    @VersionGuid 		uuid,
+    @FolderPath 		varchar(300),
+    @StorageLocation 	int,
+    @IsProtected 		boolean,
+    @IsCached 			boolean,
+    @LastUpdated 		timestamp,
+    @CreatedByUserID  	int
+AS
+    INSERT INTO {databaseOwner}Folders (
+        PortalID, 
+        UniqueId,
+        VersionGuid,
+        FolderPath, 
+        StorageLocation, 
+        IsProtected, 
+        IsCached, 
+        LastUpdated,
+        CreatedByUserID,
+        CreatedOnDate,
+        LastModifiedByUserID,
+        LastModifiedOnDate
+    )
+    VALUES (
+        @PortalID, 
+        @UniqueId,
+        @VersionGuid,
+        @FolderPath, 
+        @StorageLocation, 
+        @IsProtected, 
+        @IsCached, 
+        @LastUpdated,
+        @CreatedByUserID,
+        NOW(),
+        @CreatedByUserID,
+        NOW()
+    )
+    SELECT lastval()
+GO
+
+/**********************************************************/
+/* Modify UpdateFolder SP								  */
+/**********************************************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateFolder"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateFolder
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateFolder"
+    @PortalID 				int,
+    @VersionGuid 			uuid,	
+    @FolderID 				int,
+    @FolderPath 			varchar(300),
+    @StorageLocation 		int,
+    @IsProtected 			boolean,
+    @IsCached 				boolean,
+    @LastUpdated 			timestamp,
+    @LastModifiedByUserID  	int
+AS
+    UPDATE {databaseOwner}Folders
+        SET    FolderPath = @FolderPath,
+               VersionGuid = @VersionGuid,
+               StorageLocation = @StorageLocation,
+               IsProtected = @IsProtected,
+               IsCached = @IsCached,
+               LastUpdated = @LastUpdated,
+               LastModifiedByUserID = @LastModifiedByUserID,
+               LastModifiedOnDate = NOW()
+        WHERE  ((PortalID = @PortalID) OR (PortalID IS Null AND @PortalID IS Null)) AND FolderID = @FolderID
+GO
+
+/* Modify AddTab */
+/*****************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddTab"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}AddTab
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddTab"
+    @ContentItemID			int,
+    @PortalID				int,
+    @UniqueId				uuid,
+    @VersionGuid			uuid,
+    @DefaultLanguageGuid	uuid,
+    @LocalizedVersionGuid	uuid,
+    @TabName				varchar(50),
+    @IsVisible				boolean,
+    @DisableLink			boolean,
+    @ParentId				int,
+    @IconFile				varchar(100),
+    @IconFileLarge			varchar(100),
+    @Title					varchar(200),
+    @Description			varchar(500),
+    @KeyWords				varchar(500),
+    @Url					varchar(255),
+    @SkinSrc				varchar(200),
+    @ContainerSrc			varchar(200),
+    @TabPath				varchar(255),
+    @StartDate				timestamp,
+    @EndDate				timestamp,
+    @RefreshInterval		int,
+    @PageHeadText			varchar(500),
+    @IsSecure				boolean,
+    @PermanentRedirect		boolean,
+    @SiteMapPriority		double precision,
+    @CreatedByUserID		int,
+    @CultureCode			varchar(50)
+
+AS
+
+    INSERT INTO {databaseOwner}Tabs (
+        ContentItemID,
+        PortalID,
+        UniqueId,
+        VersionGuid,
+        DefaultLanguageGuid,
+        LocalizedVersionGuid,
+        TabName,
+        IsVisible,
+        DisableLink,
+        ParentId,
+        IconFile,
+        IconFileLarge,
+        Title,
+        Description,
+        KeyWords,
+        IsDeleted,
+        Url,
+        SkinSrc,
+        ContainerSrc,
+        TabPath,
+        StartDate,
+        EndDate,
+        RefreshInterval,
+        PageHeadText,
+        IsSecure,
+        PermanentRedirect,
+        SiteMapPriority,
+        CreatedByUserID,
+        CreatedOnDate,
+        LastModifiedByUserID,
+        LastModifiedOnDate,
+        CultureCode
+    )
+    VALUES (
+        @ContentItemID,
+        @PortalID,
+        @UniqueId,
+        @VersionGuid,
+        @DefaultLanguageGuid,
+        @LocalizedVersionGuid,
+        @TabName,
+        @IsVisible,
+        @DisableLink,
+        @ParentId,
+        @IconFile,
+        @IconFileLarge,
+        @Title,
+        @Description,
+        @KeyWords,
+        0,
+        @Url,
+        @SkinSrc,
+        @ContainerSrc,
+        @TabPath,
+        @StartDate,
+        @EndDate,
+        @RefreshInterval,
+        @PageHeadText,
+        @IsSecure,
+        @PermanentRedirect,
+        @SiteMapPriority,
+        @CreatedByUserID,
+        NOW(),
+        @CreatedByUserID,
+        NOW(),
+        @CultureCode
+    )
+
+    SELECT lastval()
+GO
+
+/* Modify UpdateTab */
+/********************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateTab"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateTab
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateTab"
+    @TabId					int,
+    @ContentItemID			int,
+    @PortalId				int,
+    @VersionGuid			uuid,
+    @DefaultLanguageGuid	uuid,
+    @LocalizedVersionGuid	uuid,
+    @TabName				varchar(50),
+    @IsVisible				boolean,
+    @DisableLink			boolean,
+    @ParentId				int,
+    @IconFile				varchar(100),
+    @IconFileLarge			varchar(100),
+    @Title					varchar(200),
+    @Description			varchar(500),
+    @KeyWords				varchar(500),
+    @IsDeleted				boolean,
+    @Url					varchar(255),
+    @SkinSrc				varchar(200),
+    @ContainerSrc			varchar(200),
+    @TabPath				varchar(255),
+    @StartDate				timestamp,
+    @EndDate				timestamp,
+    @RefreshInterval		int,
+    @PageHeadText			varchar(500),
+    @IsSecure				boolean,
+    @PermanentRedirect		boolean,
+    @SiteMapPriority		double precision,
+    @LastModifiedByUserID	int,
+    @CultureCode			varchar(50)
+
+AS
+
+    UPDATE {databaseOwner}Tabs
+        SET
+            ContentItemID			= @ContentItemID,
+            PortalId				= @PortalId,
+            VersionGuid				= @VersionGuid,
+            DefaultLanguageGuid		= @DefaultLanguageGuid,
+            LocalizedVersionGuid	= @LocalizedVersionGuid,
+            TabName					= @TabName,
+            IsVisible				= @IsVisible,
+            DisableLink				= @DisableLink,
+            ParentId				= @ParentId,
+            IconFile				= @IconFile,
+            IconFileLarge			= @IconFileLarge,
+            Title					= @Title,
+            Description				= @Description,
+            KeyWords				= @KeyWords,
+            IsDeleted				= @IsDeleted,
+            Url						= @Url,
+            SkinSrc					= @SkinSrc,
+            ContainerSrc			= @ContainerSrc,
+            TabPath					= @TabPath,
+            StartDate				= @StartDate,
+            EndDate					= @EndDate,
+            RefreshInterval			= @RefreshInterval,
+            PageHeadText			= @PageHeadText,
+            IsSecure				= @IsSecure,
+            PermanentRedirect		= @PermanentRedirect,
+            SiteMapPriority			= @SiteMapPriority,
+            LastModifiedByUserID	= @LastModifiedByUserID,
+            LastModifiedOnDate		= NOW(),
+            CultureCode				= @CultureCode
+    WHERE  TabId = @TabId
+GO
+
+
+/* Add UpdateTabVersion */
+/************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateTabVersion"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateTabVersion
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateTabVersion"
+    @TabID			int,
+    @VersionGuid	uuid
+AS
+    UPDATE {databaseOwner}Tabs
+        SET    VersionGuid = @VersionGuid
+    WHERE  TabID = @TabID
+GO
+
+
+/* Add IsPublished Column to PortalLanguages Table */
+/***************************************************/
+
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='PortalLanguages' AND COLUMN_NAME='IsPublished')
+    BEGIN
+        -- Add new Column
+        ALTER TABLE {databaseOwner}PortalLanguages
+            ADD IsPublished boolean NOT NULL CONSTRAINT DF_PortalLanguages_IsPublished DEFAULT ((0))
+    END
+
+GO
+
+/* Modify AddPortalLanguage */
+/****************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddPortalLanguage"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}AddPortalLanguage
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddPortalLanguage"
+    @PortalId			int,
+    @LanguageId			int,
+    @IsPublished		boolean,
+    @CreatedByUserID	int
+
+AS
+    INSERT INTO {databaseOwner}PortalLanguages (
+        PortalId,
+        LanguageId,
+        IsPublished,
+        "CreatedByUserID",
+        "CreatedOnDate",
+        "LastModifiedByUserID",
+        "LastModifiedOnDate"
+    )
+    VALUES (
+        @PortalId,
+        @LanguageId,
+        @IsPublished,
+        @CreatedByUserID,
+        NOW(),
+        @CreatedByUserID,
+        NOW()
+    )
+
+    SELECT lastval()
+
+GO
+
+/* Modify GetLanguagesByPortal */
+/*******************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetLanguagesByPortal"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetLanguagesByPortal
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetLanguagesByPortal"
+    @PortalId			int
+AS
+    SELECT 
+        L.*,
+        PL.PortalId,
+        PL.IsPublished
+    FROM   {databaseOwner}Languages L
+        INNER JOIN {databaseOwner}PortalLanguages PL On L.LanguageID = PL.LanguageID
+    WHERE PL.PortalID = @PortalID
+GO
+
+/* Create UpdatePortalLanguage */
+/*******************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdatePortalLanguage"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdatePortalLanguage
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdatePortalLanguage"
+    @PortalId				int,
+    @LanguageId				int,
+    @IsPublished			boolean,
+    @LastModifiedByUserID  	int
+
+AS
+    UPDATE {databaseOwner}PortalLanguages 
+        SET		
+            IsPublished				= @IsPublished,
+            LastModifiedByUserID	= @LastModifiedByUserID,
+            LastModifiedOnDate		= NOW()
+    WHERE PortalId = @PortalId
+        AND LanguageId = @LanguageId
+GO
+
+/* Copy ModuleTitle, Header, Footer to TabModule table */
+/*******************************************************/
+
+-- this was done in 5.2.0 script - but any modules added since would not be updated - so redo
+
+UPDATE {databaseOwner}TabModules
+	SET ModuleTitle = M.ModuleTitle,
+		Header = M.Header,
+		Footer = M.Footer
+	FROM {databaseOwner}Modules M
+		INNER JOIN {databaseOwner}TabModules TM ON M.ModuleID = TM.ModuleID
+GO
+
+/* Add CultureCode Column to Tabmodules Table */
+/**********************************************/
+
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='TabModules' AND COLUMN_NAME='CultureCode')
+    BEGIN
+        -- Add new Column
+        ALTER TABLE {databaseOwner}TabModules
+            ADD CultureCode varchar(10) NULL
+    END
+
+GO
+
+/* Add UniqueId Column to Tabmodules Table */
+/******************************************/
+
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='TabModules' AND COLUMN_NAME='UniqueId')
+    BEGIN
+        -- Add new Column
+        ALTER TABLE {databaseOwner}TabModules
+            ADD UniqueId uuid NOT NULL CONSTRAINT DF_TabModules_Guid DEFAULT gen_random_uuid()
+
+		ALTER TABLE {databaseOwner}TabModules 
+			ADD CONSTRAINT IX_TabModules_UniqueId UNIQUE NONCLUSTERED
+			(
+                UniqueId
+			)
+    END
+
+GO
+
+/* Add VersionGuid Column to Tabmodules Table */
+/*********************************************/
+
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='TabModules' AND COLUMN_NAME='VersionGuid')
+    BEGIN
+        -- Add new Column
+        ALTER TABLE {databaseOwner}TabModules
+            ADD VersionGuid uuid NOT NULL CONSTRAINT DF_TabModules_VersionGuid DEFAULT gen_random_uuid()
+    END
+
+GO
+
+/* Add DefaultLanguageGuid Column to Tabmodules Table */
+/*****************************************************/
+
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='TabModules' AND COLUMN_NAME='DefaultLanguageGuid')
+    BEGIN
+        -- Add new Column
+        ALTER TABLE {databaseOwner}TabModules
+            ADD DefaultLanguageGuid uuid NULL
+    END
+
+GO
+
+/* Add LocalizedVersionGuid Column to Tabmodules Table */
+/*******************************************************/
+
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='TabModules' AND COLUMN_NAME='LocalizedVersionGuid')
+    BEGIN
+        -- Add new Column
+        ALTER TABLE {databaseOwner}TabModules
+            ADD LocalizedVersionGuid uuid NOT NULL CONSTRAINT DF_TabModules_LocalizedVersionGuid DEFAULT gen_random_uuid()
+    END
+
+GO
+
+/* Update Modules View */
+/***********************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"vw_Modules"') AND 0 = 1)
+  DROP VIEW {databaseOwner}vw_Modules
+GO
+
+CREATE VIEW {databaseOwner}vw_Modules
+AS
+    SELECT     
+        M.PortalID, 
+        TM.TabID, 
+        TM.TabModuleID, 
+        M.ModuleID, 
+        M.ModuleDefID, 
+        TM.ModuleOrder, 
+        TM.PaneName, 
+        TM.ModuleTitle, 
+        TM.CacheTime, 
+        TM.CacheMethod, 
+        TM.Alignment, 
+        TM.Color, 
+        TM.Border, 
+        CASE WHEN LEFT(LOWER(TM.IconFile), 6) = 'fileid' THEN (SELECT Folder + FileName FROM {databaseOwner}Files WHERE 'fileid=' + CONVERT(varchar, {databaseOwner}Files.FileID) = TM.IconFile) ELSE TM.IconFile END AS IconFile, 
+        M.AllTabs, 
+        TM.Visibility, 
+        TM.IsDeleted, 
+        TM.Header, 
+        TM.Footer, 
+        M.StartDate, 
+        M.EndDate, 
+        TM.ContainerSrc, 
+        TM.DisplayTitle, 
+        TM.DisplayPrint, 
+        TM.DisplaySyndicate, 
+        TM.IsWebSlice, 
+        TM.WebSliceTitle, 
+        TM.WebSliceExpiryDate, 
+        TM.WebSliceTTL, 
+        M.InheritViewPermissions, 
+        MD.DesktopModuleID, 
+        MD.DefaultCacheTime, 
+        MC.ModuleControlID, 
+        DM.BusinessControllerClass, 
+        DM.IsAdmin, 
+        DM.SupportedFeatures,
+        CI.ContentItemID,
+        CI.Content,
+        CI.ContentTypeID,
+        CI.ContentKey,
+        CI.Indexed,
+        M.CreatedByUserID, 
+        M.CreatedOnDate, 
+        M.LastModifiedByUserID, 
+        M.LastModifiedOnDate,
+        TM.UniqueId, 
+        TM.VersionGuid, 
+        TM.DefaultLanguageGuid, 
+        TM.LocalizedVersionGuid,
+        TM.CultureCode
+    FROM {databaseOwner}ModuleDefinitions AS MD 
+        INNER JOIN {databaseOwner}Modules AS M ON MD.ModuleDefID = M.ModuleDefID 
+        INNER JOIN {databaseOwner}ModuleControls AS MC ON MD.ModuleDefID = MC.ModuleDefID 
+        INNER JOIN {databaseOwner}DesktopModules AS DM ON MD.DesktopModuleID = DM.DesktopModuleID 
+        LEFT OUTER JOIN {databaseOwner}ContentItems AS CI ON M.ContentItemID = CI.ContentItemID
+        LEFT OUTER JOIN {databaseOwner}TabModules AS TM ON M.ModuleID = TM.ModuleID
+    WHERE (MC.ControlKey IS NULL)
+
+GO
+
+/* Update AddTabModule  */
+/************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddTabModule"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddTabModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddTabModule"
+    @TabId                  int,
+    @ModuleId               int,
+	@ModuleTitle			varchar(256),
+	@Header					text,
+	@Footer					text,
+    @ModuleOrder            int,
+    @PaneName               varchar(50),
+    @CacheTime              int,
+    @CacheMethod			varchar(50),
+    @Alignment              varchar(10),
+    @Color                  varchar(20),
+    @Border                 varchar(1),
+    @IconFile               varchar(100),
+    @Visibility             int,
+    @ContainerSrc           varchar(200),
+    @DisplayTitle           boolean,
+    @DisplayPrint           boolean,
+    @DisplaySyndicate       boolean,
+    @IsWebSlice				boolean,
+    @WebSliceTitle			varchar(256),
+    @WebSliceExpiryDate     timestamp,
+    @WebSliceTTL			int,
+    @UniqueId				uuid,
+    @VersionGuid			uuid,
+    @DefaultLanguageGuid	uuid,
+    @LocalizedVersionGuid	uuid,
+    @CultureCode			varchar(10),
+    @CreatedByUserID  		int
+
+AS
+    INSERT INTO {databaseOwner}TabModules ( 
+        TabId,
+        ModuleId,
+        ModuleTitle,
+        Header,
+        Footer,
+		ModuleOrder,
+        PaneName,
+        CacheTime,
+        CacheMethod,
+        Alignment,
+        Color,
+        Border,
+        IconFile,
+        Visibility,
+        ContainerSrc,
+        DisplayTitle,
+        DisplayPrint,
+        DisplaySyndicate,
+        IsWebSlice,
+        WebSliceTitle,
+        WebSliceExpiryDate,
+        WebSliceTTL,
+        UniqueId,
+        VersionGuid,
+        DefaultLanguageGuid,
+        LocalizedVersionGuid,
+        CultureCode,
+        CreatedByUserID,
+        CreatedOnDate,
+        LastModifiedByUserID,
+        LastModifiedOnDate
+    )
+    VALUES (
+        @TabId,
+        @ModuleId,
+        @ModuleTitle,
+        @Header,
+        @Footer,
+        @ModuleOrder,
+        @PaneName,
+        @CacheTime,
+        @CacheMethod,
+        @Alignment,
+        @Color,
+        @Border,
+        @IconFile,
+        @Visibility,
+        @ContainerSrc,
+        @DisplayTitle,
+        @DisplayPrint,
+        @DisplaySyndicate,
+        @IsWebSlice,
+        @WebSliceTitle,
+        @WebSliceExpiryDate,
+        @WebSliceTTL,
+        @UniqueId,
+        @VersionGuid,
+        @DefaultLanguageGuid,
+        @LocalizedVersionGuid,
+        @CultureCode,
+        @CreatedByUserID,
+        NOW(),
+        @CreatedByUserID,
+        NOW()
+    )
+
+GO
+
+/* Update DeleteTabModule  */
+/***************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"DeleteTabModule"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}DeleteTabModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"DeleteTabModule"
+	@TabId      int,
+	@ModuleId   int,
+	@SoftDelete	boolean
+AS
+	IF @SoftDelete = 1
+		UPDATE {databaseOwner}TabModules
+			SET	IsDeleted = 1,
+				VersionGuid = gen_random_uuid()
+		WHERE  TabId = @TabId
+			AND    ModuleId = @ModuleId
+	ELSE
+		DELETE
+		FROM   {databaseOwner}TabModules 
+		WHERE  TabId = @TabId
+			AND    ModuleId = @ModuleId
+
+GO
+
+/* Update RestoreTabModule */
+/***************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"RestoreTabModule"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}RestoreTabModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"RestoreTabModule"
+	@TabId      int,
+	@ModuleId   int
+AS
+	UPDATE {databaseOwner}TabModules
+		SET IsDeleted = 0,
+			VersionGuid = gen_random_uuid()
+	WHERE  TabId = @TabId
+		AND    ModuleId = @ModuleId
+
+GO
+
+/* Update UpdateModuleOrder */
+/***************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateModuleOrder"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateModuleOrder
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateModuleOrder"
+	@TabId              int,
+	@ModuleId           int,
+	@ModuleOrder        int,
+	@PaneName           varchar(50)
+AS
+	UPDATE {databaseOwner}TabModules
+		SET	ModuleOrder = @ModuleOrder,
+			PaneName = @PaneName,
+			VersionGuid = gen_random_uuid()
+	WHERE TabId = @TabId
+		AND ModuleId = @ModuleId
+
+GO
+
+/* Update UpdateTabModule */
+/**************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateTabModule"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateTabModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateTabModule"
+    @TabModuleId            int,
+    @TabId					int,
+    @ModuleId				int,
+	@ModuleTitle			varchar(256),
+	@Header					text,
+	@Footer					text,
+    @ModuleOrder			int,
+    @PaneName				varchar(50),
+    @CacheTime				int,
+    @CacheMethod			varchar(50),
+    @Alignment				varchar(10),
+    @Color					varchar(20),
+    @Border					varchar(1),
+    @IconFile				varchar(100),
+    @Visibility				int,
+    @ContainerSrc			varchar(200),
+    @DisplayTitle			boolean,
+    @DisplayPrint			boolean,
+    @DisplaySyndicate		boolean,
+    @IsWebSlice				boolean,
+    @WebSliceTitle			varchar(256),
+    @WebSliceExpiryDate		timestamp,
+    @WebSliceTTL			int,
+    @VersionGuid			uuid,
+    @DefaultLanguageGuid	uuid,
+    @LocalizedVersionGuid	uuid,
+    @CultureCode			varchar(10),
+    @LastModifiedByUserID	int
+
+AS
+    UPDATE {databaseOwner}TabModules
+        SET    
+            TabId = @TabId,
+            ModuleId = @ModuleId,
+			ModuleTitle = @ModuleTitle,
+			Header = @Header,
+			Footer = @Footer, 
+            ModuleOrder = @ModuleOrder,
+            PaneName = @PaneName,
+            CacheTime = @CacheTime,
+            CacheMethod = @CacheMethod,
+            Alignment = @Alignment,
+            Color = @Color,
+            Border = @Border,
+            IconFile = @IconFile,
+            Visibility = @Visibility,
+            ContainerSrc = @ContainerSrc,
+            DisplayTitle = @DisplayTitle,
+            DisplayPrint = @DisplayPrint,
+            DisplaySyndicate = @DisplaySyndicate,
+            IsWebSlice = @IsWebSlice,
+            WebSliceTitle = @WebSliceTitle,
+            WebSliceExpiryDate = @WebSliceExpiryDate,
+            WebSliceTTL = @WebSliceTTL,
+            VersionGuid = @VersionGuid,
+            DefaultLanguageGuid = @DefaultLanguageGuid,
+            LocalizedVersionGuid = @LocalizedVersionGuid,
+            CultureCode= @CultureCode,
+            LastModifiedByUserID = @LastModifiedByUserID,
+            LastModifiedOnDate = NOW()
+        WHERE  TabModuleId = @TabModuleId
+
+GO
+
+/* Add UpdateTabModuleVersion SP						  */
+/**********************************************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateTabModuleVersion"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateTabModuleVersion
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateTabModuleVersion"
+    @TabModuleID	int,
+    @VersionGuid	uuid
+AS
+    UPDATE {databaseOwner}TabModules
+        SET    VersionGuid = @VersionGuid
+    WHERE  TabModuleID = @TabModuleID
+GO
+
+
+/* Add GetTabModule SP						  */
+/**********************************************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetTabModule"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetTabModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabModule"
+    @TabModuleID	int
+AS
+    SELECT *
+	FROM {databaseOwner}vw_Modules        
+    WHERE  TabModuleID = @TabModuleID		
+GO
+
+/* Add GetAllTabsModulesByModuleID SP					  */
+/**********************************************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetAllTabsModulesByModuleID"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetAllTabsModulesByModuleID
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetAllTabsModulesByModuleID"
+    @ModuleID	int
+AS
+	SELECT	* 
+	FROM {databaseOwner}vw_Modules
+	WHERE  ModuleID = @ModuleID
+GO
+
+/* Add EnsureLocalizationExists Procedure */
+/******************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"EnsureLocalizationExists"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}EnsureLocalizationExists
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}EnsureLocalizationExists
+	@PortalId       int,
+	@CultureCode	varchar(10)
+AS
+	IF NOT EXISTS (SELECT * FROM {databaseOwner}PortalLocalization WHERE CultureCode=@CultureCode AND Portalid=@PortalId)
+		BEGIN
+			DECLARE @PortalName varchar(128)
+			DECLARE @LogoFile varchar(50)
+			DECLARE @FooterText varchar(100)
+			DECLARE @Description varchar(500)
+			DECLARE @KeyWords varchar(500)
+			DECLARE @BackgroundFile varchar(50)
+			DECLARE @HomeTabId int
+			DECLARE @LoginTabId int
+			DECLARE @UserTabId int
+			DECLARE @AdminTabId int
+			DECLARE @RegisterTabId int
+	
+			DECLARE @defaultlanguage varchar(10)
+			
+			SELECT @defaultlanguage= DefaultLanguage FROM {databaseOwner}Portals WHERE Portalid=@PortalId
+
+			IF EXISTS (SELECT * FROM {databaseOwner}PortalLocalization WHERE CultureCode=@defaultlanguage AND Portalid=@PortalId)
+				BEGIN
+					--clone the default language
+					SELECT 
+						@PortalName = PortalName,
+						@LogoFile = LogoFile,
+						@FooterText = FooterText,
+						@Description = Description,
+						@KeyWords = KeyWords,
+						@BackgroundFile = BackgroundFile,
+						@HomeTabId = HomeTabId,
+						@LoginTabId = LoginTabId,
+						@UserTabId = UserTabId,
+						@AdminTabId = AdminTabId,
+						@RegisterTabId = RegisterTabId 
+					FROM {databaseOwner}PortalLocalization WHERE CultureCode=@defaultlanguage AND Portalid=@PortalId
+						
+					INSERT INTO {databaseOwner}PortalLocalization (
+						PortalId,
+						CultureCode,
+						PortalName,
+						LogoFile,
+						FooterText,
+						Description,
+						KeyWords,
+						BackgroundFile, 
+						HomeTabId,
+						LoginTabId,
+						UserTabId,
+						AdminTabId,
+						RegisterTabId,
+						CreatedByUserID,
+						CreatedOnDate,
+						LastModifiedByUserID,
+						LastModifiedOnDate
+						) 
+						VALUES	(
+							@PortalId,
+							@CultureCode,
+							@PortalName,
+							@LogoFile,
+							@FooterText,
+							@Description,
+							@KeyWords,
+							@BackgroundFile,
+							@HomeTabId,
+							@LoginTabId,
+							@UserTabId,
+							@AdminTabId,
+							@RegisterTabId,
+							-1,
+							NOW(),
+							-1,
+							NOW()
+						)
+				END
+			ELSE
+				BEGIN
+					IF EXISTS (select * from {databaseOwner}PortalLocalization where CultureCode='en-us' and Portalid=@PortalId)
+						BEGIN
+							--if defaultlanguage is missing clone en-us if available
+							SELECT 
+								@PortalName = PortalName,
+								@LogoFile = LogoFile,
+								@FooterText = FooterText,
+								@Description = Description,
+								@KeyWords = KeyWords,
+								@BackgroundFile = BackgroundFile,
+								@HomeTabId = HomeTabId,
+								@LoginTabId=LoginTabId,
+								@UserTabId=UserTabId,
+								@AdminTabId=AdminTabId,
+								@RegisterTabId=RegisterTabId 
+							FROM {databaseOwner}PortalLocalization where CultureCode='en-us' and Portalid=@PortalId
+							
+							INSERT INTO {databaseOwner}PortalLocalization (
+								PortalId,
+								CultureCode,
+								PortalName,
+								LogoFile,
+								FooterText,
+								Description,
+								KeyWords,
+								BackgroundFile, 
+								HomeTabId,
+								LoginTabId,
+								UserTabId,
+								AdminTabId,
+								RegisterTabId,
+								CreatedByUserID,
+								CreatedOnDate,
+								LastModifiedByUserID,
+								LastModifiedOnDate
+							) 
+							VALUES	(
+								@PortalId,
+								@CultureCode,
+								@PortalName,
+								@LogoFile,
+								@FooterText,
+								@Description,
+								@KeyWords,
+								@BackgroundFile,
+								@HomeTabId,
+								@LoginTabId,
+								@UserTabId,
+								@AdminTabId,
+								@RegisterTabId,
+								-1,
+								NOW(),
+								-1,
+								NOW()
+							)
+						END
+					ELSE
+						BEGIN
+							IF EXISTS (SELECT /* TOP 1 -> add LIMIT */ * from {databaseOwner}PortalLocalization where  Portalid=@PortalId)
+								BEGIN
+									--cannot select by particular culturecode as defaultlanguage has been deleted (possible in early versions of DotNetNuke)
+									SELECT /* TOP 1 -> add LIMIT */ 
+										@PortalName = PortalName,
+										@LogoFile = LogoFile,
+										@FooterText = FooterText,
+										@Description = Description,
+										@KeyWords = KeyWords,
+										@BackgroundFile = BackgroundFile,
+										@HomeTabId = HomeTabId,
+										@LoginTabId=LoginTabId,
+										@UserTabId=UserTabId,
+										@AdminTabId=AdminTabId,
+										@RegisterTabId=RegisterTabId 
+									FROM {databaseOwner}PortalLocalization where portalid=@PortalId
+									
+									INSERT INTO {databaseOwner}PortalLocalization (
+										PortalId,
+										CultureCode,
+										PortalName,
+										LogoFile,
+										FooterText,
+										Description,
+										KeyWords,
+										BackgroundFile, 
+										HomeTabId,
+										LoginTabId,
+										UserTabId,
+										AdminTabId,
+										RegisterTabId,
+										CreatedByUserID,
+										CreatedOnDate,
+										LastModifiedByUserID,
+										LastModifiedOnDate
+									) 
+									VALUES	(
+										@PortalId,
+										@CultureCode,
+										@PortalName,
+										@LogoFile,
+										@FooterText,
+										@Description,
+										@KeyWords,
+										@BackgroundFile,
+										@HomeTabId,
+										@LoginTabId,
+										@UserTabId,
+										@AdminTabId,
+										@RegisterTabId,
+										-1,
+										NOW(),
+										-1,
+										NOW()
+									)
+								END
+						END	
+				END
+		END
+GO
+
+/* Fix GetHostSettings SP								  */
+/**********************************************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetHostSettings"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetHostSettings
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetHostSettings"
+AS
+	IF NOT EXISTS ( select 1 from {databaseOwner}HostSettings where SettingName = 'GUID' )
+	  INSERT INTO {databaseOwner}HostSettings ( SettingName, SettingValue, SettingIsSecure ) values ( 'GUID', gen_random_uuid(), 0 )
+
+	SELECT SettingName,
+		   SettingValue,
+		   SettingIsSecure,
+		   CreatedByUserID,
+		   CreatedOnDate,
+	       LastModifiedByUserID,
+		   LastModifiedOnDate
+	FROM   {databaseOwner}HostSettings
+GO
+
+
+/* Add GetModuleByUniqueID SP								  */
+/**********************************************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetModuleByUniqueID"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetModuleByUniqueID
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetModuleByUniqueID"
+    @UniqueID   uuid
+AS
+	SELECT	* 
+	FROM	{databaseOwner}vw_Modules
+	WHERE	UniqueID = @UniqueID
+GO
+
+
+/* Add GetTabByUniqueID SP								  */
+/**********************************************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetTabByUniqueID"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetTabByUniqueID
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabByUniqueID"
+    @UniqueID   uuid
+AS
+	SELECT	* 
+	FROM	{databaseOwner}vw_Tabs
+	WHERE	UniqueID = @UniqueID
+GO
+
+
+/* Add UpdateFileVersion SP						  */
+/**********************************************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateFileVersion"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateFileVersion
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateFileVersion"
+	@FileID			int,
+    @VersionGuid	uuid
+AS
+    UPDATE {databaseOwner}Files
+        SET    VersionGuid = @VersionGuid
+    WHERE  FileID = @FileID
+GO
+
+
+/* Add UpdateFolderVersion SP						  */
+/**********************************************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateFolderVersion"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateFolderVersion
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateFolderVersion"
+	@FolderID		int,
+    @VersionGuid	uuid
+AS
+    UPDATE {databaseOwner}Folders
+        SET    VersionGuid = @VersionGuid
+    WHERE  FolderID = @FolderID
+GO
+
+/* Update GetTabPaths SP */
+/*************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetTabPaths"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetTabPaths
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabPaths"
+	@PortalID		int,
+	@CultureCode	varchar(10)
+AS
+	SELECT
+		TabID, 
+		PortalID, 
+		TabPath
+	FROM {databaseOwner}Tabs
+	WHERE (PortalID = @PortalID AND (CultureCode = @CultureCode OR CultureCode Is Null))
+		OR @PortalID Is NULL
+GO
+
+
+/* Add GetFileByUniqueID SP								  */
+/**********************************************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetFileByUniqueID"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetFileByUniqueID
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFileByUniqueID"
+    @UniqueID   uuid
+AS
+	SELECT	* 
+	FROM	{databaseOwner}Files
+	WHERE	UniqueID = @UniqueID
+GO
+
+/* Add GetFolderByUniqueID SP								  */
+/**********************************************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetFolderByUniqueID"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetFolderByUniqueID
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFolderByUniqueID"
+    @UniqueID   uuid
+AS
+	SELECT	* 
+	FROM	{databaseOwner}Folders
+	WHERE	UniqueID = @UniqueID
+GO
+
+/* Add UpdateTabTranslationStatus */
+/**********************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateTabTranslationStatus"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateTabTranslationStatus
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateTabTranslationStatus"
+	@TabId					int,
+    @LocalizedVersionGuid	uuid,
+	@LastModifiedByUserID	int
+AS
+	UPDATE {databaseOwner}Tabs
+		SET
+		LocalizedVersionGuid	= @LocalizedVersionGuid,
+		LastModifiedByUserID	= @LastModifiedByUserID,
+		LastModifiedOnDate		= NOW()
+	WHERE  TabId = @TabId
+GO
+
+/* Add UpdateTabModuleTranslationStatus */
+/****************************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateTabModuleTranslationStatus"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateTabModuleTranslationStatus
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateTabModuleTranslationStatus"
+	@TabModuleId			int,
+    @LocalizedVersionGuid	uuid,
+	@LastModifiedByUserID	int
+AS
+	UPDATE {databaseOwner}TabModules
+		SET
+		LocalizedVersionGuid	= @LocalizedVersionGuid,
+		LastModifiedByUserID	= @LastModifiedByUserID,
+		LastModifiedOnDate		= NOW()
+	WHERE  TabModuleId = @TabModuleId
+GO
+  
+/* Modify GetFile				  */
+/**********************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetFile"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetFile
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFile"
+@FileName  varchar(100),
+@PortalID  int,
+@FolderID  int
+
+AS
+
+SELECT FileId,
+       {databaseOwner}Folders.PortalId,
+       FileName,
+       Extension,
+       Size,
+       Width,
+       Height,
+       ContentType,
+       {databaseOwner}Files.FolderID,
+       'Folder' = FolderPath,
+       StorageLocation,
+       IsCached,
+	   {databaseOwner}Files.UniqueId,
+	   {databaseOwner}Files.VersionGuid,	   
+	   {databaseOwner}Files.SHA1Hash
+FROM		{databaseOwner}Files
+INNER JOIN	{databaseOwner}Folders ON {databaseOwner}Files.FolderID = {databaseOwner}Folders.FolderID
+WHERE		FileName = @FileName 
+AND			{databaseOwner}Files.FolderID = @FolderID
+AND			(({databaseOwner}Folders.PortalId = @PortalID) OR (@PortalID IS NULL AND {databaseOwner}Folders.PortalId IS NULL))
+
+GO
+
+/* Modify GetFileById			  */
+/**********************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetFileById"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetFileById
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFileById"
+	@FileId   int,
+	@PortalID int
+AS
+
+SELECT FileId,
+       {databaseOwner}Folders.PortalId,
+       FileName,
+       Extension,
+       Size,
+       Width,
+       Height,
+       ContentType,
+       {databaseOwner}Files.FolderID,
+       'Folder' = FolderPath,
+       StorageLocation,
+       IsCached,
+	   SHA1Hash
+FROM		{databaseOwner}Files
+INNER JOIN	{databaseOwner}Folders ON {databaseOwner}Files.FolderID = {databaseOwner}Folders.FolderID
+WHERE		FileId = @FileId
+AND			(({databaseOwner}Folders.PortalId = @PortalID) OR (@PortalID IS NULL AND {databaseOwner}Folders.PortalId IS NULL))
+
+GO
+
+
+
+/* Modify AddModule */
+/********************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddModule"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}AddModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddModule"
+	@ContentItemID				int,
+	@PortalID					int,
+	@ModuleDefId				int,
+	@AllTabs					boolean,
+	@StartDate					timestamp,
+	@EndDate					timestamp,
+	@InheritViewPermissions     boolean,
+	@IsDeleted					boolean,
+	@CreatedByUserID  			int
+	
+AS
+	INSERT INTO {databaseOwner}Modules (
+		ContentItemID, 
+		PortalId,
+		ModuleDefId,
+		AllTabs,
+		StartDate,
+		EndDate,
+		InheritViewPermissions,
+		IsDeleted,
+		CreatedByUserID,
+		CreatedOnDate,
+		LastModifiedByUserID,
+		LastModifiedOnDate
+	)
+	VALUES (
+		@ContentItemID,
+		@PortalID,
+		@ModuleDefId,
+		@AllTabs,
+		@StartDate,
+		@EndDate,
+		@InheritViewPermissions,
+		@IsDeleted,
+		@CreatedByUserID,
+		NOW(),
+		@CreatedByUserID,
+		NOW()
+	)
+
+	SELECT lastval()
+GO
+
+/* Modify UpdateModule */
+/***********************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateModule"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateModule"
+	@ModuleId               int,
+	@ContentItemID			int,
+	@AllTabs                boolean, 
+	@StartDate              timestamp,
+	@EndDate                timestamp,
+	@InheritViewPermissions	boolean,
+	@IsDeleted              boolean,
+	@LastModifiedByUserID  	int
+	
+AS
+UPDATE	{databaseOwner}Modules
+	SET		
+			ContentItemID = @ContentItemID,
+			AllTabs = @AllTabs,
+			StartDate = @StartDate,
+			EndDate = @EndDate,
+			InheritViewPermissions = @InheritViewPermissions,
+			IsDeleted = @IsDeleted,
+			LastModifiedByUserID = @LastModifiedByUserID,
+			LastModifiedOnDate = NOW()
+WHERE  ModuleId = @ModuleId
+GO
+
+/* Remove ModuleTitle, Header and Footer from Modules */
+/******************************************************/
+
+IF  EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='Modules' AND COLUMN_NAME='ModuleTitle')
+    BEGIN
+        -- Drop Column
+        ALTER TABLE {databaseOwner}Modules
+            DROP COLUMN ModuleTitle
+    END
+
+IF  EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='Modules' AND COLUMN_NAME='Header')
+    BEGIN
+        -- Drop Column
+        ALTER TABLE {databaseOwner}Modules
+            DROP COLUMN Header
+    END
+
+IF  EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='Modules' AND COLUMN_NAME='Footer')
+    BEGIN
+        -- Drop Column
+        ALTER TABLE {databaseOwner}Modules
+            DROP COLUMN Footer
+    END
+
+GO
+
+/* Add DefaultVisibility to ProfilePropertyDefinition */
+/******************************************************/
+
+IF  NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='ProfilePropertyDefinition' AND COLUMN_NAME='DefaultVisibility')
+    BEGIN
+        ALTER TABLE {databaseOwner}ProfilePropertyDefinition 
+            ADD DefaultVisibility int NULL
+
+    END
+GO
+
+/* Set default value of new column */
+/********************************/
+
+UPDATE {databaseOwner}ProfilePropertyDefinition
+	SET DefaultVisibility = 2
+	WHERE PropertyName Not In ('Prefix', 'FirstName', 'MiddleName', 'LastName', 'Suffix', 'Photo')
+GO
+
+UPDATE {databaseOwner}ProfilePropertyDefinition
+	SET DefaultVisibility = 0
+	WHERE PropertyName In ('Prefix', 'FirstName', 'MiddleName', 'LastName', 'Suffix', 'Photo')
+GO
+
+/* Update AddPropertyDefinition */
+/********************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddPropertyDefinition"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddPropertyDefinition
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddPropertyDefinition
+	@PortalId int,
+	@ModuleDefId int,
+	@DataType int,
+	@DefaultValue text,
+	@PropertyCategory varchar(50),
+	@PropertyName varchar(50),
+	@Required boolean,
+	@ValidationExpression varchar(2000),
+	@ViewOrder int,
+	@Visible boolean,
+    @Length int,
+    @DefaultVisibility int,
+	@CreatedByUserID int
+
+AS
+	DECLARE @PropertyDefinitionId int
+
+	SELECT @PropertyDefinitionId = PropertyDefinitionId
+		FROM   {databaseOwner}ProfilePropertyDefinition
+		WHERE  (PortalId = @PortalId OR (PortalId IS NULL AND @PortalId IS NULL))
+			AND PropertyName = @PropertyName
+			
+	IF @vieworder=-1
+		BEGIN
+			SELECT         @vieworder = MAX(ViewOrder) + 1 
+			FROM           {databaseOwner}ProfilePropertyDefinition
+		END
+
+	IF @PropertyDefinitionId is null
+		BEGIN
+			INSERT INTO {databaseOwner}ProfilePropertyDefinition	(
+					PortalId,
+					ModuleDefId,
+					Deleted,
+					DataType,
+					DefaultValue,
+					PropertyCategory,
+					PropertyName,
+					Required,
+					ValidationExpression,
+					ViewOrder,
+					Visible,
+					Length,
+                    DefaultVisibility,
+					"CreatedByUserID",
+					"CreatedOnDate",
+					"LastModifiedByUserID",
+					"LastModifiedOnDate"
+
+				)
+				VALUES	(
+					@PortalId,
+					@ModuleDefId,
+					0,
+					@DataType,
+					@DefaultValue,
+					@PropertyCategory,
+					@PropertyName,
+					@Required,
+					@ValidationExpression,
+					@ViewOrder,
+					@Visible,
+					@Length,
+                    @DefaultVisibility,
+					@CreatedByUserID,
+  					NOW(),
+  					@CreatedByUserID,
+  					NOW()
+				)
+
+			SELECT @PropertyDefinitionId = lastval()
+		END
+	ELSE
+		BEGIN
+			UPDATE {databaseOwner}ProfilePropertyDefinition 
+				SET DataType = @DataType,
+					ModuleDefId = @ModuleDefId,
+					DefaultValue = @DefaultValue,
+					PropertyCategory = @PropertyCategory,
+					Required = @Required,
+					ValidationExpression = @ValidationExpression,
+					ViewOrder = @ViewOrder,
+					Deleted = 0,
+					Visible = @Visible,
+					Length = @Length,
+                    DefaultVisibility = @DefaultVisibility,
+					"LastModifiedByUserID" = @CreatedByUserID,	
+					"LastModifiedOnDate" = NOW()
+				WHERE PropertyDefinitionId = @PropertyDefinitionId
+		END
+		
+	SELECT @PropertyDefinitionId
+
+GO
+
+/* Update UpdatePropertyDefinition */
+/***********************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdatePropertyDefinition"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdatePropertyDefinition
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdatePropertyDefinition
+
+	@PropertyDefinitionId int,
+	@DataType int,
+	@DefaultValue varchar(50),
+	@PropertyCategory varchar(50),
+	@PropertyName varchar(50),
+	@Required boolean,
+	@ValidationExpression varchar(100),
+	@ViewOrder int,
+	@Visible boolean,
+    @Length int,
+    @DefaultVisibility int,
+	@LastModifiedByUserID	int
+
+AS
+	UPDATE {databaseOwner}ProfilePropertyDefinition 
+		SET DataType = @DataType,
+			DefaultValue = @DefaultValue,
+			PropertyCategory = @PropertyCategory,
+			PropertyName = @PropertyName,
+			Required = @Required,
+			ValidationExpression = @ValidationExpression,
+			ViewOrder = @ViewOrder,
+			Visible = @Visible,
+			Length = @Length,
+            DefaultVisibility = @DefaultVisibility,
+			"LastModifiedByUserID" = @LastModifiedByUserID,	
+			"LastModifiedOnDate" = NOW()
+		WHERE PropertyDefinitionId = @PropertyDefinitionId
+
+GO
+
+if not exists ( select 1 from {databaseOwner}Permission where PermissionCode = 'SYSTEM_FOLDER' and ModuleDefId = -1 and PermissionKey = 'BROWSE' )
+begin
+
+INSERT INTO {databaseOwner}Permission (
+  PermissionCode,
+  ModuleDefId,
+  PermissionKey,
+  PermissionName,
+  ViewOrder,
+  CreatedByUserID,
+  CreatedOnDate,
+  LastModifiedByUserID,
+  LastModifiedOnDate
+)
+values (
+  'SYSTEM_FOLDER',
+  -1,
+  'BROWSE',
+  'Browse Folder',
+  0,
+  NULL,
+  NULL,
+  NULL,
+  NULL
+)
+
+declare @READ int
+
+select @READ = PermissionID
+from {databaseOwner}Permission
+where PermissionCode = 'SYSTEM_FOLDER'
+and ModuleDefId = -1
+and PermissionKey = 'READ'
+
+declare @BROWSE int
+
+select @BROWSE = PermissionID
+from {databaseOwner}Permission
+where PermissionCode = 'SYSTEM_FOLDER'
+and ModuleDefId = -1
+and PermissionKey = 'BROWSE'
+
+INSERT INTO {databaseOwner}FolderPermission
+SELECT FP.FolderID, @BROWSE, FP.AllowAccess, FP.RoleID, FP.UserID, FP.CreatedByUserID, FP.CreatedOnDate, FP.LastModifiedByUserID, FP.LastModifiedOnDate
+FROM {databaseOwner}FolderPermission FP
+INNER JOIN {databaseOwner}Folders ON FP.FolderID = {databaseOwner}Folders.FolderID
+WHERE PermissionID = @READ
+AND SUBSTRING(FolderPath,1,6) <> 'Users/'
+
+end
+
+GO
+
+
+/*  script to fix issue with errorneous administratorroleid values*/
+
+DECLARE @PortalID int
+DECLARE @AdministratorRoleId int
+
+--Iterate through each portal
+DECLARE Portals_Cursor CURSOR FOR
+SELECT PortalID,AdministratorRoleId
+FROM         {databaseOwner}Portals
+
+OPEN Portals_Cursor
+--get first
+FETCH NEXT FROM Portals_Cursor
+into @PortalID,@AdministratorRoleId
+WHILE @@FETCH_STATUS = 0
+   BEGIN
+   if @AdministratorRoleId=-1 or @AdministratorRoleId not in (select roleid from {databaseOwner}userroles as ur inner join {databaseOwner}userportals as up on ur.userid=up.userid where up.portalid=@portalid)
+   
+   update {databaseOwner}portals set AdministratorRoleId = 
+(select roleid from {databaseOwner}Roles as r where 
+r.PortalID ={databaseOwner}Portals.PortalID and RoleName = 'Administrators' and {databaseOwner}Portals.portalid=@portalid) where portalid=@portalid
+
+       FETCH NEXT FROM Portals_Cursor
+       into @PortalID, @AdministratorRoleId 
+
+   END
+CLOSE Portals_Cursor
+DEALLOCATE Portals_Cursor
+GO
+
+/* Cleanup code Add Foreign Key to PortalLocalization Table for previous failed 5.4.0 versions */
+/***********************************************************************************************/
+
+IF NOT EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'FK_PortalLocalization_Portals') AND 0 = 1)
+	BEGIN
+		/* Delete unused entries in PortalLocalization */
+		DELETE FROM {databaseOwner}PortalLocalization WHERE portalID not In (SELECT PortalID from {databaseOwner}Portals)
+		/* add key and cascade delete rule */
+		ALTER TABLE {databaseOwner}PortalLocalization 
+			ADD CONSTRAINT FK_PortalLocalization_Portals 
+				FOREIGN KEY ( PortalID ) REFERENCES {databaseOwner}Portals ( PortalID ) ON DELETE  CASCADE 
+	END	
+GO
+
+/**********************************************************/
+/* Modify GetAllFiles SP								  */
+/**********************************************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetAllFiles"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetAllFiles
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetAllFiles"
+
+AS
+
+	SELECT
+		F.FileId,
+        FO.PortalId,
+        F.FileName,
+        F.Extension,
+        F.Size,
+        F.Width,
+        F.Height,
+        F.ContentType,
+        F.FolderID,
+        'Folder' = FolderPath,
+	    FO.StorageLocation,
+        FO.IsCached,
+        F.UniqueId,
+        F.VersionGuid,
+        F.SHA1Hash
+
+FROM 
+	{databaseOwner}"Files" F
+
+INNER JOIN 
+	{databaseOwner}"Folders" FO on F.FolderID = FO.FolderID
+GO
+
+/* Fix incorrect culture codes assigned pre-5.5 */
+/************************************************/
+
+UPDATE {databaseOwner}Tabs
+	SET CultureCode = NULL
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

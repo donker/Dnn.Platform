@@ -1,0 +1,207 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+
+
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetDesktopModulesByPortal"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetDesktopModulesByPortal
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetDesktopModulesByPortal
+	@PortalId int 
+AS 
+	SELECT DISTINCT DM.* 
+	FROM {databaseOwner}DesktopModules DM 
+	WHERE ( IsPremium = 0 ) 
+	OR  ( DesktopModuleID IN ( 
+		SELECT DesktopModuleID 
+		FROM {databaseOwner}PortalDesktopModules PDM 
+		WHERE PDM.PortalId = @PortalId ) ) 
+	ORDER BY FriendlyName 
+
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"EnsureLocalizationExists"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}EnsureLocalizationExists
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}EnsureLocalizationExists
+	@PortalId       int,
+	@CultureCode	varchar(10)
+AS
+	IF NOT EXISTS (select * from {databaseOwner}PortalLocalization where culturecode=@CultureCode and portalid=@PortalId)
+		BEGIN
+			DECLARE @PortalName varchar(128)
+			DECLARE @LogoFile varchar(50)
+			DECLARE @FooterText varchar(100)
+			DECLARE @Description varchar(500)
+			DECLARE @KeyWords varchar(500)
+			DECLARE @BackgroundFile varchar(50)
+			DECLARE @HomeTabId int
+			DECLARE @LoginTabId int
+			DECLARE @UserTabId int
+			DECLARE @AdminTabId int
+			DECLARE @RegisterTabId int
+			
+			--cannot select by particular culturecode as its currently possible to delete any
+			SELECT /* TOP 1 -> add LIMIT */ 
+				@PortalName = PortalName,
+				@LogoFile = LogoFile,
+				@FooterText = FooterText,
+				@Description = Description,
+				@KeyWords = KeyWords,
+				@BackgroundFile = BackgroundFile,
+				@HomeTabId = HomeTabId,
+				@LoginTabId=LoginTabId,
+				@UserTabId=UserTabId,
+				@AdminTabId=AdminTabId,
+				@RegisterTabId=RegisterTabId 
+			FROM {databaseOwner}PortalLocalization
+			WHERE PortalId = @PortalId
+			INSERT INTO {databaseOwner}PortalLocalization (
+				PortalId,
+				CultureCode,
+				PortalName,
+				LogoFile,
+				FooterText,
+				Description,
+				KeyWords,
+				BackgroundFile, 
+				HomeTabId,
+				LoginTabId,
+				UserTabId,
+				AdminTabId,
+				RegisterTabId,
+				CreatedByUserID,
+				CreatedOnDate,
+				LastModifiedByUserID,
+				LastModifiedOnDate
+			) 
+			VALUES	(
+				@PortalId,
+				@CultureCode,
+				@PortalName,
+				@LogoFile,
+				@FooterText,
+				@Description,
+				@KeyWords,
+				@BackgroundFile,
+				@HomeTabId,
+				@LoginTabId,
+				@UserTabId,
+				@AdminTabId,
+				@RegisterTabId,
+				-1,
+				NOW(),
+				-1,
+				NOW()
+			)
+		END
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddListEntry"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddListEntry
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddListEntry"
+
+	@ListName varchar(50), 
+	@Value varchar(100), 
+	@Text varchar(150),
+	@ParentID int,
+	@Level int, 
+	@EnableSortOrder boolean,
+	@DefinitionID int, 
+	@Description varchar(500),
+	@PortalID int,
+	@SystemList boolean,
+	@CreatedByUserID	int
+
+AS
+	DECLARE @SortOrder int
+
+	IF @EnableSortOrder = 1
+		SET @SortOrder = COALESCE((SELECT MAX ("SortOrder") From {databaseOwner}"Lists" Where "ListName" = @ListName), 0) + 1
+	ELSE
+		SET @SortOrder = 0
+
+	-- Check if this entry exists
+	If EXISTS (SELECT "EntryID" From {databaseOwner}"Lists" WHERE "ListName" = @ListName And "Value" = @Value And "Text" = @Text And "ParentID" = @ParentID)
+	BEGIN
+		SELECT -1
+		RETURN 
+	END
+
+	INSERT INTO {databaseOwner}"Lists" 
+		(
+  		"ListName",
+		"Value",
+		"Text",
+		"Level",
+		"SortOrder",
+		"DefinitionID",
+		"ParentID",
+		"Description",
+		"PortalID",
+		"SystemList",
+		"CreatedByUserID",
+		"CreatedOnDate",
+		"LastModifiedByUserID",
+		"LastModifiedOnDate"
+		)
+	VALUES (
+		@ListName,
+		@Value,
+		@Text,
+		@Level,
+		@SortOrder,
+		@DefinitionID,
+		@ParentID,
+		@Description,
+		@PortalID,
+		@SystemList,
+  		@CreatedByUserID,
+	  	NOW(),
+	  	@CreatedByUserID,
+	  	NOW()	
+		)
+
+	SELECT lastval()
+
+GO
+
+IF (EXISTS(SELECT * FROM {databaseOwner}Lists L WHERE L."ListName" = 'DataType' AND L."Value" = 'bytea' AND L."Text" = 'DotNetNuke.Web.UI.WebControls.DnnImageEditControl, DotNetNuke.Web'))
+	BEGIN
+		UPDATE {databaseOwner}Lists
+		SET "Description"= NULL, "PortalID" = -1, "SystemList" = 1, "CreatedByUserID"= NULL, 
+			"CreatedOnDate"=NULL,"LastModifiedByUserID"= NULL, "LastModifiedOnDate"=NULL
+		WHERE "ListName" = 'DataType' AND "Value" = 'bytea' AND "Text" = 'DotNetNuke.Web.UI.WebControls.DnnImageEditControl, DotNetNuke.Web'
+	END
+ELSE
+	BEGIN
+		INSERT INTO {databaseOwner}Lists ("ListName","Value","Text","ParentID","Level","SortOrder","DefinitionID","Description","PortalID",
+															"SystemList","CreatedByUserID","CreatedOnDate","LastModifiedByUserID","LastModifiedOnDate")
+		VALUES
+           ('DataType','bytea','DotNetNuke.Web.UI.WebControls.DnnImageEditControl, DotNetNuke.Web',0,0,0,-1,NULL,-1,1,NULL,NULL,NULL,NULL)
+	END
+
+GO

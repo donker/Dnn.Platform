@@ -1,0 +1,751 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+update Tabs set AuthorizedRoles = '-1;0;' where TabName = 'Home' and AuthorizedRoles = '-1;'
+GO
+
+update Tabs set AdministratorRoles = '0;' where TabName = 'Home' and AdministratorRoles is null
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}AddDesktopModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddDesktopModule
+    
+@FriendlyName   varchar(128),
+@Description    varchar(2000),
+@Version        varchar(8),
+@IsPremium      boolean,
+@IsAdmin        boolean
+
+as
+
+insert into DesktopModules (
+  FriendlyName,
+  Description,
+  Version,
+  IsPremium,
+  IsAdmin
+)
+values (
+  @FriendlyName,
+  @Description,
+  @Version,
+  @IsPremium,
+  @IsAdmin
+)
+
+select lastval()
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}UpdateDesktopModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateDesktopModule
+
+@DesktopModuleId int,    
+@FriendlyName    varchar(128),
+@Description     varchar(2000),
+@Version         varchar(8),
+@IsPremium       boolean,
+@IsAdmin         boolean
+
+as
+
+update DesktopModules
+set    FriendlyName    = @FriendlyName,
+       Description     = @Description,
+       Version         = @Version,
+       IsPremium       = @IsPremium,
+       IsAdmin         = @IsAdmin
+where  DesktopModuleId = @DesktopModuleId
+
+GO
+
+CREATE TABLE {databaseOwner}SystemMessages
+	(
+	MessageID int NOT NULL IDENTITY (1, 1),
+	PortalID int NULL,
+	MessageName varchar(50) NOT NULL,
+	MessageValue text NOT NULL
+	)  ON "PRIMARY"
+	 TEXTIMAGE_ON "PRIMARY"
+GO
+ALTER TABLE {databaseOwner}SystemMessages ADD CONSTRAINT
+	PK_SystemMessages PRIMARY KEY CLUSTERED 
+	(
+	MessageID
+	) ON "PRIMARY"
+
+GO
+ALTER TABLE {databaseOwner}SystemMessages ADD CONSTRAINT
+	IX_SystemMessages UNIQUE NONCLUSTERED 
+	(
+	MessageName,
+	PortalID
+	) ON "PRIMARY"
+
+GO
+
+ALTER TABLE {databaseOwner}SystemMessages WITH NOCHECK ADD CONSTRAINT
+	FK_SystemMessages_Portals FOREIGN KEY
+	(
+	PortalID
+	) REFERENCES {databaseOwner}Portals
+	(
+	PortalID
+	) ON DELETE CASCADE
+	 NOT FOR REPLICATION
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddSystemMessage
+
+@PortalID     int,
+@MessageName  varchar(50),
+@MessageValue text
+
+as
+
+insert into SystemMessages (
+  PortalID,
+  MessageName,
+  MessageValue
+)
+values (
+  @PortalID,
+  @MessageName,
+  @MessageValue
+)
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateSystemMessage
+
+@PortalID     int,
+@MessageName  varchar(50),
+@MessageValue text
+
+as
+
+update SystemMessages
+set    MessageValue = @MessageValue
+where  ((PortalID = @PortalID) or (PortalID is null and @PortalID is null))
+and    MessageName = @MessageName
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteSystemMessage
+
+@PortalID     int,
+@MessageName  varchar(50)
+
+as
+
+delete
+from   SystemMessages
+where  PortalID = @PortalID
+and    MessageName = @MessageName
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSystemMessage
+
+@PortalID     int,
+@MessageName  varchar(50)
+
+as
+
+select MessageValue
+from   SystemMessages
+where  ((PortalID = @PortalID) or (PortalID is null and @PortalID is null)) 
+and    MessageName = @MessageName
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSystemMessages
+
+as
+
+select MessageName
+from   SystemMessages
+where  PortalID is null
+
+GO
+
+CREATE TABLE {databaseOwner}Urls
+	(
+	UrlID int NOT NULL IDENTITY (1, 1),
+	PortalID int NULL,
+	Url varchar(255) NOT NULL
+	)  ON "PRIMARY"
+GO
+
+ALTER TABLE {databaseOwner}Urls ADD CONSTRAINT
+	PK_Urls PRIMARY KEY CLUSTERED 
+	(
+	UrlID
+	) ON "PRIMARY"
+
+GO
+
+ALTER TABLE {databaseOwner}Urls ADD CONSTRAINT
+	IX_Urls UNIQUE NONCLUSTERED 
+	(
+	Url,
+	PortalID
+	) ON "PRIMARY"
+
+GO
+
+ALTER TABLE {databaseOwner}Urls WITH NOCHECK ADD CONSTRAINT
+	FK_Urls_Portals FOREIGN KEY
+	(
+	PortalID
+	) REFERENCES {databaseOwner}Portals
+	(
+	PortalID
+	) ON DELETE CASCADE
+	 NOT FOR REPLICATION
+GO
+
+CREATE TABLE {databaseOwner}UrlTracking
+	(
+	UrlTrackingID int NOT NULL IDENTITY (1, 1),
+	PortalID int NULL,
+	Url varchar(255) NOT NULL,
+        UrlType char(1) NOT NULL,
+	Clicks int NOT NULL,
+        LastClick timestamp NULL,
+        CreatedDate timestamp NOT NULL,
+        LogActivity boolean NOT NULL
+	)  ON "PRIMARY"
+GO
+
+ALTER TABLE {databaseOwner}UrlTracking ADD CONSTRAINT
+	PK_UrlTracking PRIMARY KEY CLUSTERED 
+	(
+	UrlTrackingID
+	) ON "PRIMARY"
+
+GO
+
+ALTER TABLE {databaseOwner}UrlTracking ADD CONSTRAINT
+	IX_UrlTracking UNIQUE NONCLUSTERED 
+	(
+	Url,
+	PortalID
+	) ON "PRIMARY"
+
+GO
+
+ALTER TABLE {databaseOwner}UrlTracking WITH NOCHECK ADD CONSTRAINT
+	FK_UrlTracking_Portals FOREIGN KEY
+	(
+	PortalID
+	) REFERENCES {databaseOwner}Portals
+	(
+	PortalID
+	) ON DELETE CASCADE
+	 NOT FOR REPLICATION
+GO
+
+CREATE TABLE {databaseOwner}UrlLog
+	(
+	UrlLogID int NOT NULL IDENTITY (1, 1),
+	UrlTrackingID int NOT NULL,
+	ClickDate timestamp NOT NULL,
+	UserID int NULL,
+        ModuleID int NULL
+	)  ON "PRIMARY"
+GO
+
+ALTER TABLE {databaseOwner}UrlLog ADD CONSTRAINT
+	PK_UrlLog PRIMARY KEY CLUSTERED 
+	(
+	UrlLogID
+	) ON "PRIMARY"
+
+GO
+
+ALTER TABLE {databaseOwner}UrlLog WITH NOCHECK ADD CONSTRAINT
+	FK_UrlLog_UrlTracking FOREIGN KEY
+	(
+	UrlTrackingID
+	) REFERENCES {databaseOwner}UrlTracking
+	(
+	UrlTrackingID
+	) ON DELETE CASCADE
+	 NOT FOR REPLICATION
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddUrl
+
+@PortalID     int,
+@Url          varchar(255)
+
+as
+
+insert into Urls (
+  PortalID,
+  Url
+)
+values (
+  @PortalID,
+  @Url
+)
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteUrl
+
+@PortalID     int,
+@Url          varchar(255)
+
+as
+
+delete
+from   Urls
+where  PortalID = @PortalID
+and    Url = @Url
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetUrl
+
+@PortalID     int,
+@Url          varchar(255)
+
+as
+
+select *
+from   Urls
+where  PortalID = @PortalID
+and    Url = @Url
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetUrls
+
+@PortalID     int
+
+as
+
+select *
+from   Urls
+where  PortalID = @PortalID
+order by Url
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddUrlTracking
+
+@PortalID     int,
+@Url          varchar(255),
+@UrlType      char(1),
+@Clicks       int,
+@LastClick    timestamp,
+@CreatedDate  timestamp,
+@LogActivity  boolean
+
+as
+
+insert into UrlTracking (
+  PortalID,
+  Url,
+  UrlType,
+  Clicks,
+  LastClick,
+  CreatedDate,
+  LogActivity
+)
+values (
+  @PortalID,
+  @Url,
+  @UrlType,
+  @Clicks,
+  @LastClick,
+  @CreatedDate,
+  @LogActivity
+)
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateUrlTracking
+
+@PortalID     int,
+@Url          varchar(255),
+@UrlType      char(1),
+@Clicks       int,
+@LastClick    timestamp,
+@CreatedDate  timestamp,
+@LogActivity  boolean
+
+as
+
+update UrlTracking
+set    UrlType = @UrlType,
+       Clicks = @Clicks,
+       LastClick = @LastClick,
+       CreatedDate = @CreatedDate,
+       LogActivity = @LogActivity
+where  PortalID = @PortalID
+and    Url = @Url
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteUrlTracking
+
+@PortalID     int,
+@Url          varchar(255)
+
+as
+
+delete
+from   UrlTracking
+where  PortalID = @PortalID
+and    Url = @Url
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetUrlTracking
+
+@PortalID     int,
+@Url          varchar(255)
+
+as
+
+select *
+from   UrlTracking
+where  PortalID = @PortalID
+and    Url = @Url
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddUrlLog
+
+@UrlTrackingID int,
+@ModuleID      int,
+@UserID        int
+
+as
+
+insert into UrlLog (
+  UrlTrackingID,
+  ClickDate,
+  UserID,
+  ModuleID
+)
+values (
+  @UrlTrackingID,
+  NOW(),
+  @UserID,
+  @ModuleID
+)
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetUrlLog
+
+@URLTrackingID int,
+@ModuleID      int,
+@StartDate     timestamp,
+@EndDate       timestamp
+
+as
+
+select UrlLog.*,
+       'FullName' = Users.FirstName + ' ' + Users.LastName,
+       ModuleTitle
+from   UrlLog
+left outer join Users on UrlLog.UserId = Users.UserId
+left outer join Modules on UrlLog.ModuleId = Modules.ModuleId
+where  UrlTrackingID = @UrlTrackingID
+and    ((UrlLog.ModuleID = @ModuleID) or @ModuleID is null)
+and    ((ClickDate >= @StartDate) or @StartDate is null)
+and    ((ClickDate <= @EndDate) or @EndDate is null)
+order by ClickDate
+
+GO
+
+DROP TABLE {databaseOwner}ClickLog
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetClicks
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}UpdateClicks
+GO
+
+CREATE TABLE {databaseOwner}Schedule (
+	"ScheduleID" "int" IDENTITY (1, 1) NOT NULL ,
+	"TypeFullName" "varchar" (200) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL ,
+	"TimeLapse" "int" NOT NULL ,
+	"TimeLapseMeasurement" "varchar" (2) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL ,
+	"RetryTimeLapse" "int" NOT NULL ,
+	"RetryTimeLapseMeasurement" "varchar" (2) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL ,
+	"RetainHistoryNum" "int" NOT NULL ,
+	"AttachToEvent" "varchar" (50) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL ,
+	"CatchUpEnabled" "boolean" NOT NULL ,
+	"Enabled" "boolean" NOT NULL ,
+	"ObjectDependencies" "varchar" (300) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL 
+) ON "PRIMARY"
+GO
+
+CREATE TABLE {databaseOwner}ScheduleHistory (
+	"ScheduleHistoryID" "int" IDENTITY (1, 1) NOT NULL ,
+	"ScheduleID" "int" NOT NULL ,
+	"StartDate" "timestamp" NOT NULL ,
+	"EndDate" "timestamp" NULL ,
+	"Succeeded" "boolean" NULL ,
+	"LogNotes" "text" COLLATE SQL_Latin1_General_CP1_CI_AS NULL ,
+	"NextStart" "timestamp" NULL 
+) ON "PRIMARY" TEXTIMAGE_ON "PRIMARY"
+GO
+
+CREATE TABLE {databaseOwner}ScheduleItemSettings (
+	"ScheduleID" "int" NOT NULL ,
+	"SettingName" "nvarchar" (50) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL ,
+	"SettingValue" "nvarchar" (256) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL 
+) ON "PRIMARY"
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddSchedule
+@TypeFullName varchar(200)
+,@TimeLapse int
+,@TimeLapseMeasurement varchar(2)
+,@RetryTimeLapse int
+,@RetryTimeLapseMeasurement varchar(2)
+,@RetainHistoryNum int
+,@AttachToEvent varchar(50)
+,@CatchUpEnabled boolean
+,@Enabled boolean
+,@ObjectDependencies varchar(300)
+AS
+INSERT INTO {databaseOwner}Schedule
+(TypeFullName
+,TimeLapse
+,TimeLapseMeasurement
+,RetryTimeLapse
+,RetryTimeLapseMeasurement
+,RetainHistoryNum
+,AttachToEvent
+,CatchUpEnabled
+,Enabled
+,ObjectDependencies
+)
+VALUES
+(@TypeFullName
+,@TimeLapse
+,@TimeLapseMeasurement
+,@RetryTimeLapse
+,@RetryTimeLapseMeasurement
+,@RetainHistoryNum
+,@AttachToEvent
+,@CatchUpEnabled
+,@Enabled
+,@ObjectDependencies
+)
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddScheduleHistory
+@ScheduleID int,
+@StartDate timestamp
+AS
+INSERT INTO {databaseOwner}ScheduleHistory
+(ScheduleID,
+StartDate)
+VALUES
+(@ScheduleID,
+@StartDate)
+
+select lastval()
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteSchedule
+@ScheduleID int
+AS
+DELETE FROM {databaseOwner}Schedule
+WHERE ScheduleID = @ScheduleID
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSchedule
+AS
+SELECT S.ScheduleID, S.TypeFullName, S.TimeLapse, S.TimeLapseMeasurement,  S.RetryTimeLapse, S.RetryTimeLapseMeasurement, S.ObjectDependencies, S.AttachToEvent, S.RetainHistoryNum, S.CatchUpEnabled, S.Enabled, COALESCE(SH.NextStart, NOW()) 'NextStart'
+FROM {databaseOwner}Schedule S
+LEFT JOIN {databaseOwner}ScheduleHistory SH
+ON S.ScheduleID = SH.ScheduleID
+WHERE SH.ScheduleHistoryID = (SELECT /* TOP 1 -> add LIMIT */ S1.ScheduleHistoryID FROM {databaseOwner}ScheduleHistory S1 WHERE S1.ScheduleID = S.ScheduleID ORDER BY S1.NextStart DESC)
+OR  SH.ScheduleHistoryID IS NULL
+GROUP BY S.ScheduleID, S.TypeFullName, S.TimeLapse, S.TimeLapseMeasurement,  S.RetryTimeLapse, S.RetryTimeLapseMeasurement, S.ObjectDependencies, S.AttachToEvent, S.RetainHistoryNum, S.CatchUpEnabled, S.Enabled, SH.NextStart
+GO
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetScheduleByEvent
+@EventName varchar(50)
+AS
+SELECT S.ScheduleID, S.TypeFullName, S.TimeLapse, S.TimeLapseMeasurement,  S.RetryTimeLapse, S.RetryTimeLapseMeasurement, S.ObjectDependencies, S.AttachToEvent, S.RetainHistoryNum, S.CatchUpEnabled, S.Enabled
+FROM {databaseOwner}Schedule S
+WHERE S.AttachToEvent = @EventName
+GROUP BY S.ScheduleID, S.TypeFullName, S.TimeLapse, S.TimeLapseMeasurement,  S.RetryTimeLapse, S.RetryTimeLapseMeasurement, S.ObjectDependencies, S.AttachToEvent, S.RetainHistoryNum, S.CatchUpEnabled, S.Enabled
+
+
+GO
+ 
+CREATE OR REPLACE FUNCTION {databaseOwner}GetScheduleByScheduleID
+@ScheduleID int
+AS
+SELECT S.*
+FROM {databaseOwner}Schedule S
+WHERE S.ScheduleID = @ScheduleID
+
+GO
+ 
+CREATE OR REPLACE FUNCTION {databaseOwner}GetScheduleItemSettings 
+@ScheduleID int
+AS
+SELECT *
+FROM {databaseOwner}ScheduleItemSettings
+WHERE ScheduleID = @ScheduleID
+
+GO
+ 
+CREATE OR REPLACE FUNCTION {databaseOwner}PurgeScheduleHistory
+AS
+DELETE FROM {databaseOwner}ScheduleHistory
+FROM {databaseOwner}Schedule s
+WHERE
+    (
+    SELECT COUNT(*)
+    FROM {databaseOwner}ScheduleHistory sh
+    WHERE
+        sh.ScheduleID = {databaseOwner}ScheduleHistory.ScheduleID AND
+        sh.ScheduleID = s.ScheduleID AND
+        sh.StartDate >= {databaseOwner}ScheduleHistory.StartDate
+    ) > s.RetainHistoryNum
+AND RetainHistoryNum<>-1
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateSchedule
+@ScheduleID int
+,@TypeFullName varchar(200)
+,@TimeLapse int
+,@TimeLapseMeasurement varchar(2)
+,@RetryTimeLapse int
+,@RetryTimeLapseMeasurement varchar(2)
+,@RetainHistoryNum int
+,@AttachToEvent varchar(50)
+,@CatchUpEnabled boolean
+,@Enabled boolean
+,@ObjectDependencies varchar(300)
+AS
+UPDATE {databaseOwner}Schedule
+SET TypeFullName = @TypeFullName
+,TimeLapse = @TimeLapse
+,TimeLapseMeasurement = @TimeLapseMeasurement
+,RetryTimeLapse = @RetryTimeLapse
+,RetryTimeLapseMeasurement = @RetryTimeLapseMeasurement
+,RetainHistoryNum = @RetainHistoryNum
+,AttachToEvent = @AttachToEvent
+,CatchUpEnabled = @CatchUpEnabled
+,Enabled = @Enabled
+,ObjectDependencies = @ObjectDependencies
+WHERE ScheduleID = @ScheduleID
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetScheduleHistory
+@ScheduleID int
+AS
+SELECT S.ScheduleID, S.TypeFullName, SH.StartDate, SH.EndDate, SH.Succeeded, SH.LogNotes, SH.NextStart
+FROM {databaseOwner}Schedule S
+INNER JOIN {databaseOwner}ScheduleHistory SH
+ON S.ScheduleID = SH.ScheduleID
+WHERE S.ScheduleID = @ScheduleID or @ScheduleID = -1
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateScheduleHistory
+@ScheduleHistoryID int,
+@EndDate timestamp,
+@Succeeded boolean,
+@LogNotes text,
+@NextStart timestamp
+AS
+UPDATE {databaseOwner}ScheduleHistory
+SET	EndDate = @EndDate,
+	Succeeded = @Succeeded,
+	LogNotes = @LogNotes,
+	NextStart = @NextStart
+WHERE ScheduleHistoryID = @ScheduleHistoryID
+
+GO
+
+INSERT INTO {databaseOwner}Schedule VALUES ('DotNetNuke.Entities.Users.PurgeUsersOnline, DOTNETNUKE', 1, 'm', 30, 's', 60, '', 0, 1, 'UsersOnline')
+GO
+INSERT INTO {databaseOwner}Schedule VALUES ('DotNetNuke.Services.Log.SiteLog.PurgeSiteLog, DOTNETNUKE', 1, 'd', 2, 'h', 10, '', 0, 1, 'SiteLog')
+GO
+INSERT INTO {databaseOwner}Schedule VALUES ('DotNetNuke.Services.Scheduling.PurgeScheduleHistory, DOTNETNUKE', 1, 'd', 2, 'h', 60, '', 0, 1, 'ScheduleHistory')
+GO
+INSERT INTO {databaseOwner}Schedule VALUES ('DotNetNuke.Services.Log.EventLog.PurgeLogBuffer, DOTNETNUKE.XMLLOGGINGPROVIDER', 1, 'm', 30, 's', 60, '', 0, 1, 'XMLLoggingProvider')
+GO
+INSERT INTO {databaseOwner}Schedule VALUES ('DotNetNuke.Services.Log.EventLog.SendLogNotifications, DOTNETNUKE.XMLLOGGINGPROVIDER', 5, 'm', 10, 'm', 60, '', 0, 1, 'XMLLoggingProvider')
+GO
+DELETE FROM {databaseOwner}Modules WHERE ModuleTitle='Exception Viewer'
+GO
+DELETE FROM {databaseOwner}Tabs WHERE TabName='Exception Viewer'
+GO
+DELETE FROM {databaseOwner}DesktopModules WHERE FriendlyName='Exception Viewer'
+GO
+DELETE FROM {databaseOwner}ModuleControls WHERE ControlSrc='Admin/Portal/ExceptionViewer.ascx'
+GO
+DELETE FROM {databaseOwner}ModuleDefinitions WHERE FriendlyName='Exception Viewer'
+GO
+
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetPremiumDesktopModules
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPremiumDesktopModules
+    
+@PortalId int
+
+as
+
+select distinct(DesktopModules.DesktopModuleId) as DesktopModuleId,
+       PortalModuleDefinitionId,
+       DesktopModules.FriendlyName,
+       DesktopModules.Description,
+       'HostFee' = case when HostFee is null then 0 else HostFee end
+from DesktopModules
+left outer join PortalModuleDefinitions on DesktopModules.DesktopModuleId = PortalModuleDefinitions.DesktopModuleId AND PortalId = @PortalId
+where  DesktopModules.IsPremium = 1
+order  by FriendlyName
+GO
+
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/
+
+
+
+

@@ -1,0 +1,105 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* Update Version table for increment column */
+IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.Columns WHERE TABLE_NAME='Version' AND COLUMN_NAME='Increment')
+	ALTER TABLE {databaseOwner}"Version"
+		ADD	Increment int NULL;
+GO
+
+/* Drop existing constraint */
+IF EXISTS (SELECT * FROM Sys.Check_Constraints WHERE parent_object_id = to_regclass(N'{databaseOwner}"Version"') AND name = N'IX_Version')
+	ALTER TABLE {databaseOwner}"Version" DROP CONSTRAINT "IX_Version"
+GO
+
+IF EXISTS (SELECT * FROM Sys.Indexes WHERE object_id = to_regclass(N'{databaseOwner}"Version"') AND name = N'IX_Version')
+	ALTER TABLE {databaseOwner}"Version" DROP CONSTRAINT "IX_Version"
+GO
+
+IF EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"Version"') AND name = N'IX_Version')
+	DROP INDEX "IX_Version" ON {databaseOwner}"Version"
+GO 
+
+/* Add new  constraint */
+ALTER TABLE {databaseOwner}"Version"
+	ADD CONSTRAINT "IX_Version" UNIQUE NONCLUSTERED  
+		("Major", "Minor", "Build","Increment");
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateDatabaseVersionIncrement"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateDatabaseVersionIncrement
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateDatabaseVersionIncrement 
+
+	@Major  int,
+	@Minor  int,
+	@Build  int,
+	@Increment int,
+	@Name	varchar(50)
+
+AS
+
+	UPDATE {databaseOwner}Version
+	SET Increment=@Increment where Major=@Major AND Minor=@Minor AND Build=@Build AND Name=@Name
+		
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetLastAppliedIteration"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetLastAppliedIteration
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetLastAppliedIteration 
+
+	@Major  int,
+	@Minor  int,
+	@Build  int	
+
+AS
+
+	SELECT COALESCE(MAX(Increment),0) from {databaseOwner}Version WHERE Major=@Major AND Minor=@Minor AND Build=@Build
+GO
+
+/* DNN-7477: Extract Dashboard into a separate module. */
+/**************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"Dashboard_GetInstalledModules"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"Dashboard_GetInstalledModules"
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetInstalledModules"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetInstalledModules"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetInstalledModules"
+AS
+	SELECT		
+		DesktopModuleID, 
+		ModuleName,
+		FriendlyName,
+		Version,
+		(SELECT     COUNT(*) AS Instances
+			FROM          {databaseOwner}DesktopModules 
+				INNER JOIN {databaseOwner}ModuleDefinitions ON {databaseOwner}DesktopModules.DesktopModuleID = {databaseOwner}ModuleDefinitions.DesktopModuleID 
+				INNER JOIN {databaseOwner}Modules ON {databaseOwner}ModuleDefinitions.ModuleDefID = {databaseOwner}Modules.ModuleDefID
+			WHERE      ({databaseOwner}DesktopModules.DesktopModuleID = DM.DesktopModuleID)) AS Instances
+	FROM {databaseOwner}DesktopModules AS DM
+	WHERE (IsAdmin = 0)
+	ORDER BY "FriendlyName" ASC
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

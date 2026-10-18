@@ -1,0 +1,189 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/****************************************************************
+ * SPROC: Journal_ListForProfile 
+ ****************************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"Journal_ListForProfile"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"Journal_ListForProfile"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Journal_ListForProfile"
+	@PortalId int,
+	@ModuleId int,
+	@CurrentUserId int,
+	@ProfileId int,
+	@RowIndex int,
+	@MaxRows int,
+	@IncludeAllItems int = 0,
+	@IsDeleted int = 0
+	AS
+	DECLARE @EndRow int
+	SET @EndRow = @RowIndex + @MaxRows;
+	DECLARE @j TABLE(id int IDENTITY, journalid int, datecreated timestamp)
+	IF EXISTS(SELECT * from {databaseOwner}"Journal_TypeFilters" WHERE ModuleId = @ModuleId)
+	INSERT INTO @j 
+		SELECT j.journalid, jt.datecreated from (
+			SELECT DISTINCT js.JournalId from {databaseOwner}"Journal" as j
+				INNER JOIN {databaseOwner}"Journal_Security" as js ON js.JournalId = j.JournalId
+				INNER JOIN {databaseOwner}"Journal_User_Permissions"(@PortalId,@CurrentUserId ,1) as t ON t.seckey = js.SecurityKey
+				WHERE j.ProfileId = @ProfileId AND j.PortalId = @PortalId
+			) as j INNER JOIN {databaseOwner}"Journal" jt ON jt.JournalId = j.JournalId AND jt.PortalId = @PortalId
+			INNER JOIN {databaseOwner}"Journal_TypeFilters" as jf ON jf.JournalTypeId = jt.JournalTypeId AND jf.ModuleId = @ModuleId
+			ORDER BY jt.DateCreated DESC, jt.JournalId DESC;
+	ELSE
+	INSERT INTO @j 
+		SELECT j.journalid, jt.datecreated from (
+			SELECT DISTINCT js.JournalId from {databaseOwner}"Journal" as j
+				INNER JOIN {databaseOwner}"Journal_Security" as js ON js.JournalId = j.JournalId
+				INNER JOIN {databaseOwner}"Journal_User_Permissions"(@PortalId,@CurrentUserId ,1) as t ON t.seckey = js.SecurityKey
+				WHERE j.ProfileId = @ProfileId AND j.PortalId = @PortalId
+			) as j INNER JOIN {databaseOwner}"Journal" jt ON jt.JournalId = j.JournalId AND jt.PortalId = @PortalId
+			ORDER BY jt.DateCreated DESC, jt.JournalId DESC;
+	WITH journalItems  AS
+	(
+		SELECT	j.JournalId,
+				ROW_NUMBER() OVER (ORDER BY j.JournalId DESC) AS RowNumber
+		FROM	{databaseOwner}"Journal" as j INNER JOIN @j as jtmp ON jtmp.JournalId = j.JournalId
+		WHERE j.PortalId = @PortalId AND j.ProfileId = @ProfileId 
+        AND (((@IncludeAllItems = 0) AND (j.IsDeleted = @IsDeleted)) 
+		OR (@IncludeAllItems = 1))
+	)
+	SELECT	j.JournalId, j.JournalTypeId, j.Title, j.Summary, j.UserId, j.DateCreated, j.DateUpdated, j.PortalId,
+				j.ProfileId, j.GroupId, j.ObjectKey, j.AccessKey,
+				"JournalOwner" = '<entity><id>' + CAST(p.UserId as varchar(150)) + '</id><name><!"CDATA[' + p.DisplayName + '"]></name></entity>',
+				"JournalAuthor" = CASE WHEN COALESCE(a.UserId,-1) >0 THEN '<entity><id>' + CAST(a.UserId as varchar(150)) + '</id><name><!"CDATA[' + a.DisplayName + '"]></name></entity>' ELSE '' END,
+				"JournalOwnerId" = COALESCE(j.ProfileId,j.UserId),
+				 jt.Icon, jt.JournalType,
+				"Profile" = CASE WHEN j.ProfileId > 0 THEN '<entity><id>' + CAST(p.UserID as varchar(150)) + '</id><name><!"CDATA[' + p.DisplayName + '"]></name><vanity></vanity></entity>' ELSE '' END,
+				"SimilarCount" = (SELECT COUNT(JournalId) FROM {databaseOwner}Journal WHERE ContentItemId = j.ContentItemId AND JournalTypeId = j.JournalTypeId),
+				jd.JournalXML, j.ContentItemId, j.ItemData, RowNumber, j.IsDeleted, j.CommentsDisabled, j.CommentsHidden
+	FROM	journalItems as ji INNER JOIN 
+		{databaseOwner}"Journal" as j ON j.JournalId = ji.JournalId INNER JOIN
+	{databaseOwner}"Journal_Types" as jt ON jt.JournalTypeId = j.JournalTypeId LEFT OUTER JOIN
+				{databaseOwner}"Journal_Data" as jd on jd.JournalId = j.JournalId LEFT OUTER JOIN
+				{databaseOwner}"Users" AS p ON j.ProfileId = p.UserID LEFT OUTER JOIN
+				{databaseOwner}"Users" AS a ON j.UserId = a.UserID
+	WHERE	((@IncludeAllItems = 0) AND (RowNumber BETWEEN @RowIndex AND @EndRow AND j.IsDeleted = @IsDeleted)) 
+			OR 
+			((@IncludeAllItems = 1) AND (RowNumber BETWEEN @RowIndex AND @EndRow))	
+	ORDER BY RowNumber ASC;
+GO
+
+/****************************************************************
+ * SPROC: Journal_ListForSummary 
+ ****************************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"Journal_ListForSummary"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"Journal_ListForSummary"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Journal_ListForSummary"
+	@PortalId int,
+	@ModuleId int,
+	@CurrentUserId int,
+	@RowIndex int,
+	@MaxRows int,
+	@IncludeAllItems int = 0,
+	@IsDeleted int = 0	
+	AS
+	IF @RowIndex = 0
+	BEGIN
+		SET @RowIndex = 1
+	END
+	DECLARE @EndRow int
+	SET @EndRow = @RowIndex + @MaxRows - 1;
+	DECLARE @j TABLE(id int IDENTITY, journalid int, datecreated timestamp)
+	IF EXISTS(SELECT * from {databaseOwner}"Journal_TypeFilters" WHERE ModuleId = @ModuleId)
+	INSERT INTO @j 
+		SELECT j.journalid, jt.datecreated from (
+			SELECT DISTINCT js.JournalId from {databaseOwner}"Journal" as j
+				INNER JOIN {databaseOwner}"Journal_Security" as js ON js.JournalId = j.JournalId
+				INNER JOIN {databaseOwner}"Journal_User_Permissions"(@PortalId,@CurrentUserId ,1) as t ON t.seckey = js.SecurityKey
+				WHERE j.PortalId = @PortalId
+			) as j INNER JOIN {databaseOwner}"Journal" jt ON jt.JournalId = j.JournalId AND jt.PortalId = @PortalId
+			INNER JOIN {databaseOwner}"Journal_TypeFilters" as jf ON jf.JournalTypeId = jt.JournalTypeId AND jf.ModuleId = @ModuleId
+			ORDER BY jt.DateCreated DESC, jt.JournalId DESC;
+	ELSE
+	INSERT INTO @j 
+		SELECT j.journalid, jt.datecreated from (
+			SELECT DISTINCT js.JournalId from {databaseOwner}"Journal" as j
+				INNER JOIN {databaseOwner}"Journal_Security" as js ON js.JournalId = j.JournalId
+				INNER JOIN {databaseOwner}"Journal_User_Permissions"(@PortalId,@CurrentUserId ,1) as t ON t.seckey = js.SecurityKey
+				WHERE j.PortalId = @PortalId
+			) as j INNER JOIN {databaseOwner}"Journal" jt ON jt.JournalId = j.JournalId AND jt.PortalId = @PortalId
+			ORDER BY jt.DateCreated DESC, jt.JournalId DESC;
+	WITH journalItems  AS
+	(
+		SELECT	j.JournalId,
+				ROW_NUMBER() OVER (ORDER BY j.JournalId DESC) AS RowNumber
+		FROM	{databaseOwner}"Journal" as j INNER JOIN @j as jtmp ON jtmp.JournalId = j.JournalId
+		WHERE j.PortalId = @PortalId 
+        AND (((@IncludeAllItems = 0) AND (j.IsDeleted = @IsDeleted)) 
+		OR (@IncludeAllItems = 1))
+	)
+	SELECT	j.JournalId, j.JournalTypeId, j.Title, j.Summary, j.UserId, j.DateCreated, j.DateUpdated, j.PortalId,
+				j.ProfileId, j.GroupId, j.ObjectKey, j.AccessKey,
+				"JournalOwner" = '<entity><id>' + CAST(p.UserId as varchar(150)) + '</id><name><!"CDATA[' + p.DisplayName + '"]></name></entity>',
+				"JournalAuthor" = CASE WHEN COALESCE(a.UserId,-1) >0 THEN '<entity><id>' + CAST(a.UserId as varchar(150)) + '</id><name><!"CDATA[' + a.DisplayName + '"]></name></entity>' ELSE '' END,
+				"JournalOwnerId" = COALESCE(j.ProfileId,j.UserId),
+				 jt.Icon, jt.JournalType,
+				"Profile" = CASE WHEN j.ProfileId > 0 THEN '<entity><id>' + CAST(p.UserID as varchar(150)) + '</id><name><!"CDATA[' + p.DisplayName + '"]></name><vanity></vanity></entity>' ELSE '' END,
+				"SimilarCount" = (SELECT COUNT(JournalId) FROM {databaseOwner}Journal WHERE ContentItemId = j.ContentItemId AND JournalTypeId = j.JournalTypeId),
+				jd.JournalXML, j.ContentItemId, j.ItemData, RowNumber, j.IsDeleted, j.CommentsDisabled, j.CommentsHidden
+	FROM	journalItems as ji INNER JOIN 
+		{databaseOwner}"Journal" as j ON j.JournalId = ji.JournalId INNER JOIN
+	{databaseOwner}"Journal_Types" as jt ON jt.JournalTypeId = j.JournalTypeId LEFT OUTER JOIN
+				{databaseOwner}"Journal_Data" as jd on jd.JournalId = j.JournalId LEFT OUTER JOIN
+				{databaseOwner}"Users" AS p ON j.ProfileId = p.UserID LEFT OUTER JOIN
+				{databaseOwner}"Users" AS a ON j.UserId = a.UserID
+	WHERE	((@IncludeAllItems = 0) AND (RowNumber BETWEEN @RowIndex AND @EndRow AND j.IsDeleted = @IsDeleted)) 
+			OR 
+			((@IncludeAllItems = 1) AND (RowNumber BETWEEN @RowIndex AND @EndRow ))
+	ORDER BY RowNumber ASC;
+GO
+
+/*    Add scheduled task for the web server health checks   */
+/************************************************************/
+
+IF NOT EXISTS(SELECT ScheduleID FROM {databaseOwner}"Schedule" WHERE TypeFullName = 'DotNetNuke.Services.SystemHealth.WebServerMonitor, DotNetNuke')
+BEGIN
+	INSERT INTO {databaseOwner}"Schedule" ("TypeFullName", "TimeLapse", "TimeLapseMeasurement", "RetryTimeLapse", "RetryTimeLapseMeasurement", "RetainHistoryNum", "AttachToEvent", "CatchUpEnabled", "Enabled", "ObjectDependencies", "Servers", "CreatedByUserID", "CreatedOnDate", "LastModifiedByUserID", "LastModifiedOnDate", "FriendlyName") 
+	VALUES ('DotNetNuke.Services.SystemHealth.WebServerMonitor, DotNetNuke', 5, 'm', 10, 'm', 10, '', 0, 1, '', NULL, -1, NOW(), NULL, NOW(), N'Monitor Web Servers')
+END
+GO
+
+/****************************************************************
+ * SPROC: ReplaceServerOnSchedules 
+ ****************************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"ReplaceServerOnSchedules"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"ReplaceServerOnSchedules"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"ReplaceServerOnSchedules"
+    @oldServerName varchar(50),
+    @newServerName varchar(50)
+AS
+BEGIN
+
+    UPDATE {databaseOwner}"Schedule" SET Servers = REPLACE(Servers, @oldServerName, @newServerName) WHERE Servers LIKE '%' + @oldServerName + '%'
+END
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

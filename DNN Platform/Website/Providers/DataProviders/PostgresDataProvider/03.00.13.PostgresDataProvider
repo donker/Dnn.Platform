@@ -1,0 +1,209 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+ALTER TABLE {databaseOwner}Profile
+	DROP CONSTRAINT FK_Profile_Users
+GO
+ALTER TABLE {databaseOwner}UserRoles
+	DROP CONSTRAINT FK_UserRoles_Users
+GO
+ALTER TABLE {databaseOwner}UserPortals
+	DROP CONSTRAINT FK_UserPortals_Users
+GO
+ALTER TABLE {databaseOwner}UsersOnline
+	DROP CONSTRAINT FK_UsersOnline_Users
+GO
+ALTER TABLE {databaseOwner}Users
+	DROP CONSTRAINT PK_Users
+GO
+ALTER TABLE {databaseOwner}Users ADD CONSTRAINT
+	PK_Users PRIMARY KEY CLUSTERED 
+	(
+	UserID
+	) ON "PRIMARY"
+
+GO
+ALTER TABLE {databaseOwner}UsersOnline WITH NOCHECK ADD CONSTRAINT
+	FK_UsersOnline_Users FOREIGN KEY
+	(
+	UserID
+	) REFERENCES {databaseOwner}Users
+	(
+	UserID
+	) ON DELETE CASCADE
+	 NOT FOR REPLICATION
+
+GO
+ALTER TABLE {databaseOwner}UserPortals WITH NOCHECK ADD CONSTRAINT
+	FK_UserPortals_Users FOREIGN KEY
+	(
+	UserId
+	) REFERENCES {databaseOwner}Users
+	(
+	UserID
+	) ON DELETE CASCADE
+	 NOT FOR REPLICATION
+
+GO
+ALTER TABLE {databaseOwner}UserRoles WITH NOCHECK ADD CONSTRAINT
+	FK_UserRoles_Users FOREIGN KEY
+	(
+	UserID
+	) REFERENCES {databaseOwner}Users
+	(
+	UserID
+	) ON DELETE CASCADE
+	 NOT FOR REPLICATION
+
+GO
+ALTER TABLE {databaseOwner}Profile WITH NOCHECK ADD CONSTRAINT
+	FK_Profile_Users FOREIGN KEY
+	(
+	UserId
+	) REFERENCES {databaseOwner}Users
+	(
+	UserID
+	) ON DELETE CASCADE
+	 NOT FOR REPLICATION
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetSearchItems
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSearchItems
+
+@PortalId int,
+@TabId int,
+@ModuleId int
+
+AS
+
+SELECT si.*,
+       'AuthorName' = u.FirstName + ' ' + u.LastName,
+       t.TabId
+FROM   {databaseOwner}SearchItem si
+	LEFT OUTER JOIN {databaseOwner}Users u ON si.Author = u.UserID
+	INNER JOIN {databaseOwner}Modules m ON si.ModuleId = m.ModuleID 
+	INNER JOIN {databaseOwner}TabModules tm ON m.ModuleId = tm.ModuleID 
+	INNER JOIN {databaseOwner}Tabs t ON tm.TabID = t.TabID
+	INNER JOIN {databaseOwner}Portals p ON t.PortalID = p.PortalID
+WHERE (p.PortalId = @PortalId or @PortalId is null)
+	AND   (t.TabId = @TabId or @TabId is null)
+	AND   (m.ModuleId = @ModuleId or @ModuleId is null)
+ORDER BY PubDate DESC
+GO
+
+UPDATE {databaseOwner}DesktopModules set BusinessControllerClass='DotNetNuke.Modules.Images.ImageController, DotNetNuke.Modules.Images'
+WHERE FriendlyName = 'bytea'
+
+GO
+
+ALTER TABLE {databaseOwner}Users ADD
+	Email varchar(256) NULL
+GO
+
+UPDATE {databaseOwner}Users
+SET Email = dbo.aspnet_Membership.Email
+FROM dbo.aspnet_Membership
+INNER JOIN dbo.aspnet_Users on dbo.aspnet_Membership.UserId = dbo.aspnet_Users.UserId
+WHERE {databaseOwner}Users.Username = dbo.aspnet_Users.Username
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}AddUser
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddUser
+
+@PortalID	int,
+@Username	varchar(100),
+@FirstName	varchar(50),
+@LastName	varchar(50),
+@AffiliateId    int,
+@IsSuperUser    boolean,
+@Email          varchar(256)
+
+as
+
+declare @UserID int
+
+select @UserID = UserID
+from   Users
+where  Username = @Username
+
+if @UserID is null
+begin
+  insert into Users (
+    Username,
+    FirstName, 
+    LastName, 
+    AffiliateId,
+    IsSuperUser,
+    Email
+  )
+  values (
+    @Username,
+    @FirstName, 
+    @LastName, 
+    @AffiliateId,
+    @IsSuperUser,
+    @Email
+  )
+
+  select @UserID = lastval()
+end
+
+if @IsSuperUser = 0
+begin
+  if not exists ( select 1 from UserPortals where UserID = @UserID and PortalID = @PortalID )
+  begin
+    insert into UserPortals (
+      UserID,
+      PortalID
+    )
+    values (
+      @UserID,
+      @PortalID
+    )
+  end
+end
+
+select @UserID
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}UpdateUser
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateUser
+
+@UserId         int,
+@FirstName	varchar(50),
+@LastName	varchar(50),
+@Email          varchar(256)
+
+as
+
+update Users
+set    FirstName = @FirstName,
+       LastName	 = @LastName,
+       Email = @Email
+where  UserId = @UserId
+
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

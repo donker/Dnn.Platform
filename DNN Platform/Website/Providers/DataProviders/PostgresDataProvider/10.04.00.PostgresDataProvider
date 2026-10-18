@@ -1,0 +1,54 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+
+-- Migrate Portal-level PageHeadText to PageHeaderTag_Default setting
+INSERT INTO {databaseOwner}"PortalSettings" 
+    (PortalID, SettingName, SettingValue, CreatedByUserID, CreatedOnDate, LastModifiedByUserID, LastModifiedOnDate, CultureCode)
+SELECT ps.PortalID, 'PageHeaderTag_Default', ps.SettingValue, ps.CreatedByUserID, NOW(), ps.LastModifiedByUserID, NOW(), ps.CultureCode
+FROM {databaseOwner}"PortalSettings"  ps
+WHERE ps.SettingName = 'PageHeadText'
+  AND COALESCE(ps.SettingValue, '') NOT IN ('', 'false')
+  AND NOT EXISTS (
+      SELECT 1
+      FROM {databaseOwner}"PortalSettings"  psExisting
+      WHERE psExisting.PortalID = ps.PortalID
+        AND COALESCE(psExisting.CultureCode, '') = COALESCE(ps.CultureCode, '')
+        AND psExisting.SettingName = 'PageHeaderTag_Default');
+GO
+
+-- Delete legacy PageHeadText records after migration
+DELETE FROM {databaseOwner}"PortalSettings"
+WHERE SettingName = 'PageHeadText'
+GO
+
+-- Migrate Tab-level PageHeadText to TabSettings
+INSERT INTO {databaseOwner}"TabSettings"
+    (TabID, SettingName, SettingValue, CreatedByUserID, CreatedOnDate, LastModifiedByUserID, LastModifiedOnDate)
+SELECT t.TabID, 'PageHeaderTag_Default', t.PageHeadText, t.CreatedByUserID, NOW(), t.LastModifiedByUserID, NOW()
+FROM {databaseOwner}"Tabs" t
+WHERE COALESCE(t.PageHeadText, '') <> ''
+  AND NOT EXISTS (
+      SELECT 1
+      FROM {databaseOwner}"TabSettings" tsExisting
+      WHERE tsExisting.TabID = t.TabID
+        AND tsExisting.SettingName = 'PageHeaderTag_Default');
+GO
+
+-- Clear legacy PageHeadText column after migration
+UPDATE {databaseOwner}"Tabs"
+SET PageHeadText = NULL
+WHERE COALESCE(PageHeadText, '') <> '';
+GO

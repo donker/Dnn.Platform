@@ -1,0 +1,499 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+
+/************************************************************/
+/*****              Start MemberRole Fix                *****/
+/************************************************************/
+
+-- This query will update the CreateDate on the aspnet_Membership table
+-----------------------------------------------------------------------
+UPDATE aspnet_Membership
+SET CreateDate = UP.CreatedDate
+from Users U, UserPortals UP, aspnet_Membership aM, aspnet_Users aU
+where aU.UserName = U.UserName
+and aM.UserId = aU.UserId
+and U.UserId = UP.UserId
+and UP.CreatedDate IS NOT NULL
+
+-- This query will update the LastLoginDate on the aspnet_Membership table
+--------------------------------------------------------------------------
+UPDATE aspnet_Membership
+SET LastLoginDate = UP.LastLoginDate
+from Users U, UserPortals UP, aspnet_Membership aM, aspnet_Users aU
+where aU.UserName = U.UserName
+and aM.UserId = aU.UserId
+and U.UserId = UP.UserId
+and UP.LastLoginDate IS NOT NULL
+
+-- This query will update the LastPasswordDate on the aspnet_Membership table
+-----------------------------------------------------------------------------
+UPDATE aspnet_Membership
+SET LastPasswordChangedDate = P.CreatedDate
+from Users U, Profile P, aspnet_Membership aM, aspnet_Users aU
+where aU.UserName = U.UserName
+and aM.UserId = aU.UserId
+and U.UserId = P.UserId
+and P.CreatedDate IS NOT NULL
+
+/************************************************************/
+/*****              End MemberRole Fix                  *****/
+/************************************************************/
+
+ALTER TABLE {databaseOwner}Users
+	DROP COLUMN Street, City, Region, PostalCode, Country, Password, Email, Unit, Telephone
+GO
+
+ALTER TABLE {databaseOwner}UserPortals
+	DROP COLUMN Authorized, CreatedDate, LastLoginDate
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}AddUser
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddUser
+
+@PortalID	int,
+@Username	varchar(100),
+@FirstName	varchar(50),
+@LastName	varchar(50),
+@AffiliateId    int
+
+as
+
+declare @UserID int
+
+select @UserID = UserID
+from   Users
+where  Username = @Username
+
+if @UserID is null
+begin
+  insert into Users (
+    Username,
+    FirstName, 
+    LastName, 
+    AffiliateId
+  )
+  values (
+    @Username,
+    @FirstName, 
+    @LastName, 
+    @AffiliateId
+  )
+
+  select @UserID = lastval()
+end
+
+if not exists ( select 1 from UserPortals where UserID = @UserID and PortalID = @PortalID )
+begin
+  insert into UserPortals (
+    UserID,
+    PortalID
+  )
+  values (
+    @UserID,
+    @PortalID
+  )
+end
+
+select @UserID
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetRoleMembership
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetUser
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetUser
+
+@PortalId int,
+@UserId int
+
+as
+
+select Users.UserId,
+       UserPortals.PortalId,
+       Users.Username,
+       'FullName' = Users.FirstName + ' ' + Users.LastName,
+       Users.FirstName,
+       Users.LastName,
+       Users.IsSuperUser
+from Users
+left outer join {databaseOwner}UserPortals On Users.UserId = UserPortals.UserId
+where  Users.UserId = @UserId
+and    (UserPortals.PortalId = @PortalId or Users.IsSuperUser = 1)
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetUserByUsername
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetUserByUsername
+
+@PortalId int,
+@Username varchar(100)
+
+as
+ 
+select Users.UserId,
+       UserPortals.PortalID,
+       Users.Username,
+       'FullName' = Users.FirstName + ' ' + Users.LastName,
+       Users.FirstName,
+       Users.LastName,
+       Users.IsSuperUser
+from Users
+left outer join {databaseOwner}UserPortals On Users.UserId = UserPortals.UserId
+where  username = @Username
+and    (UserPortals.PortalId = @PortalId or Users.IsSuperUser = 1 or @PortalId is null)
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}UpdateUser
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateUser
+
+@UserId         int,
+@FirstName	varchar(50),
+@LastName	varchar(50)
+
+as
+
+update Users
+set    FirstName = @FirstName,
+       LastName	 = @LastName
+where  UserId = @UserId
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetUserRole
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetUserRole
+
+@PortalId int, 
+@UserId int, 
+@RoleId int
+
+as
+
+select	r.*, 
+        ur.UserRoleID, 
+        ur.UserID, 
+        ur.ExpiryDate, 
+        ur.IsTrialUsed
+from	{databaseOwner}UserRoles ur
+inner join {databaseOwner}UserPortals up on ur.UserId = up.UserId
+inner join {databaseOwner}Roles r on r.RoleID = ur.RoleID
+where   up.UserId = @UserId
+and     up.PortalId = @PortalId
+and     ur.RoleId = @RoleId
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetPortals
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPortals
+
+as
+
+select P.*,
+       'Users' = ( select count(*) from {databaseOwner}UserPortals where UserPortals.PortalId = P.PortalId )
+from {databaseOwner}Portals P
+order by P.PortalName
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetUsers
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetUsers
+
+@PortalId int
+
+as
+
+select Users.*
+from Users 
+left join {databaseOwner}UserPortals on Users.UserId = UserPortals.UserId
+where ( UserPortals.PortalId = @PortalId or @PortalId is null )
+order by Users.FirstName + ' ' + Users.LastName   
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetPortal
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPortal
+
+@PortalId  int
+
+as
+
+select P.*,
+       'SuperUserId' = ( select UserId from Users where IsSuperUser = 1 ),
+       'SuperTabId' = ( select TabId from Tabs where PortalId is null and ParentId is null ),
+       'AdministratorRoleName' = ( select RoleName from {databaseOwner}Roles where RoleId = P.AdministratorRoleID ),
+       'RegisteredRoleName' = ( select RoleName from {databaseOwner}Roles where RoleId = P.RegisteredRoleID )
+from Portals P
+where  PortalId = @PortalId
+
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}AddModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddModule
+    
+@TabId                         int,
+@ModuleDefId                   int,
+@ModuleOrder                   int,
+@PaneName                      varchar(50),
+@ModuleTitle                   varchar(256),
+@CacheTime                     int,
+@Alignment                     varchar(10),
+@Color                         varchar(20),
+@Border                        varchar(1),
+@IconFile                      varchar(100),
+@AllTabs                       boolean,
+@ShowTitle                     boolean,
+@Personalize                   int,
+@Header                        text,
+@Footer                        text,
+@StartDate                     timestamp,
+@EndDate                       timestamp,
+@InheritViewPermissions		   boolean
+as
+
+insert into {databaseOwner}Modules ( 
+  TabId,
+  ModuleDefId,
+  ModuleOrder,
+  PaneName,
+  ModuleTitle,
+  CacheTime,
+  Alignment,
+  Color,
+  Border,
+  IconFile,
+  AllTabs,
+  ShowTitle,
+  Personalize,
+  IsDeleted,
+  Header,
+  Footer, 
+  StartDate,
+  EndDate,
+  InheritViewPermissions
+)
+values (
+  @TabId,
+  @ModuleDefId,
+  @ModuleOrder,
+  @PaneName,
+  @ModuleTitle,
+  @CacheTime,
+  @Alignment,
+  @Color,
+  @Border,
+  @IconFile,
+  @AllTabs,
+  @ShowTitle,
+  @Personalize,
+  0,
+  @Header,
+  @Footer, 
+  @StartDate,
+  @EndDate,
+  @InheritViewPermissions
+)
+
+select lastval()
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}AddTab
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddTab
+
+@PortalId           int,
+@TabName            varchar(50),
+@IsVisible          boolean,
+@DisableLink        boolean,
+@ParentId           int,
+@IconFile           varchar(100),
+@Title              varchar(200),
+@Description        varchar(500),
+@KeyWords           varchar(500),
+@Url                varchar(255)
+
+as
+
+insert into {databaseOwner}Tabs (
+    PortalId,
+    TabName,
+    IsVisible,
+    DisableLink,
+    ParentId,
+    IconFile,
+    Title,
+    Description,
+    KeyWords,
+    IsDeleted,
+    Url
+)
+values (
+    @PortalId,
+    @TabName,
+    @IsVisible,
+    @DisableLink,
+    @ParentId,
+    @IconFile,
+    @Title,
+    @Description,
+    @KeyWords,
+    0,
+    @Url
+)
+
+select lastval()
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetAuthRoles
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetModule
+
+@ModuleId int
+
+as
+
+select	M.*
+from	{databaseOwner}Modules M
+where	M.ModuleId = @ModuleId
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}UpdateModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateModule
+
+@ModuleId            int,
+@ModuleOrder         int,
+@ModuleTitle         varchar(256),
+@Alignment           varchar(10),
+@Color               varchar(20),
+@Border              varchar(1),
+@IconFile            varchar(100),
+@CacheTime           int,
+@TabId               int,
+@AllTabs             boolean, 
+@ShowTitle           boolean,
+@Personalize         int,
+@IsDeleted           boolean,
+@Header              text,
+@Footer              text,
+@StartDate           timestamp,
+@EndDate             timestamp,
+@InheritViewPermissions	boolean
+
+as
+
+update {databaseOwner}Modules
+set    ModuleOrder = @ModuleOrder,
+       ModuleTitle = @ModuleTitle,
+       CacheTime   = @CacheTime,
+       Alignment = @Alignment,
+       Color = @Color,
+       Border = @Border,
+       IconFile = @IconFile,
+       TabId = @TabId,
+       AllTabs = @AllTabs,
+       ShowTitle = @ShowTitle,
+       Personalize = @Personalize,
+       IsDeleted = @IsDeleted,
+       Header = @Header,
+       Footer = @Footer, 
+       StartDate = @StartDate,
+       EndDate = @EndDate,
+	   InheritViewPermissions = @InheritViewPermissions
+where  ModuleId = @ModuleId
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}UpdateTab
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateTab
+
+@TabId              int,
+@TabName            varchar(50),
+@IsVisible          boolean,
+@DisableLink        boolean,
+@ParentId           int,
+@IconFile           varchar(100),
+@Title              varchar(200),
+@Description        varchar(500),
+@KeyWords           varchar(500),
+@IsDeleted          boolean,
+@Url                varchar(255)
+
+as
+
+update {databaseOwner}Tabs
+set    TabName            = @TabName,
+       IsVisible          = @IsVisible,
+       DisableLink        = @DisableLink,
+       ParentId           = @ParentId,
+       IconFile           = @IconFile,
+       Title              = @Title,
+       Description        = @Description,
+       KeyWords           = @KeyWords,
+       IsDeleted          = @IsDeleted,
+       Url                = @Url
+where  TabId = @TabId
+
+GO
+
+-- If controls does not exists, insert it again
+if not exists(select * from {databaseOwner}modulecontrols where controlkey='Access Denied' and moduleDefID is null)
+begin
+	insert into {databaseOwner}ModuleControls(ModuleDefID,ControlKey,ControlTitle,ControlSrc,IconFile,ControlType,ViewOrder,HelpUrl)
+		values(null,'Access Denied','Access Denied','Admin/Security/AccessDenied.ascx',null,-1,null,null)		
+end
+-- Remove unused control
+if exists(select * from {databaseOwner}modulecontrols where controlkey='Edit Access Denied' and moduleDefID is null)
+begin
+	delete from {databaseOwner}ModuleControls where controlkey='Edit Access Denied' and moduleDefID is null
+end
+
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

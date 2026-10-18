@@ -1,0 +1,497 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetUsersBasicSearch"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetUsersBasicSearch"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUsersBasicSearch"
+(
+	@PortalID int,					-- portal
+	@PageSize int,					-- page size
+	@PageIndex int,					-- 0 based page index
+	@SortBy varchar(100),			-- sort field
+	@SortAscending boolean,				-- sort flag indicating whether sort is asc or desc
+	@PropertyName varchar(256),    -- property to filter by (username, diaplayname, email)
+	@PropertyValue varchar(256)	-- value of property
+)
+AS
+	-- Set up Top XX
+	DECLARE @topSql varchar(20)
+	SET @topSql = CONVERT(varchar(20), @PageSize)
+
+	--Set up Count
+	DECLARE @minRowNumberSql varchar(20)
+	SET @minRowNumberSql =  CONVERT(varchar(20), ((@PageIndex * @PageSize) + 1))
+
+	-- Set up Sort
+	DECLARE @sortSql varchar(1000)
+	SET @sortSql = {databaseOwner}GetSortSql(@SortBy, @SortAscending, 'UserID')
+
+	-- Setup Pivot Field List
+	DECLARE @pivotSql text
+	SELECT @pivotSql = {databaseOwner}GetProfileFieldSql(@PortalID, '')
+
+	-- Setup FieldName Field List for temporary table
+	DECLARE @fieldNames text
+	SELECT @fieldNames = {databaseOwner}GetProfileFieldSql(@PortalID, ' text')
+
+	DECLARE @sql text
+	SELECT @sql=
+				'
+					DECLARE @pivotedUsers TABLE
+					(
+						RowNumber int,
+						UserID int,
+						PortalID int,
+						Username varchar(100),
+						Email varchar(256),
+						DisplayName varchar(128),
+						IsSuperUser boolean,
+						IsDeleted boolean,
+						AffiliateID int,
+						UpdatePassword boolean,
+						Authorised boolean,
+						' + @fieldNames + '
+					);
+
+					WITH TempUsers
+					AS
+					(
+						SELECT TOP ' + @topSql + ' * FROM (
+							SELECT
+								ROW_NUMBER() OVER(' + @sortSql + ') AS RowNumber,
+								U.UserID,
+								U.PortalID,
+								U.Username,
+								U.Email,
+								U.DisplayName,
+								U.IsSuperUser,
+								U.IsDeleted,
+								U.AffiliateID,
+								U.UpdatePassword,
+								U.Authorised
+								FROM {databaseOwner}vw_Users AS U
+							WHERE (U.PortalID = ' + CONVERT(varchar(20), @PortalID) + ' OR U.PortalID Is NULL )
+								AND ((U.' + @PropertyName + ' LIKE N''' + @PropertyValue + '%'')
+									OR (U.' + @PropertyName + ' LIKE N''% ' + @PropertyValue + '%''))
+								AND U.IsDeleted = 0
+						) AS U
+						WHERE RowNumber >= ' + @minRowNumberSql + '
+					),
+					TempUsersWithProfile
+					AS
+					(
+						SELECT
+							U.UserID,
+							U.PortalID,
+							U.Username,
+							U.Email,
+							U.DisplayName,
+							U.IsSuperUser,
+							U.IsDeleted,
+							U.AffiliateID,
+							U.UpdatePassword,
+							U.Authorised,
+							P.PropertyName,
+							P.PropertyValue
+						FROM TempUsers U
+							INNER JOIN {databaseOwner}vw_Profile P ON P.UserID = U.UserID
+					)
+				    SELECT  * FROM (
+					    SELECT  * FROM TempUsersWithProfile
+					    PIVOT
+					    (
+						    MAX(PropertyValue) for PropertyName in (' + @pivotSql + ')
+					    ) as pivotTable
+                    ) T
+					' + @sortSql
+	EXEC(@sql)
+
+GO
+
+/* DNN-5740: replace split flag if it included in property value. */
+/*************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetAvailableUsersForIndex"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetAvailableUsersForIndex"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetAvailableUsersForIndex"
+    @PortalId INT ,
+    @StartDate timestamp ,
+    @startUserId INT = 0,
+    @numberOfUsers INT = 500
+AS
+    BEGIN
+		DECLARE @PivotSql text
+
+		SELECT @PivotSql = COALESCE(@PivotSql + ',','') + '"' + PropertyName + '"'
+		 FROM {databaseOwner}"ProfilePropertyDefinition" pd
+		 INNER JOIN {databaseOwner}"Lists" l ON ListName = 'DataType' AND SystemList = 1 AND Value IN ( 'Text', 'RichText' ) AND l.EntryID = pd.DataType
+		 WHERE COALESCE(pd.PortalID, -1) = COALESCE(@PortalId, -1)
+		   AND Deleted = 0
+		ORDER BY ViewOrder
+
+		DECLARE @Sql text
+
+		SELECT @Sql = '
+        WITH    ValidDataType
+                  AS ( SELECT   EntryID
+                       FROM     {databaseOwner}"Lists"
+                       WHERE    ListName = ''DataType''
+                                AND SystemList = 1
+                                AND Value IN ( ''Text'', ''RichText'' )
+                     ),
+                  ValidUsers AS
+                  (
+                                      SELECT UserId FROM ( SELECT   UserId, ROW_NUMBER() OVER(ORDER BY UserId ASC) AS rownumber
+                         FROM ( SELECT DISTINCT
+                                            ( u.UserID )
+                                  FROM      {databaseOwner}"Users" u
+                                            INNER JOIN {databaseOwner}"UserPortals" up ON up.UserId = u.UserID
+                                            INNER JOIN {databaseOwner}"vw_Profile" p ON p.UserID = u.UserID
+                                            INNER JOIN {databaseOwner}"ProfilePropertyDefinition" pd ON pd.PropertyDefinitionID = p.PropertyDefinitionID AND pd.Visible = 1 AND pd.PortalID = @PortalId
+                                            INNER JOIN ValidDataType dt ON dt.EntryID = pd.DataType
+                                  WHERE     (up.PortalId = @PortalId OR up.PortalId IS NULL)
+                                            AND (u.LastModifiedOnDate > @StartDate OR (p.LastUpdatedDate IS NOT NULL AND (p.LastUpdatedDate > @StartDate OR pd.LastModifiedOnDate > @StartDate)))
+                                            AND ((p.PropertyValue IS NOT NULL AND p.PropertyValue <> '''') OR u.LastModifiedOnDate > @StartDate OR p.LastUpdatedDate IS NULL OR p.LastUpdatedDate > @StartDate)
+                                ) AS T WHERE UserID > @startUserId) AS T
+                                WHERE rownumber <= @numberOfUsers
+                     )
+
+		SELECT * FROM (
+        SELECT u.UserID ,
+               u.DisplayName,
+               u.LastModifiedOnDate,
+			   u.Username,
+			   u.IsSuperUser,
+			   u.Email,
+			   u.CreatedOnDate,
+			   p.PropertyName,
+			   REPLACE(p.PropertyValue, ''$$$'', ''"$""$""$"'') + ''$$$'' +
+			   CAST(CASE WHEN (p.Visibility IS NULL) THEN 0 ELSE p.Visibility END AS VARCHAR(10)) + ''$$$'' +
+			   p.ExtendedVisibility + ''$$$'' +
+			   CONVERT(VARCHAR(20), CASE WHEN u.LastModifiedOnDate > p.LastUpdatedDate OR p.LastUpdatedDate IS NULL THEN u.LastModifiedOnDate ELSE p.LastUpdatedDate END, 20) AS "PropertyValue"
+		FROM
+			{databaseOwner}"Users" u
+			INNER JOIN ValidUsers vu on vu.UserId = u.UserID
+			INNER JOIN {databaseOwner}"vw_Profile" p ON p.UserID = u.UserID
+			INNER JOIN {databaseOwner}"ProfilePropertyDefinition" pd ON pd.PropertyDefinitionID = p.PropertyDefinitionID AND pd.Visible = 1 AND pd.PortalID = @PortalID
+			INNER JOIN ValidDataType dt ON dt.EntryID = pd.DataType) AS T
+		PIVOT (MAX(PropertyValue) for PropertyName in (' + @PivotSql + ')) AS T
+		ORDER BY UserId
+		'
+		EXECUTE sp_executesql @Sql,
+                              N'@PortalId INT ,
+                                @StartDate timestamp ,
+                                @startUserId INT,
+                                @numberOfUsers INT',
+                              @PortalId, @StartDate, @startUserId, @numberOfUsers
+    END
+GO
+
+/* DNN-6233: Auto Complete Control for Profile Properties */
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}SearchProfilePropertyValues') AND type in (N'P', N'PC'))
+DROP FUNCTION IF EXISTS {databaseOwner}SearchProfilePropertyValues
+GO
+
+GO
+
+GO
+CREATE OR REPLACE FUNCTION {databaseOwner}SearchProfilePropertyValues
+ @PortalId INT,
+ @PropertyName varchar(50),
+ @SearchString varchar(100)
+AS
+SELECT DISTINCT
+ up.PropertyValue
+FROM
+ {databaseOwner}UserProfile up
+ INNER JOIN {databaseOwner}ProfilePropertyDefinition ppd ON ppd.PropertyDefinitionID = up.PropertyDefinitionID
+WHERE
+ ppd.PortalID = @PortalId
+ AND ppd.PropertyName = @PropertyName
+ AND up.PropertyValue LIKE '%' + @SearchString + '%'
+ AND up.PropertyValue IS NOT NULL
+ORDER BY
+ up.PropertyValue
+GO
+
+IF NOT EXISTS(SELECT * FROM {databaseOwner}"Lists" WHERE "ListName"='DataType' AND "Value"='AutoComplete');
+INSERT INTO {databaseOwner}"Lists"
+        ("ListName", "Value", "Text", "ParentID", "Level", "SortOrder", "DefinitionID", "Description", "PortalID", "SystemList", "CreatedByUserID", "CreatedOnDate", "LastModifiedByUserID", "LastModifiedOnDate")
+ VALUES (N'DataType', N'AutoComplete', N'DotNetNuke.UI.WebControls.AutoCompleteControl, DotNetNuke', 0, 0, 0, -1, NULL, -1, 1, NULL, NULL, NULL, NULL)
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = to_regclass(N'{databaseOwner}"JavaScriptLibraries"') AND name = 'Version' AND max_length = 100)
+	BEGIN
+		ALTER TABLE {databaseOwner}"JavaScriptLibraries"
+			ALTER COLUMN "Version" "nvarchar"(50) NOT NULL;
+	END
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"SaveJavaScriptLibrary"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"SaveJavaScriptLibrary"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"SaveJavaScriptLibrary"
+	@JavaScriptLibraryID INT,
+	@PackageID INT,
+	@LibraryName varchar(200),
+	@Version varchar(50),
+	@FileName varchar(100),
+	@ObjectName varchar(100),
+	@PreferredScriptLocation int,
+	@CDNPath varchar(250)
+AS
+
+	IF EXISTS (SELECT JavaScriptLibraryID FROM JavaScriptLibraries WHERE JavaScriptLibraryID = @JavaScriptLibraryID)
+		BEGIN
+			UPDATE {databaseOwner}"JavaScriptLibraries"
+			   SET "PackageID" = @PackageID,
+					"LibraryName" = @LibraryName,
+					"Version" = @Version,
+					"FileName" = @FileName,
+					"ObjectName" = @ObjectName,
+					"PreferredScriptLocation" = @PreferredScriptLocation,
+					"CDNPath" = @CDNPath
+			 WHERE JavaScriptLibraryID = @JavaScriptLibraryID
+	 	END
+	ELSE
+		BEGIN
+			INSERT INTO {databaseOwner}"JavaScriptLibraries" (
+				"PackageID",
+				"LibraryName",
+				"Version",
+				"FileName",
+				"ObjectName",
+				"PreferredScriptLocation",
+				"CDNPath"
+			)
+			VALUES (
+				@PackageID,
+				@LibraryName,
+				@Version,
+				@FileName,
+				@ObjectName,
+				@PreferredScriptLocation,
+				@CDNPath
+			)
+			SET @JavaScriptLibraryID = (SELECT @@IDENTITY)
+		END
+
+	SELECT @JavaScriptLibraryID
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"SavePackageDependency"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"SavePackageDependency"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"SavePackageDependency"
+	@PackageDependencyID INT,
+	@PackageID INT,
+	@PackageName varchar(128),
+	@Version varchar(50)
+AS
+	IF EXISTS (SELECT PackageDependencyID FROM PackageDependencies WHERE PackageID = @PackageID AND PackageName = @PackageName AND Version = @Version)
+		BEGIN
+			UPDATE {databaseOwner}"PackageDependencies"
+			   SET "PackageID" = @PackageID,
+					"PackageName" = @PackageName,
+					"Version" = @Version
+			 WHERE PackageDependencyID = @PackageDependencyID
+		END
+	ELSE
+		BEGIN
+			INSERT INTO {databaseOwner}"PackageDependencies" (
+				"PackageID",
+				"PackageName",
+				"Version"
+			)
+			VALUES (
+				@PackageID,
+				@PackageName,
+				@Version
+			)
+			SET @PackageDependencyID = (SELECT @@IDENTITY)
+		END
+
+	SELECT @PackageDependencyID
+GO
+
+/***** DNN-6099: always remove user roles in current portal. *****/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"RemoveUser"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}RemoveUser
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"RemoveUser"
+	@UserID		int,
+	@PortalID   int
+AS
+	IF @PortalID IS NULL
+		BEGIN
+			-- Delete SuperUser
+			DELETE FROM {databaseOwner}Users
+				WHERE  UserId = @UserID
+		END
+	ELSE
+		BEGIN
+			-- Remove User from Portal
+			DELETE FROM {databaseOwner}UserPortals
+				WHERE  UserId = @UserID
+                 AND PortalId = @PortalID
+			IF NOT EXISTS (SELECT 1 FROM {databaseOwner}UserPortals WHERE  UserId = @UserID)
+				-- Delete User (but not if SuperUser)
+				BEGIN
+					DELETE FROM {databaseOwner}Users
+						WHERE  UserId = @UserID
+							AND IsSuperUser = 0
+					DELETE FROM {databaseOwner}UserRoles
+						WHERE  UserID = @UserID
+				END
+			ELSE
+				BEGIN
+					DELETE ur FROM {databaseOwner}UserRoles ur
+						INNER JOIN {databaseOwner}Roles r ON r.RoleID = ur.RoleID
+						WHERE  UserID = @UserID AND r.PortalID = @PortalID
+				END
+		END
+GO
+
+-- DNN6390:
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetRolesBasicSearch"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"GetRolesBasicSearch"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetRolesBasicSearch"
+    @PortalID           Int,                    -- might be null for all portals
+    @PageIndex          Int,                    -- page number starting at 0
+    @PageSize           Int,                    -- number of items per page
+    @FilterBy           varchar(100)           -- pattern for role name, do not use preceding or trailing wildcards
+AS
+BEGIN
+    IF COALESCE(@FilterBy, '') <> '' BEGIN
+        IF Substring(@FilterBy, 1, 1) = '%'
+            SET @FilterBy = Substring(@FilterBy, 2, LENGTH(@FilterBy) - 1)
+        IF Substring(@FilterBy, LENGTH(@FilterBy), 1) = '%'
+            SET @FilterBy = Substring(@FilterBy, 1, LENGTH(@FilterBy) - 1)
+     END;
+
+	IF COALESCE(@PageIndex,-1) >= 0 AND COALESCE(@PageSize, 0) > 0 AND COALESCE(@PageSize, 0) < Cast(0x7fffffff AS Int)
+		WITH OrderedRoles AS (
+			SELECT RoleID, PortalID, RoleName, "Description", ServiceFee, BillingFrequency, TrialPeriod, TrialFrequency, BillingPeriod, TrialFee,
+				   IsPublic, AutoAssignment, RoleGroupID, RSVPCode, {databaseOwner}FilePath(IconFile) AS IconFile, Status, SecurityMode,
+				   CreatedByUserID,CreatedOnDate,LastModifiedByUserID,LastModifiedOnDate,
+				   ROW_NUMBER() OVER (ORDER BY RoleName ASC, PortalID DESC) AS RowNum
+			 FROM {databaseOwner}"Roles"
+			 WHERE (RoleName LIKE '%' + @FilterBy + '%' OR COALESCE(@FilterBy,'') = '')
+			   AND (PortalID = @PortalID OR COALESCE(@PortalID, -1)  = -1)
+			   AND (RoleId  >= 0) -- DNN-4288: ignore virtual roles
+			)
+		SELECT * FROM OrderedRoles WHERE RowNum >= {databaseOwner}PageLowerBound(@PageIndex, @Pagesize)
+									 AND RowNum <= {databaseOwner}PageUpperBound(@PageIndex, @Pagesize) ORDER BY RowNum
+		 OPTION (OPTIMIZE FOR (@PortalId UNKNOWN));
+	ELSE -- no paging
+        SELECT RoleID, PortalID, RoleName, "Description", ServiceFee, BillingFrequency, TrialPeriod, TrialFrequency, BillingPeriod, TrialFee,
+               IsPublic, AutoAssignment, RoleGroupID, RSVPCode, {databaseOwner}FilePath(IconFile) AS IconFile, Status, SecurityMode,
+               CreatedByUserID,CreatedOnDate,LastModifiedByUserID,LastModifiedOnDate,
+               ROW_NUMBER() OVER (ORDER BY RoleName ASC, PortalID DESC) AS RowNum
+         FROM {databaseOwner}"Roles"
+         WHERE (RoleName LIKE '%' + @FilterBy + '%' OR COALESCE(@FilterBy,'') = '')
+           AND (PortalID = @PortalID OR COALESCE(@PortalID, -1)  = -1)
+           AND (RoleId  >= 0) -- DNN-4288: ignore virtual roles
+		 OPTION (OPTIMIZE FOR (@PortalId UNKNOWN))
+END
+GO
+
+
+-- ---------------------------------------------------------
+-- Fix for DNN-6636 Sitemap : Shows 404 Page in the Sitemap
+-- ---------------------------------------------------------
+UPDATE {databaseOwner}"Tabs"
+SET SiteMapPriority = 0
+WHERE TabId IN (SELECT Custom404TabId FROM {databaseOwner}"PortalLocalization") OR
+      TabId IN (SELECT Custom500TabId FROM {databaseOwner}"PortalLocalization")
+GO
+
+
+-- ---------------------------------------------------------
+-- DNN-6702: fix an issue with shared modules in Site Groups
+-- ---------------------------------------------------------
+IF EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_ModulePermission' AND object_id = to_regclass('ModulePermission'))
+	ALTER TABLE	{databaseOwner}"ModulePermission" DROP CONSTRAINT "IX_ModulePermission" 
+GO
+
+IF EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_ModulePermission_Portals' AND object_id = to_regclass('ModulePermission'))
+	DROP INDEX "IX_ModulePermission_Portals" ON {databaseOwner}"ModulePermission"
+GO
+
+IF EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_ModulePermission_Modules' AND object_id = to_regclass('ModulePermission'))
+	DROP INDEX "IX_ModulePermission_Modules" ON {databaseOwner}"ModulePermission"
+GO
+
+IF EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_ModulePermission_Users' AND object_id = to_regclass('ModulePermission'))
+	DROP INDEX "IX_ModulePermission_Users" ON {databaseOwner}"ModulePermission"
+GO
+
+IF EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_ModulePermission_Roles' AND object_id = to_regclass('ModulePermission'))
+	DROP INDEX "IX_ModulePermission_Roles" ON {databaseOwner}"ModulePermission"
+GO
+
+CREATE UNIQUE NONCLUSTERED INDEX IX_ModulePermission_Modules ON {databaseOwner}"ModulePermission"
+	(ModuleID, PermissionID, PortalID, RoleID, UserID) 
+	INCLUDE (AllowAccess)
+GO
+
+CREATE UNIQUE NONCLUSTERED INDEX IX_ModulePermission_Users ON {databaseOwner}"ModulePermission"
+	(UserID, ModuleID, PermissionID, PortalID) 
+	INCLUDE (AllowAccess)
+	WHERE UserID IS NOT Null
+GO
+
+CREATE UNIQUE NONCLUSTERED INDEX IX_ModulePermission_Roles ON {databaseOwner}"ModulePermission"
+	(RoleID, ModuleID, PermissionID, PortalID) 
+	INCLUDE (AllowAccess)
+	WHERE RoleID IS NOT Null
+GO
+
+-- DNN-5743 / DNN-6419 / DNN-6580 / DNN-6620 / DNN-6742 / DNN-6779:
+IF  EXISTS (
+	SELECT * 
+	FROM sys.procedures 
+	WHERE object_id = to_regclass(N'{databaseOwner}"GetPortals"'))
+    
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetPortals"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPortals"
+	@CultureCode	varchar(50) -- pass Null | '' to return portal default language
+AS
+BEGIN
+	SELECT * 
+	FROM  {databaseOwner}"vw_Portals"
+	WHERE CultureCode = 
+		CASE 
+			WHEN COALESCE(@CultureCode, N'') = N'' THEN DefaultLanguage
+			ELSE @CultureCode 
+		END 
+	ORDER BY PortalName;
+END
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

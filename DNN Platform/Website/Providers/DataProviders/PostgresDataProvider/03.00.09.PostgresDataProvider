@@ -1,0 +1,513 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetUserRolesByUsername
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetUserRolesByUsername
+
+@PortalId int, 
+@Username varchar(100), 
+@Rolename varchar(50)
+
+as
+
+SELECT	R.*,        
+        'FullName' = U.FirstName + ' ' + U.LastName,
+        UR.UserRoleID,
+        UR.UserID,
+        UR.ExpiryDate,
+        UR.IsTrialUsed
+FROM	UserRoles UR
+INNER JOIN Users U ON UR.UserID = U.UserID
+INNER JOIN Roles R ON R.RoleID = UR.RoleID
+WHERE  R.PortalId = @PortalId
+AND    (U.Username = @Username or @Username is NULL)
+AND    (R.Rolename = @Rolename or @RoleName is NULL)
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetSearchResultModules
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSearchResultModules
+
+@PortalID int
+
+AS
+
+SELECT     
+		TM.TabID, 
+		T.TabName  AS SearchTabName
+FROM	Modules M
+INNER JOIN	ModuleDefinitions MD ON MD.ModuleDefID = M.ModuleDefID 
+INNER JOIN	TabModules TM ON TM.ModuleID = M.ModuleID 
+INNER JOIN	Tabs T ON T.TabID = TM.TabID
+WHERE	MD.FriendlyName = N'Search Results'
+	AND T.PortalID = @PortalID
+	AND T.IsDeleted = 0
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetFolderPermissionsByFolderPath
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetFolderPermissionsByFolderPath
+	@PortalID int,
+	@FolderPath varchar(300), 
+	@PermissionID int
+AS
+
+SELECT
+	FP."FolderPermissionID",
+	F."FolderID",
+	F."FolderPath",
+	P."PermissionID",
+	FP."RoleID",
+	case FP.RoleID
+		when -1 then 'All Users'
+		when -2 then 'Superuser'		
+		when -3 then 'Unauthenticated Users'
+		else 	R.RoleName
+	end
+	'RoleName',
+	FP."AllowAccess",
+	P."PermissionCode",
+	P."PermissionKey",
+	P."PermissionName"
+FROM
+	FolderPermission FP
+LEFT JOIN Folders F ON	FP.FolderID = F.FolderID	
+LEFT JOIN Permission P ON	FP.PermissionID = P.PermissionID
+LEFT JOIN Roles R ON	FP.RoleID = R.RoleID
+WHERE
+	( (F."FolderPath" = @FolderPath and ((F."PortalID" = @PortalID) or (F."PortalID" is null and @PortalID is null)))
+          or (F.FolderPath is null and P.PermissionCode = 'SYSTEM_FOLDER') )
+AND	(P."PermissionID" = @PermissionID or @PermissionID = -1)
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetAllTabsModules
+
+@PortalId int,
+@AllTabs boolean
+
+AS
+
+select 
+  tabmodules.tabid,
+  Modules.*,
+  DesktopModules.*
+from   Modules
+inner join ModuleDefinitions on Modules.ModuleDefID = ModuleDefinitions.ModuleDefID
+inner join DesktopModules on ModuleDefinitions.DesktopModuleID = DesktopModules.DesktopModuleID
+inner join TabModules on Modules.ModuleID = TabModules.ModuleID
+where  Modules.PortalId = @PortalId and Modules.AllTabs = @AllTabs
+  and tabmodules.tabmoduleID =(select min(tabmoduleID) 
+		from tabmodules
+		where ModuleID = Modules.ModuleID)
+order by Modules.ModuleId
+
+GO
+
+declare @ModuleDefID int
+
+select @ModuleDefID = ModuleDefID
+from   ModuleDefinitions
+where  FriendlyName = 'Module Definitions'
+
+INSERT INTO {databaseOwner}ModuleControls (
+	"ModuleDefID", 
+	"ControlKey", 
+	"ControlTitle", 
+	"ControlSrc", 
+	"IconFile", 
+	"ControlType", 
+	"ViewOrder", 
+	"HelpUrl"
+) 
+VALUES (
+	@ModuleDefID, 
+	N'Package', 
+	N'Create Private Assembly', 
+	N'Admin/ModuleDefinitions/PrivateAssembly.ascx', 
+	N'icon_moduledefinitions_32px.gif', 
+	3, 
+	NULL, 
+	NULL
+)
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetBanner
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetBanner
+
+@BannerId int,
+@VendorId int,
+@PortalID int
+
+as
+
+select Banners.BannerId,
+       Banners.VendorId,
+       'ImageFile' = case when Files.FileName is null then Banners.ImageFile else Files.Folder + Files.FileName end,
+       Banners.BannerName,
+       Banners.Impressions,
+       Banners.CPM,
+       Banners.Views,
+       Banners.ClickThroughs,
+       Banners.StartDate,
+       Banners.EndDate,
+       'CreatedByUser' = Users.FirstName + ' ' + Users.LastName,
+       Banners.CreatedDate,
+       Banners.BannerTypeId,
+       Banners.Description,
+       Banners.GroupName,
+       Banners.Criteria,
+       Banners.URL        
+FROM   Banners 
+INNER JOIN Vendors ON Banners.VendorId = Vendors.VendorId 
+LEFT OUTER JOIN Users ON Banners.CreatedByUser = Users.UserID
+left outer join Files on Banners.ImageFile = 'FileId=' + convert(varchar,Files.FileID)
+where  Banners.BannerId = @BannerId
+and   Banners.vendorId = @VendorId
+AND Vendors.PortalId = @PortalID
+
+GO
+
+UPDATE Announcements
+	SET URL = 'FileID=' + convert(varchar,F.FileID)
+FROM 
+	Announcements AS A
+	INNER JOIN Files AS F ON A.URL = F.FileName
+GO
+
+UPDATE Links
+	SET URL = 'FileID=' + convert(varchar,F.FileID)
+FROM 
+	Links AS L
+	INNER JOIN Files AS F ON L.URL = F.FileName
+GO
+
+UPDATE Documents
+	SET URL = 'FileID=' + convert(varchar,F.FileID)
+FROM 
+	Documents AS D
+	INNER JOIN Files AS F ON D.URL = F.FileName
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetSearchResults
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSearchResults
+	@PortalID int,
+	@Word varchar(100)
+AS
+SELECT si.SearchItemID,
+	sw.Word,
+	siw.Occurrences,
+	siw.Occurrences + 1000 as Relevance,
+	m.ModuleID,
+	tm.TabID,
+	si.Title,
+	si.Description,
+	si.Author,
+	si.PubDate,
+	si.SearchKey,
+	si.Guid,
+	si.ImageFileId,
+	u.FirstName + ' ' + u.LastName As AuthorName
+FROM    SearchWord sw
+	INNER JOIN SearchItemWord siw ON sw.SearchWordsID = siw.SearchWordsID
+	INNER JOIN SearchItem si ON siw.SearchItemID = si.SearchItemID
+	INNER JOIN Modules m ON si.ModuleId = m.ModuleID
+	LEFT OUTER JOIN TabModules tm ON si.ModuleId = tm.ModuleID
+	INNER JOIN Tabs t ON tm.TabID = t.TabID
+	LEFT OUTER JOIN Users u ON si.Author = u.UserID
+WHERE   (((m.StartDate Is Null) OR (NOW() > m.StartDate)) AND ((m.EndDate Is Null) OR (NOW() < m.EndDate)))
+	AND (((t.StartDate Is Null) OR (NOW() > t.StartDate)) AND ((t.EndDate Is Null) OR (NOW() < t.EndDate)))
+	AND (sw.Word = @Word) 
+	AND (t.IsDeleted = 0) 
+	AND (m.IsDeleted = 0) 
+	AND (t.PortalID = @PortalID)
+GO
+
+
+/************************************************************/
+/*****        Fix Missing Object Qualifiers             *****/
+/************************************************************/
+
+SET NUMERIC_ROUNDABORT OFF
+GO
+SET ANSI_PADDING, ANSI_WARNINGS, CONCAT_NULL_YIELDS_NULL, ARITHABORT, QUOTED_IDENTIFIER, ANSI_NULLS ON
+GO
+
+GO
+SET TRANSACTION ISOLATION LEVEL SERIALIZABLE
+GO
+DROP INDEX {databaseOwner}"Announcements"."IX_Announcements"
+GO
+CREATE NONCLUSTERED INDEX "IX_Announcements" ON {databaseOwner}"Announcements" ("ModuleID")
+GO
+DROP INDEX {databaseOwner}"Classification"."IX_Classification"
+GO
+CREATE NONCLUSTERED INDEX "IX_Classification" ON {databaseOwner}"Classification" ("ParentId")
+GO
+DROP INDEX {databaseOwner}"Contacts"."IX_Contacts"
+GO
+CREATE NONCLUSTERED INDEX "IX_Contacts" ON {databaseOwner}"Contacts" ("ModuleID")
+GO
+DROP INDEX {databaseOwner}"Discussion"."IX_Discussion"
+GO
+CREATE NONCLUSTERED INDEX "IX_Discussion" ON {databaseOwner}"Discussion" ("ModuleID")
+GO
+DROP INDEX {databaseOwner}"Documents"."IX_Documents"
+GO
+CREATE NONCLUSTERED INDEX "IX_Documents" ON {databaseOwner}"Documents" ("ModuleID")
+GO
+ALTER TABLE {databaseOwner}"Files" DROP CONSTRAINT "FK_Files_Portals"
+GO
+DROP INDEX {databaseOwner}"Files"."IX_Files"
+GO
+CREATE NONCLUSTERED INDEX "IX_Files" ON {databaseOwner}"Files" ("PortalId")
+GO
+ALTER TABLE {databaseOwner}"Files" WITH NOCHECK ADD CONSTRAINT "FK_Files_Portals" FOREIGN KEY ("PortalId") REFERENCES {databaseOwner}"Portals" ("PortalID") ON DELETE CASCADE NOT FOR REPLICATION
+DROP INDEX {databaseOwner}"Links"."IX_Links"
+GO
+CREATE NONCLUSTERED INDEX "IX_Links" ON {databaseOwner}"Links" ("ModuleID")
+GO
+ALTER TABLE {databaseOwner}"Modules" DROP
+CONSTRAINT "FK_Modules_Portals"
+GO
+DROP INDEX {databaseOwner}"Modules"."IX_Modules"
+GO
+CREATE NONCLUSTERED INDEX "IX_Modules" ON {databaseOwner}"Modules" ("ModuleDefID")
+GO
+ALTER TABLE {databaseOwner}"Modules" WITH NOCHECK ADD
+CONSTRAINT "FK_Modules_Portals" FOREIGN KEY ("PortalID") REFERENCES {databaseOwner}"Portals" ("PortalID") NOT FOR REPLICATION
+GO
+ALTER TABLE {databaseOwner}"Roles" DROP CONSTRAINT "IX_RoleName"
+GO
+DROP INDEX {databaseOwner}"Roles"."IX_Roles"
+GO
+CREATE NONCLUSTERED INDEX "IX_Roles" ON {databaseOwner}"Roles" ("BillingFrequency")
+GO
+ALTER TABLE {databaseOwner}"Roles" ADD CONSTRAINT "IX_RoleName" UNIQUE NONCLUSTERED  ("PortalID", "RoleName")
+GO
+ALTER TABLE {databaseOwner}"SearchIndexer" DROP CONSTRAINT "PK_SearchIndexer"
+GO
+ALTER TABLE {databaseOwner}"SearchIndexer" ADD CONSTRAINT "PK_SearchIndexer" PRIMARY KEY CLUSTERED  ("SearchIndexerID")
+GO
+DROP INDEX {databaseOwner}"SiteLog"."IX_SiteLog"
+GO
+CREATE NONCLUSTERED INDEX "IX_SiteLog" ON {databaseOwner}"SiteLog" ("PortalId")
+GO
+ALTER TABLE {databaseOwner}"SystemMessages" DROP
+CONSTRAINT "FK_SystemMessages_Portals"
+GO
+ALTER TABLE {databaseOwner}"SystemMessages" DROP CONSTRAINT "IX_SystemMessages"
+GO
+ALTER TABLE {databaseOwner}"SystemMessages" DROP CONSTRAINT "PK_SystemMessages"
+GO
+ALTER TABLE {databaseOwner}"SystemMessages" ADD CONSTRAINT "PK_SystemMessages" PRIMARY KEY CLUSTERED  ("MessageID")
+GO
+ALTER TABLE {databaseOwner}"SystemMessages" ADD CONSTRAINT "IX_SystemMessages" UNIQUE NONCLUSTERED  ("MessageName", "PortalID")
+GO
+ALTER TABLE {databaseOwner}"SystemMessages" WITH NOCHECK ADD
+CONSTRAINT "FK_SystemMessages_Portals" FOREIGN KEY ("PortalID") REFERENCES {databaseOwner}"Portals" ("PortalID") ON DELETE CASCADE NOT FOR REPLICATION
+GO
+ALTER TABLE {databaseOwner}"TabModuleSettings" DROP
+CONSTRAINT "FK_TabModuleSettings_TabModules"
+GO
+ALTER TABLE {databaseOwner}"TabModuleSettings" DROP CONSTRAINT "PK_TabModuleSettings"
+GO
+ALTER TABLE {databaseOwner}"TabModuleSettings" ADD CONSTRAINT "PK_TabModuleSettings" PRIMARY KEY CLUSTERED  ("TabModuleID", "SettingName")
+GO
+ALTER TABLE {databaseOwner}"TabModuleSettings" WITH NOCHECK ADD
+CONSTRAINT "FK_TabModuleSettings_TabModules" FOREIGN KEY ("TabModuleID") REFERENCES {databaseOwner}"TabModules" ("TabModuleID") ON DELETE CASCADE NOT FOR REPLICATION
+GO
+DECLARE @name varchar(64)
+SET @name = (SELECT name from sysobjects WHERE name Like 'DF__Tabs__DisableLin%')
+IF Not @name Is Null
+  EXEC ('ALTER TABLE {databaseOwner}"Tabs" DROP CONSTRAINT ' + @name)
+GO
+DROP INDEX {databaseOwner}"Tabs"."IX_Tabs_1"
+GO
+DROP INDEX {databaseOwner}"Tabs"."IX_Tabs_2"
+GO
+ALTER TABLE {databaseOwner}"Tabs" ALTER COLUMN "DisableLink" "boolean" NOT NULL
+GO
+CREATE NONCLUSTERED INDEX "IX_Tabs_1" ON {databaseOwner}"Tabs" ("PortalID")
+CREATE NONCLUSTERED INDEX "IX_Tabs_2" ON {databaseOwner}"Tabs" ("ParentId")
+GO
+ALTER TABLE {databaseOwner}"Tabs" ADD CONSTRAINT "DF_Tabs_DisableLink" DEFAULT (0) FOR "DisableLink"
+GO
+ALTER TABLE {databaseOwner}"Urls" DROP CONSTRAINT "FK_Urls_Portals"
+GO
+ALTER TABLE {databaseOwner}"Urls" DROP CONSTRAINT "IX_Urls"
+GO
+ALTER TABLE {databaseOwner}"Urls" DROP CONSTRAINT "PK_Urls"
+GO
+ALTER TABLE {databaseOwner}"Urls" ADD CONSTRAINT "PK_Urls" PRIMARY KEY CLUSTERED  ("UrlID")
+GO
+ALTER TABLE {databaseOwner}"Urls" ADD CONSTRAINT "IX_Urls" UNIQUE NONCLUSTERED  ("Url", "PortalID")
+GO
+ALTER TABLE {databaseOwner}"Urls" WITH NOCHECK ADD
+CONSTRAINT "FK_Urls_Portals" FOREIGN KEY ("PortalID") REFERENCES {databaseOwner}"Portals" ("PortalID") ON DELETE CASCADE NOT FOR REPLICATION
+GO
+ALTER TABLE {databaseOwner}"UrlTracking" DROP CONSTRAINT "FK_UrlTracking_Portals"
+GO
+ALTER TABLE {databaseOwner}"UrlLog" DROP CONSTRAINT "FK_UrlLog_UrlTracking"
+GO
+ALTER TABLE {databaseOwner}"UrlTracking" DROP CONSTRAINT "PK_UrlTracking"
+GO
+ALTER TABLE {databaseOwner}"UrlTracking" DROP CONSTRAINT "DF_UrlTracking_TrackClicks"
+GO
+ALTER TABLE {databaseOwner}"UrlTracking" DROP CONSTRAINT "DF_UrlTracking_NewWindow"
+GO
+ALTER TABLE {databaseOwner}"UrlTracking" ALTER COLUMN "TrackClicks" "boolean" NOT NULL
+ALTER TABLE {databaseOwner}"UrlTracking" ALTER COLUMN "NewWindow" "boolean" NOT NULL
+GO
+ALTER TABLE {databaseOwner}"UrlTracking" ADD CONSTRAINT "PK_UrlTracking" PRIMARY KEY CLUSTERED  ("UrlTrackingID")
+GO
+ALTER TABLE {databaseOwner}"UrlTracking" ADD CONSTRAINT "DF_UrlTracking_TrackClicks" DEFAULT (1) FOR "TrackClicks"
+GO
+ALTER TABLE {databaseOwner}"UrlTracking" ADD CONSTRAINT "DF_UrlTracking_NewWindow" DEFAULT (0) FOR "NewWindow"
+GO
+ALTER TABLE {databaseOwner}"UrlTracking" WITH NOCHECK ADD
+CONSTRAINT "FK_UrlTracking_Portals" FOREIGN KEY ("PortalID") REFERENCES {databaseOwner}"Portals" ("PortalID") ON DELETE CASCADE NOT FOR REPLICATION
+ALTER TABLE {databaseOwner}"UrlLog" WITH NOCHECK ADD
+CONSTRAINT "FK_UrlLog_UrlTracking" FOREIGN KEY ("UrlTrackingID") REFERENCES {databaseOwner}"UrlTracking" ("UrlTrackingID") ON DELETE CASCADE NOT FOR REPLICATION
+GO
+DROP INDEX {databaseOwner}"UserDefinedData"."IX_UserDefinedData"
+GO
+DROP INDEX {databaseOwner}"UserDefinedData"."IX_UserDefinedData_1"
+GO
+CREATE NONCLUSTERED INDEX "IX_UserDefinedData" ON {databaseOwner}"UserDefinedData" ("UserDefinedFieldId")
+CREATE NONCLUSTERED INDEX "IX_UserDefinedData_1" ON {databaseOwner}"UserDefinedData" ("UserDefinedRowId")
+GO
+DROP INDEX {databaseOwner}"UserDefinedFields"."IX_UserDefinedFields"
+GO
+CREATE NONCLUSTERED INDEX "IX_UserDefinedFields" ON {databaseOwner}"UserDefinedFields" ("ModuleId")
+GO
+DROP INDEX {databaseOwner}"UserDefinedRows"."IX_UserDefinedRows"
+GO
+CREATE NONCLUSTERED INDEX "IX_UserDefinedRows" ON {databaseOwner}"UserDefinedRows" ("ModuleId")
+GO
+DROP INDEX {databaseOwner}"UserPortals"."IX_UserPortals"
+GO
+DROP INDEX {databaseOwner}"UserPortals"."IX_UserPortals_1"
+GO
+CREATE NONCLUSTERED INDEX "IX_UserPortals" ON {databaseOwner}"UserPortals" ("PortalId")
+CREATE NONCLUSTERED INDEX "IX_UserPortals_1" ON {databaseOwner}"UserPortals" ("UserId")
+GO
+DROP INDEX {databaseOwner}"UserRoles"."IX_UserRoles"
+GO
+DROP INDEX {databaseOwner}"UserRoles"."IX_UserRoles_1"
+GO
+CREATE NONCLUSTERED INDEX "IX_UserRoles" ON {databaseOwner}"UserRoles" ("RoleID")
+CREATE NONCLUSTERED INDEX "IX_UserRoles_1" ON {databaseOwner}"UserRoles" ("UserID")
+GO
+ALTER TABLE {databaseOwner}"Users" DROP CONSTRAINT "IX_Users"
+GO
+ALTER TABLE {databaseOwner}"Users" ADD CONSTRAINT "IX_Users" UNIQUE NONCLUSTERED  ("Username")
+GO
+DROP INDEX {databaseOwner}"VendorClassification"."IX_VendorClassification_1"
+GO
+CREATE NONCLUSTERED INDEX "IX_VendorClassification_1" ON {databaseOwner}"VendorClassification" ("ClassificationId")
+GO
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSchedule
+AS
+SELECT S.ScheduleID, S.TypeFullName, S.TimeLapse, S.TimeLapseMeasurement,  S.RetryTimeLapse, S.RetryTimeLapseMeasurement, S.ObjectDependencies, S.AttachToEvent, S.RetainHistoryNum, S.CatchUpEnabled, S.Enabled, SH.NextStart
+FROM Schedule S
+LEFT JOIN ScheduleHistory SH
+ON S.ScheduleID = SH.ScheduleID
+WHERE SH.ScheduleHistoryID = (SELECT /* TOP 1 -> add LIMIT */ S1.ScheduleHistoryID FROM ScheduleHistory S1 WHERE S1.ScheduleID = S.ScheduleID ORDER BY S1.NextStart DESC)
+OR  SH.ScheduleHistoryID IS NULL
+GROUP BY S.ScheduleID, S.TypeFullName, S.TimeLapse, S.TimeLapseMeasurement,  S.RetryTimeLapse, S.RetryTimeLapseMeasurement, S.ObjectDependencies, S.AttachToEvent, S.RetainHistoryNum, S.CatchUpEnabled, S.Enabled, SH.NextStart
+GO
+ALTER TABLE {databaseOwner}"Folders" DROP
+CONSTRAINT "FK_Folders_Portals"
+GO
+ALTER TABLE {databaseOwner}"FolderPermission" DROP
+CONSTRAINT "FK_FolderPermission_Permission"
+GO
+ALTER TABLE {databaseOwner}"FolderPermission" DROP
+CONSTRAINT "FK_FolderPermission_Folders"
+GO
+ALTER TABLE {databaseOwner}"ModulePermission" DROP
+CONSTRAINT "FK_ModulePermission_Permission"
+GO
+ALTER TABLE {databaseOwner}"ModulePermission" DROP
+CONSTRAINT "FK_ModulePermission_Modules"
+GO
+ALTER TABLE {databaseOwner}"TabPermission" DROP
+CONSTRAINT "FK_TabPermission_Permission"
+GO
+ALTER TABLE {databaseOwner}"TabPermission" DROP
+CONSTRAINT "FK_TabPermission_Tabs"
+GO
+ALTER TABLE {databaseOwner}"Folders" DROP CONSTRAINT "PK_Folders"
+GO
+ALTER TABLE {databaseOwner}"ModulePermission" DROP CONSTRAINT "PK_ModulePermission"
+GO
+ALTER TABLE {databaseOwner}"Permission" DROP CONSTRAINT "PK_Permission"
+GO
+ALTER TABLE {databaseOwner}"TabPermission" DROP CONSTRAINT "PK_TabPermission"
+GO
+ALTER TABLE {databaseOwner}"FolderPermission" DROP CONSTRAINT "PK_FolderPermission"
+GO
+ALTER TABLE {databaseOwner}"FolderPermission" ADD CONSTRAINT "PK_FolderPermission" PRIMARY KEY CLUSTERED  ("FolderPermissionID")
+GO
+ALTER TABLE {databaseOwner}"Folders" ADD CONSTRAINT "PK_Folders" PRIMARY KEY CLUSTERED  ("FolderID")
+GO
+ALTER TABLE {databaseOwner}"TabPermission" ADD CONSTRAINT "PK_TabPermission" PRIMARY KEY CLUSTERED  ("TabPermissionID")
+GO
+ALTER TABLE {databaseOwner}"Permission" ADD CONSTRAINT "PK_Permission" PRIMARY KEY CLUSTERED  ("PermissionID")
+GO
+ALTER TABLE {databaseOwner}"ModulePermission" ADD 
+CONSTRAINT "PK_ModulePermission" PRIMARY KEY CLUSTERED  ("ModulePermissionID")
+GO
+ALTER TABLE {databaseOwner}"FolderPermission" ADD
+CONSTRAINT "FK_FolderPermission_Folders" FOREIGN KEY ("FolderID") REFERENCES {databaseOwner}"Folders" ("FolderID") ON DELETE CASCADE,
+CONSTRAINT "FK_FolderPermission_Permission" FOREIGN KEY ("PermissionID") REFERENCES {databaseOwner}"Permission" ("PermissionID") ON DELETE CASCADE
+GO
+ALTER TABLE {databaseOwner}"Folders" ADD
+CONSTRAINT "FK_Folders_Portals" FOREIGN KEY ("PortalID") REFERENCES {databaseOwner}"Portals" ("PortalID") ON DELETE CASCADE
+GO
+ALTER TABLE {databaseOwner}"TabPermission" WITH NOCHECK ADD
+CONSTRAINT "FK_TabPermission_Permission" FOREIGN KEY ("PermissionID") REFERENCES {databaseOwner}"Permission" ("PermissionID") ON DELETE CASCADE,
+CONSTRAINT "FK_TabPermission_Tabs" FOREIGN KEY ("TabID") REFERENCES {databaseOwner}"Tabs" ("TabID") ON DELETE CASCADE
+GO
+ALTER TABLE {databaseOwner}"ModulePermission" ADD
+CONSTRAINT "FK_ModulePermission_Permission" FOREIGN KEY ("PermissionID") REFERENCES {databaseOwner}"Permission" ("PermissionID") ON DELETE CASCADE,
+CONSTRAINT "FK_ModulePermission_Modules" FOREIGN KEY ("ModuleID") REFERENCES {databaseOwner}"Modules" ("ModuleID") ON DELETE CASCADE
+GO
+
+insert into HostSettings (
+  SettingName,
+  SettingValue
+)
+values (
+  'SMTPAuthentication',
+  ''
+)
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

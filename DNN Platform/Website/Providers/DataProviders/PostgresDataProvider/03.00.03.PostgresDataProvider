@@ -1,0 +1,332 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+ALTER TABLE {databaseOwner}TabModules ADD CONSTRAINT
+	IX_TabModules UNIQUE NONCLUSTERED 
+	(
+	TabID,
+	ModuleID
+	) ON "PRIMARY"
+
+GO
+
+DROP TABLE {databaseOwner}Referrer
+GO
+
+ALTER TABLE {databaseOwner}Schedule ADD CONSTRAINT
+	PK_Schedule PRIMARY KEY CLUSTERED 
+	(
+	ScheduleID
+	) ON "PRIMARY"
+
+GO
+
+ALTER TABLE {databaseOwner}ScheduleItemSettings ADD CONSTRAINT
+	PK_ScheduleItemSettings PRIMARY KEY CLUSTERED 
+	(
+	ScheduleID,
+	SettingName
+	) ON "PRIMARY"
+
+GO
+
+ALTER TABLE {databaseOwner}ScheduleItemSettings WITH NOCHECK ADD CONSTRAINT
+	FK_ScheduleItemSettings_Schedule FOREIGN KEY
+	(
+	ScheduleID
+	) REFERENCES {databaseOwner}Schedule
+	(
+	ScheduleID
+	) ON DELETE CASCADE
+	 NOT FOR REPLICATION
+
+GO
+
+ALTER TABLE {databaseOwner}ScheduleHistory ADD CONSTRAINT
+	PK_ScheduleHistory PRIMARY KEY CLUSTERED 
+	(
+	ScheduleHistoryID
+	) ON "PRIMARY"
+
+GO
+
+ALTER TABLE {databaseOwner}ScheduleHistory WITH NOCHECK ADD CONSTRAINT
+	FK_ScheduleHistory_Schedule FOREIGN KEY
+	(
+	ScheduleID
+	) REFERENCES {databaseOwner}Schedule
+	(
+	ScheduleID
+	) ON DELETE CASCADE
+	 NOT FOR REPLICATION
+
+GO
+
+ALTER TABLE {databaseOwner}SearchItem WITH NOCHECK ADD CONSTRAINT
+	FK_SearchItem_Modules FOREIGN KEY
+	(
+	ModuleId
+	) REFERENCES {databaseOwner}Modules
+	(
+	ModuleID
+	) ON DELETE CASCADE
+	 NOT FOR REPLICATION
+
+GO
+
+ALTER TABLE {databaseOwner}Affiliates WITH NOCHECK ADD CONSTRAINT
+	FK_Affiliates_Vendors FOREIGN KEY
+	(
+	VendorId
+	) REFERENCES {databaseOwner}Vendors
+	(
+	VendorId
+	) ON DELETE CASCADE
+	 NOT FOR REPLICATION
+
+GO
+
+update HostSettings
+set    SettingValue = 'Y'
+where  SettingName = 'UseFriendlyUrls'
+GO
+
+insert into HostSettings (
+  SettingName,
+  SettingValue
+)
+values (
+  'HostPortalId',
+  '0'
+)
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetSiteLog10
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetSiteLog11
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetBanners
+
+@VendorId int
+
+as
+
+select BannerId,
+       BannerName,
+       URL,
+       Impressions,
+       CPM,
+       Views,
+       ClickThroughs,
+       StartDate,
+       EndDate,
+       BannerTypeId,
+       Description,
+       GroupName,
+       Criteria
+from   Banners
+where  VendorId = @VendorId
+order  by CreatedDate desc
+
+GO
+
+if exists (select * from {databaseOwner}sysobjects where id = to_regclass(N'{databaseOwner}AddDesktopModule') and 0 = 1)
+DROP FUNCTION IF EXISTS {databaseOwner}AddDesktopModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddDesktopModule
+    
+@FriendlyName   varchar(128),
+@Description    varchar(2000),
+@Version        varchar(8),
+@IsPremium      boolean,
+@IsAdmin        boolean,
+@BusinessController varchar(200)
+
+as
+
+insert into DesktopModules (
+  FriendlyName,
+  Description,
+  Version,
+  IsPremium,
+  IsAdmin,
+  BusinessControllerClass
+)
+values (
+  @FriendlyName,
+  @Description,
+  @Version,
+  @IsPremium,
+  @IsAdmin,
+  @BusinessController
+)
+
+select lastval()
+GO
+
+if exists (select * from {databaseOwner}sysobjects where id = to_regclass(N'{databaseOwner}UpdateDesktopModule') and 0 = 1)
+DROP FUNCTION IF EXISTS {databaseOwner}UpdateDesktopModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateDesktopModule
+
+@DesktopModuleId int,    
+@FriendlyName    varchar(128),
+@Description     varchar(2000),
+@Version         varchar(8),
+@IsPremium       boolean,
+@IsAdmin         boolean,
+@BusinessController varchar(200)
+
+as
+
+update DesktopModules
+set    FriendlyName    = @FriendlyName,
+       Description     = @Description,
+       Version         = @Version,
+       IsPremium       = @IsPremium,
+       IsAdmin         = @IsAdmin,
+       BusinessControllerClass = @BusinessController
+where  DesktopModuleId = @DesktopModuleId
+GO
+
+/* Remove Maps and Weather Modules */
+delete from ModuleControls
+where ControlSrc = 'DesktopModules/Maps/MapQuest.ascx'
+GO
+
+delete from ModuleControls
+where ControlSrc = 'DesktopModules/Maps/EditMapQuest.ascx'
+GO
+
+delete from ModuleControls
+where ControlSrc = 'DesktopModules/Weather/WeatherNetwork.ascx'
+GO
+
+delete from ModuleControls
+where ControlSrc = 'DesktopModules/Weather/EditWeatherNetwork.ascx'
+GO
+
+delete from ModuleDefinitions
+where FriendlyName = 'Map Quest'
+GO
+
+delete from ModuleDefinitions
+where FriendlyName = 'Weather Network'
+GO
+
+delete from DesktopModules
+where FriendlyName = 'Map Quest'
+GO
+
+delete from DesktopModules
+where FriendlyName = 'Weather Network'
+GO
+
+/* End Remove Maps and Weather Modules */
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSearchItems
+
+@PortalId int,
+@TabId int,
+@ModuleId int
+
+as
+
+select si.*,
+       'Author' = u.FirstName + ' ' + u.LastName,
+       t.TabId
+from   SearchItem si
+left outer join Users u ON si.Author = u.UserID
+inner join Modules m ON si.ModuleId = m.ModuleID 
+inner join TabModules tm ON m.ModuleId = tm.ModuleID 
+inner join Tabs t ON tm.TabID = t.TabID
+inner join Portals p ON t.PortalID = p.PortalID
+where (p.PortalId = @PortalId or @PortalId is null)
+and   (t.TabId = @TabId or @TabId is null)
+and   (m.ModuleId = @ModuleId or @ModuleId is null)
+
+GO
+
+ALTER TABLE {databaseOwner}SearchItem
+	DROP COLUMN Link, Content
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}AddSearchItem
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddSearchItem
+
+@Title varchar(200),
+@Description varchar(2000),
+@Author int,
+@PubDate timestamp,
+@ModuleId int,
+@SearchKey varchar(100)
+
+as
+
+insert into SearchItem (
+	Title,
+	Description,
+	Author,
+	PubDate,
+	ModuleId,
+ 	SearchKey,
+	Guid,
+	HitCount
+) 
+values (
+	@Title,
+	@Description,
+	@Author,
+	@PubDate,
+	@ModuleId,
+	@SearchKey,
+	convert(varchar(40), gen_random_uuid()),
+	0
+)
+
+select lastval()
+
+GO
+
+DROP INDEX {databaseOwner}TabModuleSettings.IX_TabModuleSettings
+GO
+DROP INDEX {databaseOwner}Vendors.IX_Vendors_1
+GO
+DROP INDEX {databaseOwner}VendorClassification.IX_VendorClassification_2
+GO
+DROP INDEX {databaseOwner}Roles.IX_Roles_1  
+GO
+DROP INDEX {databaseOwner}ModuleSettings.IX_ModuleSettings
+GO
+ 
+ALTER TABLE {databaseOwner}HostSettings
+ DROP CONSTRAINT IX_HostSettings
+GO
+
+
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/
+
+
+
+

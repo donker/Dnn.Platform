@@ -1,0 +1,2600 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+
+DELETE {databaseOwner}Folders
+FROM {databaseOwner}Folders f
+	LEFT JOIN {databaseOwner}FolderMappings fm ON F.FolderMappingID = fm.FolderMappingID
+WHERE fm.FolderMappingID IS NULL
+GO
+
+IF EXISTS (SELECT * FROM Sys.Foreign_Keys WHERE Parent_Object_id = to_regclass(N'{databaseOwner}"Folders"') AND name = N'FK_Folders_FolderMappings')
+	ALTER TABLE {databaseOwner}"Folders" DROP CONSTRAINT "FK_Folders_FolderMappings"
+GO
+
+ALTER TABLE {databaseOwner}Folders 
+ADD CONSTRAINT FK_Folders_FolderMappings 
+	FOREIGN KEY (FolderMappingID) 
+		REFERENCES {databaseOwner}FolderMappings (FolderMappingID)
+GO
+
+/*** Fix bug DNN-4064: Filter the user's portal id to limit users in current portal. ***/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetUsersAdvancedSearch"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetUsersAdvancedSearch"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUsersAdvancedSearch" 
+(
+    @PortalID int,                          -- portal                
+    @UserId int,                            -- for determining correct visibility permissions
+    @FilterUserId int,                      -- for filtering relationships on    
+    @FilterRoleId int,                      -- for filtering by roles
+    @RelationshipTypeId int,                -- for filtering by relationships
+    @IsAdmin boolean,                           -- determines visibility
+    @PageSize int,                          -- page size
+    @PageIndex int,                         -- 0 based page index
+    @SortBy varchar(100),                  -- sort field
+    @SortAscending boolean,                     -- sort flag indicating whether sort is asc or desc
+    @PropertyNames text,           -- list of property names to filter
+    @PropertyValues text           -- list of property values to filter
+)
+AS
+    -- Setup Top XX
+    DECLARE @topSql varchar(20) SET @topSql = ''
+    IF @PageSize > -1 BEGIN SET @topSql = ' TOP ' + CONVERT(varchar(20), @PageSize) END
+                
+    -- Setup Specific Page
+    DECLARE @minRowNumberSql varchar(20) SET @minRowNumberSql =  CONVERT(varchar(20), ((@PageIndex * @PageSize) + 1))
+    -- Setup Pivot Field List
+    DECLARE @pivotSql text SELECT @pivotSql = {databaseOwner}GetProfileFieldSql(@PortalID, '')
+
+    -- Get User specific columns
+    DECLARE @UserColumns TABLE(ColumnName varchar(100))
+    INSERT INTO @UserColumns SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'vw_Users'
+
+    -- Lists Filters names and values into tables
+    DECLARE @PropertyNamesTable TABLE (RowNumber INT, RowValue text)
+    DECLARE @PropertyValuesTable TABLE (RowNumber INT, RowValue text)
+    INSERT INTO @PropertyNamesTable SELECT * FROM {databaseOwner}ConvertListToTable(',', @PropertyNames)                      
+    INSERT INTO @PropertyValuesTable SELECT * FROM {databaseOwner}ConvertListToTable(',', @PropertyValues)
+                
+    -- Gets filters that are on the User rather than Profile Properties
+    DECLARE @UserFiltersTable TABLE (RowNumber Int, RowValue text)
+    INSERT INTO @UserFiltersTable SELECT * FROM {databaseOwner}ConvertListToTable(',',@PropertyNames) WHERE RowValue IN (SELECT * FROM @UserColumns)
+
+
+    DECLARE @sql text SET @sql = ''
+    DECLARE @filterSql textSET @filterSql = ''
+
+    -- ///////////////////////////////////////////////////
+    -- FILTERING by PROFILE PROPERTY or USER PROPERTY
+    -- ///////////////////////////////////////////////////
+    --IF @PropertyNames IS NOT NULL AND @PropertyNames <> ''
+    IF ((SELECT COUNT(*) FROM @PropertyNamesTable) > 0) AND ((SELECT COUNT(*) FROM @PropertyValuesTable)> 0) 
+	    BEGIN
+            DECLARE @propertyFilter text
+            DECLARE @userFilter text
+            DECLARE @userFilterJoin text SET @userFilterJoin = ''
+            DECLARE @profilePropertyCount INT
+            DECLARE @userFilterCount INT
+            DECLARE @propertyAndUserFilter varchar(10) SET @propertyAndUserFilter = ''
+            DECLARE @groupBy varchar(300)
+
+            -- Filters on Profile Properties    
+            ;WITH CTE_PropertyNames(RowNumber, RowValue) AS
+            (              SELECT * FROM @PropertyNamesTable
+                            WHERE RowValue NOT IN (SELECT ColumnName FROM @UserColumns)),
+            CTE_PropertyValues(RowNumber, RowValue) AS
+            (              SELECT * FROM @PropertyValuesTable
+                            WHERE RowValue NOT IN (SELECT ColumnName FROM @UserColumns))
+
+            SELECT @propertyFilter = COALESCE(@propertyFilter + ' OR ' , ' ') 
+                                        + ' (PropertyName=''' + N.RowValue 
+                                        + ''' AND ((PropertyValue LIKE ''' + V.RowValue +'%'') OR (PropertyValue LIKE ''% ' + V.RowValue +'%'')))'
+            FROM CTE_PropertyNames AS N INNER JOIN CTE_PropertyValues AS V ON N.RowNumber = V.RowNumber
+                                
+            -- Filters on User Property                           
+            SELECT @userFilter = COALESCE(@userFilter + ' AND ', ' ')  
+										+ ' ((u.' + N.RowValue + ' LIKE ''' + V.RowValue +'%'') OR (u.' + N.RowValue + ' LIKE ''% ' + V.RowValue +'%'')) '
+            FROM @UserFiltersTable AS N  INNER JOIN @PropertyValuesTable AS V ON N.RowNumber = V.RowNumber
+                                
+            SELECT @userFilterCount = COUNT(*) FROM @UserFiltersTable
+            IF @userFilterCount > 0 BEGIN SET @userFilterJoin = ' INNER JOIN vw_Users u ON u.UserId = p.UserId ' END
+
+            -- Determining the Group By Clause -- dependant on types of filters used
+            SELECT @profilePropertyCount = COUNT(*) FROM {databaseOwner}ConvertListToTable(',', @PropertyNames)
+            WHERE RowValue IN (SELECT PropertyName FROM ProfilePropertyDefinition WHERE PortalID = @PortalId)
+            AND RowValue NOT IN (SELECT ColumnName FROM @UserColumns)
+
+            IF @profilePropertyCount > 0
+                BEGIN SET @groupBy = ' GROUP BY p.UserId HAVING COUNT(*) = ' + CONVERT(varchar(20),@profilePropertyCount ) END
+            ELSE
+                BEGIN SET @groupBy = ' GROUP BY p.UserId HAVING COUNT(*) > 0 '     END
+
+            IF ( @profilePropertyCount > 0 AND @userFilterCount > 0)
+            BEGIN SET @propertyAndUserFilter = ' AND ' END
+
+            -- CREATE FINAL FILTER
+            SET @filterSql = ' DECLARE @MatchingUsers TABLE (UserID INT, Occurrances INT) INSERT INTO @MatchingUsers SELECT p.UserID, COUNT(*) AS occurances ' 
+                                        + ' FROM {databaseOwner}vw_profile p ' + @userFilterJoin
+                                        + ' WHERE ' + COALESCE(' ( ' + @propertyFilter + ') ', ' ') + @propertyAndUserFilter + COALESCE(@userFilter, ' ') 
+										+ ' AND ((Visibility = 0) OR (Visibility = 1 AND ' + CONVERT(varchar(20), @UserId) + ' > 0) OR (Visibility = 2 AND ' + CONVERT(varchar(20), @IsAdmin) + ' = 1))' 
+                                        + @groupBy
+		END
+
+        -- ///////////////////////////////////////////////////      
+        -- SETUP ROLE AND RELATIONSHIP FILTERS
+        -- ///////////////////////////////////////////////////
+        DECLARE @roleAndRelationshipFilter varchar(1000)
+        DECLARE @roleFilter varchar(100) SET @roleFilter = ''
+        DECLARE @relationshipFilter varchar(1000) SET @relationshipFilter = ''
+        DECLARE @roleAndRelationshipFlag boolean SET @roleAndRelationshipFlag  = 0
+        DECLARE @RoleAndRelationshipSelect varchar(100) SET @RoleAndRelationshipSelect = ''
+                                
+        -- Filter by Role
+        IF @FilterRoleId <> -1 
+            BEGIN
+                SET @roleAndRelationshipFlag = 1
+                SET @roleFilter = ' JOIN UserRoles UR ON U.UserID = UR.UserID AND UR.RoleID = ' + CONVERT(varchar(20), @FilterRoleId)
+            END
+
+        -- Filter by Relationship
+        IF @RelationshipTypeId <> -1  
+            BEGIN
+                SET @roleAndRelationshipFlag = 1
+                SET @relationshipFilter = ' JOIN Relationships REL ON REL.PortalID = ' + CONVERT(varchar(20), @PortalID)
+                                            + ' AND RelationshipTypeID = ' + CONVERT(varchar(20), @RelationshipTypeId) 
+                                            + ' JOIN UserRelationships UREL ON REL.RelationshipID = UREL.RelationshipID AND
+                                            ((UREL.UserID = ' + CONVERT(varchar(20), @FilterUserId) + ' AND UREL.RelatedUserID = U.UserID) OR
+                                            (UREL.UserID = U.UserID AND UREL.RelatedUserID = ' + CONVERT(varchar(20), @FilterUserId) + '))'
+                                            + ' WHERE UREL.Status = 2'
+            END 
+
+        IF @roleAndRelationshipFlag = 1 BEGIN SET @RoleAndRelationshipSelect = ' AND s.UserId IN (SELECT userID FROM  RoleAndRelationUsers) ' END
+
+        SET @roleAndRelationshipFilter =  ', RoleAndRelationUsers AS ( SELECT U.userId FROM vw_Users U ' + @roleFilter + @relationshipFilter + ' )' 
+
+        -- ///////////////////////////////////////////////////  
+        -- SET UP SORT
+        -- ///////////////////////////////////////////////////
+        DECLARE @sortSql varchar(1000) SET @sortSql = ''
+        DECLARE @propertySort varchar(1000) SET @propertySort = ''
+        DECLARE @filterJoin varchar(100) SET @filterJoin = ''
+        DECLARE @filterSortSql varchar(1000) SET @filterSortSql = ''
+        DECLARE @sortByUserProperty boolean         
+        SELECT @sortByUserProperty = COUNT(*) FROM @UserColumns WHERE ColumnName = @SortBy
+
+        IF ( @profilePropertyCount > 0 OR @userFilterCount > 0)
+	        BEGIN SET @filterJoin = ' INNER JOIN @MatchingUsers m ON m.UserID = s.UserID ' END
+
+        -- Determine the Type of Sort
+        IF (@SortBy IS NOT NULL AND @SortBy <> '') AND @sortByUserProperty <> 1
+	        BEGIN -- Sort By Profile Property
+                SET @sortSql = {databaseOwner}GetSortSql(@SortBy,@SortAscending,'UserID')
+                SET @propertySort = {databaseOwner}GetSortSql('PropertyValue',@SortAscending,'UserID')
+                SET @filterSortSql = ' ;WITH SortedUsers AS ( SELECT ROW_NUMBER() OVER( ' + @propertySort + ' ) AS RowNumber, *  ' 
+                                                + ' FROM vw_Profile WHERE PortalId = ' + CONVERT(varchar(20), @PortalID) + ' AND PropertyName = ''' + @SortBy + ''' )'
+                                                + ' , MatchingSorted AS ( SELECT ROW_NUMBER() OVER(ORDER BY "RowNumber") AS RowNumber, s.UserId FROM SortedUsers s '
+                                                + @filterJoin + ' ) '
+	        END
+        ELSE
+		    BEGIN   
+                -- Sort By User Property
+                IF @sortByUserProperty = 1 BEGIN SET @sortSql = {databaseOwner}GetSortSql(@SortBy,@SortAscending,'UserID')END
+                                
+                -- Default: Sort By UserID
+                ELSE BEGIN SET @sortSql = {databaseOwner}GetSortSql('UserID',@SortAscending,'UserID') END                        
+                SET @filterSortSql = ' ;WITH SortedUsers AS ( SELECT ROW_NUMBER() OVER( ' + @sortSql + ' ) AS RowNumber, * '
+                                                + ' FROM vw_Users WHERE (PortalID = ' + CONVERT(varchar(20), @PortalID) + ' OR PortalID Is NULL) AND IsDeleted = 0)'
+                                                + ' , MatchingSorted AS ( SELECT ROW_NUMBER() OVER(ORDER BY "RowNumber") AS RowNumber, s.UserId FROM SortedUsers s '
+                                                + @filterJoin + ' ) '
+	        END
+
+		-- Check if any Profile Property Definitions exist for this portal
+		IF @pivotSql is not null
+			BEGIN
+				-- SELECT with PIVOT
+				SET @pivotSql = 'SELECT * FROM PivotedUsers PIVOT (MAX(PropertyValue) for PropertyName in (' + @pivotSql + ') ) as pivotTable '
+			END
+		ELSE
+			BEGIN
+				-- SELECT with DISTINCT
+				SET @pivotSql = 'SELECT distinct UserID, PortalID, Username, Email, DisplayName, IsSuperUser, IsDeleted, AffiliateID, UpdatePassword, Authorised FROM PivotedUsers '
+			END
+
+        -- ///////////////////////////////////////////////////
+        -- CREATE FINAL QUERY
+        -- ///////////////////////////////////////////////////
+        SET @sql = @filterSql
+                + ' DECLARE @TempUsers TABLE (SortOrder INT, UserID INT) '
+                + @filterSortSql
+                + @roleAndRelationshipFilter
+                + ' INSERT INTO @TempUsers SELECT ' + @topSql + ' * FROM (SELECT '
+                + ' ROW_NUMBER() OVER ( ORDER BY "RowNumber" ) AS RowNumber, s.UserId FROM MatchingSorted s ' 
+                + ' WHERE 1=1 ' + @roleAndRelationshipSelect
+				+ ') t WHERE RowNumber >= '+ @minRowNumberSql
+                + ' ;WITH PivotedUsers AS ( SELECT U.UserID, U.PortalID, U.Username, U.Email, U.DisplayName, U.IsSuperUser, U.IsDeleted, U.CreatedOnDate,        
+                                                U.AffiliateID, U.UpdatePassword, U.Authorised, Prop.PropertyName,
+                                                CASE
+                                                    WHEN (P.Visibility = 0) THEN P.PropertyValue
+                                                    WHEN (P.Visibility = 1 AND ' + CONVERT(varchar(20), @IsAdmin) + ' = 1) THEN P.PropertyValue
+                                                    WHEN (P.Visibility = 1 AND ' + CONVERT(varchar(20), @IsAdmin) + ' = 0 AND ' + CONVERT(varchar(20), @UserId) + ' > 0) THEN P.PropertyValue
+                                                    WHEN U.UserID = ' + CONVERT(varchar(20), @UserId) + ' OR (P.Visibility = 2 AND ' + CONVERT(varchar(20), @IsAdmin) + ' = 1) THEN P.PropertyValue
+                                                    ELSE NULL
+                                                END AS PropertyValue
+                                            FROM   vw_Users AS U
+                                                INNER JOIN UserProfile AS P ON U.UserID = P.UserID
+                                                LEFT OUTER JOIN ProfilePropertyDefinition AS Prop ON 
+                                                (Prop.PropertyDefinitionID = P.PropertyDefinitionID and Prop.Deleted = 0 and Prop.PortalID = ' + CONVERT(varchar(20), @PortalID) + ')
+                                            WHERE U.UserId IN (SELECT UserId FROM @TempUsers) AND (U.PortalId = ' + CONVERT(varchar(20), @PortalID) + ' OR U.PortalId IS NULL)
+                                            )' +
+                @pivotSql + @sortSql            
+
+        EXEC(@sql)
+GO
+
+/*** Fix bug CONTENT-1982 - Cross-site-Shared-Modules still sharing updates after deleting Site-Group ***/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetSharedModulesByPortal"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetSharedModulesByPortal"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetSharedModulesByPortal"
+	@Portald int
+AS
+	SELECT * FROM {databaseOwner}vw_TabModules tb		
+	WHERE tb.PortalID != tb.OwnerPortalID	
+	AND tb.OwnerPortalID = @Portald
+
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetSharedModulesWithPortal"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetSharedModulesWithPortal"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetSharedModulesWithPortal"
+	@Portald int
+AS
+	SELECT * FROM {databaseOwner}vw_TabModules tb		
+	WHERE tb.PortalID != tb.OwnerPortalID	
+	AND tb.PortalID = @Portald
+
+GO
+
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"UpdateFileLastModificationTime"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateFileLastModificationTime"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateFileLastModificationTime"
+@FileId int,
+@LastModificationTime timestamp
+AS
+	UPDATE {databaseOwner}Files 
+	SET "LastModificationTime" = @LastModificationTime
+	WHERE "FileId" = @FileId
+GO
+
+/***** Fix bug DNN-3718: update sp UnRegisterAssembly to don't delete assembly which still exist in db. *****/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UnRegisterAssembly"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UnRegisterAssembly
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UnRegisterAssembly
+	@PackageID     INT,
+	@AssemblyName   varchar(250)
+AS
+	DECLARE @ReturnCode boolean
+	SET @ReturnCode = 1 -- 1 = Can Delete Assembly, 0 = Cannot Delete Assembly
+
+	-- First remove the Assembly Reference for this Package
+	DELETE FROM {databaseOwner}Assemblies
+		WHERE PackageID = @PackageID
+			AND AssemblyName = @AssemblyName
+
+	IF EXISTS(SELECT /* TOP 1 -> add LIMIT */ PackageID FROM {databaseOwner}Assemblies WHERE AssemblyName = @AssemblyName)
+		-- Set ReturnCode = 0, so assembly is not deleted
+		SET @ReturnCode = 0
+
+	SELECT @ReturnCode
+GO
+
+/* update GetListParentKey for longer paths */
+/********************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetListParentKey"') and 0 = 1)
+	DROP FUNCTION {databaseOwner}"GetListParentKey"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetListParentKey"
+(
+	@ParentID AS int,
+	@ListName as varchar(500),
+	@Type as varchar(50),
+	@Count as int 
+)
+RETURNS varchar(2000)
+
+AS
+	BEGIN
+		DECLARE @KeyValue varchar(2000)
+		DECLARE @ListValue varchar(2000)
+		DECLARE @TextValue varchar(2000)
+		DECLARE @ReturnValue varchar(2000)
+		DECLARE @Key varchar(2000)
+		
+		IF @ParentID = 0
+			IF @Count = 0
+				SET @ReturnValue = ''
+			ELSE
+				SET @ReturnValue = @ListName
+		ELSE
+			BEGIN
+				SELECT	@KeyValue = ListName + '.' + "Value",
+						@TextValue = ListName + '.' + "Text", 
+						@ListValue = ListName, 
+						@ParentID = ParentID  
+					FROM {databaseOwner}Lists 
+					WHERE EntryID = @ParentID
+				If @Type = 'ParentKey' Or (@Type = 'ParentList' AND @Count > 0)
+					SET @ReturnValue = @KeyValue
+				ELSE 
+					IF @Type = 'ParentList'
+						SET @ReturnValue = @ListValue
+					ELSE
+						SET @ReturnValue = @TextValue
+				IF @Count > 0
+					If @Count = 1 AND @Type = 'ParentList'
+						SET @ReturnValue = @ReturnValue + ':' + @ListName
+					ELSE
+						SET @ReturnValue = @ReturnValue + '.' + @ListName
+				SET @ReturnValue = {databaseOwner}GetListParentKey(@ParentID, @ReturnValue, @Type, @Count+1)
+			END
+
+		RETURN    @ReturnValue
+	END
+GO
+
+/*DNN-3215 - drop unused legacy procedures */
+/*******************************************/
+ 
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetSkins"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetSkins"
+GO
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetSkin"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetSkin"
+GO
+
+/*DNN-3214 - Modify GetSiteLogXX stored procedures to make them Azure compliant (Remove string literals as column aliases) */
+/**************************************************************************************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetSiteLog1"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetSiteLog1"
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetSiteLog12"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetSiteLog12"
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetSiteLog2"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetSiteLog2"
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetSiteLog3"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetSiteLog3"
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetSiteLog4"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetSiteLog4"
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetSiteLog5"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetSiteLog5"
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetSiteLog6"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetSiteLog6"
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetSiteLog7"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetSiteLog7"
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetSiteLog8"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetSiteLog8"
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetSiteLog9"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetSiteLog9"
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AdjustedReferrer"') AND 0 = 1)
+    DROP FUNCTION {databaseOwner}"AdjustedReferrer"
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"BrowserFromUserAgent"') AND 0 = 1)
+    DROP FUNCTION {databaseOwner}"BrowserFromUserAgent"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"BrowserFromUserAgent"
+	(@UserAgent varchar(2000))
+RETURNS varchar(2000)
+AS
+BEGIN
+	DECLARE @ident1		 varchar( 20) = '';
+	DECLARE @ident2		 varchar( 20) = '';
+	DECLARE @Browser     varchar(100) = '';
+	DECLARE @Version	 varchar( 10) = '';
+	DECLARE @Pos         Smallint = -1;
+	DECLARE @End		 Smallint =  0;
+	
+	-- Detect Browser family (Name|Version Prefix):
+	SET @Browser =	CASE
+		WHEN @UserAgent LIKE '%Opera Mini/%'	THEN 'Opera Mini|Opera Mini/|Version/'
+		WHEN @UserAgent LIKE '%Opera Mobi/%'	THEN 'Opera Mobile|Version/|Opera Mobi/'
+		WHEN @UserAgent LIKE '%Opera/%'			THEN 'Opera|Version/|Opera/'
+		WHEN @UserAgent LIKE '%Opera %'			THEN 'Opera|Opera '
+		WHEN @UserAgent LIKE '%Opera'			THEN 'Opera|Opera'
+		WHEN @UserAgent LIKE '%Firefox/%'		THEN 'Mozilla Firefox|Firefox/'
+		WHEN @UserAgent LIKE '%Firebird/%'		THEN 'Mozilla Firebird|Firebird/'
+		WHEN @UserAgent LIKE '%SeaMonkey/%'		THEN 'Mozilla SeaMonkey|SeaMonkey/'
+		WHEN @UserAgent LIKE '%Kindle/%'		THEN 'Amazon Kindle|Kindle/'
+		WHEN @UserAgent LIKE '%Kindle %'		THEN 'Amazon Kindle|Version/'
+		WHEN @UserAgent LIKE '%Silk/%'			THEN 'Amazon Kindle|Version/'
+		WHEN @UserAgent LIKE '%Chrome/%'		THEN 'Google Chrome|Chrome/'
+		WHEN @UserAgent Like '%Blackberry'		THEN 'Blackberry|Mobile Safari/'
+		WHEN @UserAgent LIKE '%Android%' 		THEN 'Android|Mobile Safari/'
+		WHEN @UserAgent LIKE '%Safari/%'		THEN 'Apple Safari|Safari/'
+		WHEN @UserAgent LIKE '%ChromePlus/%'	THEN 'ChromePlus|ChromePlus/'
+		WHEN @UserAgent LIKE '%AOL %'			THEN 'AOL Browser|AOL '
+		WHEN @USerAgent LIKE '%Crazy Browser %' THEN 'Crazy Browser|Crazy Browser '
+		WHEN @USerAgent LIKE '%Maxthon/%'		THEN 'Maxthon|Maxthon/'
+		WHEN @USerAgent LIKE '%IEMobile %'		THEN 'IE Mobile|IEMobile '
+		WHEN @USerAgent LIKE '%IEMobile/%'		THEN 'IE Mobile|IEMobile/'
+		WHEN @UserAgent LIKE '%MSIE %'      	THEN 'Internet Explorer|MSIE '
+		WHEN @UserAgent LIKE '%(IE %'      		THEN 'Internet Explorer|(IE '
+		WHEN @UserAgent LIKE '%Netscape/%' 		THEN 'Netscape Navigator|Netscape/'
+		WHEN @UserAgent LIKE '%Navigator/%'		THEN 'Netscape Navigator|Navigator/'
+		WHEN @UserAgent LIKE '%PLAYSTATION %' 	THEN 'Sony Playstation|PLAYSTATION '
+		WHEN @UserAgent LIKE '%WGet/%'			THEN 'WGet|WGet/'
+	END
+	IF @Browser <> '' -- separate elements:
+		SET @Pos = strpos('|', @Browser)
+		IF @Pos > 0 BEGIN	
+			SET @ident1  = SubString(@Browser, @Pos + 1, 100)
+			SET @Browser = Left(@Browser, @Pos - 1)
+			SET @Pos     = strpos('|', @ident1)
+			IF  @Pos > 0 BEGIN
+				SET @Ident2 = SubString(@Ident1, @Pos + 1, 100)
+				SET @Ident1 = Left(@Ident1, @Pos - 1)
+			END 
+			-- get major version number from UserAgent string:
+			SET @Pos = strpos(@ident1, @UserAgent) + LENGTH(@ident1 + '|') - 1 -- correct to catch trailing space
+			IF @Pos = 0 SET @Pos = strpos(@ident2, @UserAgent) + LENGTH(@ident2 + '|') - 1 -- again
+			IF @Pos > 0 BEGIN
+				WHILE SubString(@UserAgent, @Pos + @End, 1) >= '0' AND SubString(@UserAgent, @Pos + @End, 1) <= 9
+					SET @End = @End + 1
+				IF @End > 0 SET @Version = SubString(@UserAgent, @Pos, @End)
+			END
+		END
+	ELSE -- Search bots, ignore version
+		SET @Browser = CASE 
+		WHEN @UserAgent LIKE '%GoogleBot%'		THEN 'Google Bot'
+		WHEN @UserAgent LIKE 'BingBot%'			THEN 'Bing Bot'
+		WHEN @UserAgent LIKE 'MSNBot%'			THEN 'MSN Bot'
+		WHEN @UserAgent LIKE '%BaiduSpider%'	THEN 'Baidu Spider'
+		WHEN @UserAgent LIKE '%Arachmo%'		THEN 'Arachmo Bot'
+		WHEN @UserAgent LIKE '%NewsGator%'		THEN 'NewsGator Bot'
+		WHEN @UserAgent LIKE '%Seekbot%'		THEN 'SeekPort Bot'
+		WHEN @UserAgent LIKE '%Yahoo%'			THEN 'Yahoo Bot'
+		WHEN @UserAgent LIKE '%Yandex%'			THEN 'Yandex Bot'
+		WHEN @UserAgent LIKE '%Bot%'			THEN 'Other Bot'
+		ELSE 'Other'
+	END
+	RETURN RTRIM(@Browser + ' ' + @Version)
+END
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AdjustedReferrer"(
+	@Referrer 	 varchar(2000),
+	@PortalAlias varchar( 255)
+	)
+RETURNS varchar(2000)
+AS
+BEGIN
+	RETURN CASE 
+		WHEN @Referrer LIKE '%' + @PortalAlias + '%' THEN Null 
+		ELSE @Referrer
+	END
+END
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSiteLog1
+	@PortalID 	 Int,			-- not Null
+	@PortalAlias varchar(50),  -- ignored
+	@StartDate   timestamp,      -- Not Null
+	@EndDate 	 timestamp		-- Not Null
+AS
+	BEGIN
+		SELECT Convert(VarChar, timestamp, 102)   AS 'Date',
+			   Count(*) 						 AS 'Views',
+			   Count(Distinct L.UserHostAddress) AS 'Visitors',
+			   Count(Distinct L.UserId)          AS 'Users'
+		FROM {databaseOwner}SiteLog L
+		WHERE PortalId = @PortalID
+		  AND L.timestamp BETWEEN @StartDate AND @EndDate
+		GROUP BY Convert(VarChar, timestamp, 102)
+		ORDER BY Date DESC
+	END
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSiteLog2
+	@PortalId 	 Int,			-- not Null
+	@PortalAlias varchar(50),  -- Portal Alias to be eliminated FROM Referrer
+	@StartDate   timestamp,      -- Not Null
+	@EndDate 	 timestamp		-- Not Null
+AS
+	BEGIN
+		SELECT L.timestamp, 
+		U.DisplayName AS 'Name',
+		{databaseOwner}"AdjustedReferrer"(L.Referrer, @PortalAlias) AS 'Referrer', 
+		{databaseOwner}"BrowserFromUserAgent"(L.UserAgent) AS 'UserAgent',
+		L.UserHostAddress,
+		T.TabName
+		FROM      {databaseOwner}SiteLog L
+		LEFT JOIN {databaseOwner}Users   U ON L.UserId = U.UserId 
+		LEFT JOIN {databaseOwner}Tabs    T ON L.TabId  = T.TabId 
+		WHERE L.PortalId = @PortalId
+		  AND L.timestamp BETWEEN @StartDate AND @EndDate
+		ORDER BY L.timestamp DESC
+	END
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSiteLog3
+	@PortalId 	 Int,			-- not Null
+	@PortalAlias varchar(50),  -- ignored
+	@StartDate   timestamp,      -- Not Null
+	@EndDate 	 timestamp		-- Not Null
+AS
+BEGIN
+	SELECT U.DisplayName AS 'Name',
+           count(*)      AS 'Requests',
+           Max(timestamp) AS 'LastRequest'
+	FROM       {databaseOwner}SiteLog L
+	INNER JOIN {databaseOwner}Users   U on L.UserId = U.UserId
+	WHERE L.PortalId = @PortalId
+	  AND L.timestamp BETWEEN @StartDate AND @EndDate
+	GROUP BY U.DisplayName
+	ORDER BY Requests DESC
+END
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSiteLog4
+	@PortalId 	 Int,			-- not Null
+	@PortalAlias varchar(50),  -- Portal Alias to be eliminated FROM Referrer
+	@StartDate   timestamp,      -- Not Null
+	@EndDate 	 timestamp		-- Not Null
+AS
+BEGIN
+	SELECT Referrer,
+	Count(*)      AS 'Requests',
+	Max(timestamp) AS 'LastRequest'
+	FROM {databaseOwner}SiteLog L
+	WHERE L.PortalId = @PortalID
+	  AND L.timestamp BETWEEN @StartDate AND @EndDate
+	  AND L.Referrer IS Not Null
+	  AND L.Referrer Not Like '%' + @PortalAlias + '%'
+	GROUP BY Referrer
+	ORDER BY Requests DESC
+END
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSiteLog5
+	@PortalId 	 Int,			-- not Null
+	@PortalAlias varchar(50),  -- ignored
+	@StartDate   timestamp,      -- Not Null
+	@EndDate 	 timestamp		-- Not Null
+AS
+BEGIN
+	SELECT {databaseOwner}"BrowserFromUserAgent"(L.UserAgent) AS 'UserAgent',
+		   Count(*)      AS 'Requests',
+		   Max(timestamp) AS 'LastRequest'
+	FROM {databaseOwner}SiteLog L
+	WHERE PortalId = @PortalId
+	  AND L.timestamp BETWEEN @StartDate AND @EndDate
+	GROUP BY {databaseOwner}"BrowserFromUserAgent"(L.UserAgent)
+	ORDER BY Requests DESC
+END
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSiteLog6
+	@PortalId 	 Int,			-- not Null
+	@PortalAlias varchar(50),  -- ignored
+	@StartDate   timestamp,      -- Not Null
+	@EndDate 	 timestamp		-- Not Null
+AS
+BEGIN
+	SELECT
+		DatePart(Hour, timestamp)          AS 'Hour',
+		Count(*)                          AS 'Views',
+		Count(Distinct L.UserHostAddress) AS 'Visitors',
+		Count(Distinct L.UserId) 		  AS 'Users'
+	FROM {databaseOwner}SiteLog L
+	WHERE PortalId = @PortalId
+	  AND L.timestamp BETWEEN @StartDate AND @EndDate
+	GROUP BY DatePart(Hour, timestamp)
+	ORDER BY Hour
+END
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSiteLog7
+	@PortalId 	 Int,			-- not Null
+	@PortalAlias varchar(50),  -- ignored
+	@StartDate   timestamp,      -- Not Null
+	@EndDate 	 timestamp		-- Not Null
+AS
+BEGIN
+	SELECT 
+		DatePart(weekday, timestamp) 	  AS 'WeekDay',
+		Count(*)                          AS 'Views',
+		Count(Distinct L.UserHostAddress) AS 'Visitors',
+		Count(Distinct L.UserId) 		  AS 'Users'
+	FROM {databaseOwner}SiteLog L
+	WHERE PortalId = @PortalId
+	  AND L.timestamp BETWEEN @StartDate AND @EndDate
+	GROUP BY DatePart(weekday, timestamp)
+	ORDER BY WeekDay
+END
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSiteLog8
+	@PortalId 	 Int,			-- not Null
+	@PortalAlias varchar(50),  -- ignored
+	@StartDate   timestamp,      -- Not Null
+	@EndDate 	 timestamp		-- Not Null
+AS	
+BEGIN
+	SELECT 
+		DatePart(month, timestamp) 		  AS 'Month',
+		Count(*)                          AS 'Views',
+		Count(Distinct L.UserHostAddress) AS 'Visitors',
+		Count(Distinct L.UserId) 		  AS 'Users'
+	FROM {databaseOwner}SiteLog L
+	WHERE PortalId = @PortalId
+	  AND L.timestamp BETWEEN @StartDate AND @EndDate
+	GROUP BY datepart(Month, L.timestamp)
+	ORDER BY Month
+END
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSiteLog9
+	@PortalId 	 Int,			-- not Null
+	@PortalAlias varchar(50),  -- ignored
+	@StartDate   timestamp,      -- Not Null
+	@EndDate 	 timestamp		-- Not Null
+AS	
+BEGIN
+	SELECT 
+		T.TabName     AS 'Page',
+		Count(*)      AS 'Requests',
+		Max(timestamp) AS 'LastRequest'
+	FROM       {databaseOwner}SiteLog L
+	INNER JOIN {databaseOwner}Tabs    T ON L.TabId = T.TabId
+	WHERE L.PortalId = @PortalId
+	  AND L.timestamp BETWEEN @StartDate AND @EndDate
+	GROUP BY T.TabName
+	ORDER BY Requests DESC
+END
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSiteLog12
+	@PortalId 	 Int,			-- not Null
+	@PortalAlias varchar(50),  -- ignored
+	@StartDate   timestamp,      -- Not Null
+	@EndDate 	 timestamp		-- Not Null
+AS
+BEGIN
+	SELECT AffiliateId,
+		Count(*) 		AS 'Requests',
+		Max(timestamp) 	AS 'LastReferral'
+	FROM {databaseOwner}SiteLog L
+	WHERE L.PortalId = @PortalId
+	  AND L.timestamp BETWEEN @StartDate AND @EndDate
+	  AND AffiliateId Is NOT Null
+	GROUP BY AffiliateId
+	ORDER BY Requests DESC
+END
+GO
+
+/*DNN-3216 - String literals as column aliases in SP (not allowed in SQL Azure) */
+/*******************************************************************************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetAffiliates"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetAffiliates"
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetTables"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetTables"
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetUrLLog"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetUrLLog"
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetVendorClassifications"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetVendorClassifications"
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetVendors"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetVendors"
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetVendorsByEmail"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetVendorsByEmail"
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetVendorsByName"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetVendorsByName"
+GO
+
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetAffiliates
+    @VendorId INT
+AS
+    SELECT AffiliateId,
+           StartDate,
+           EndDate,
+           CPC,
+           Clicks,
+           Clicks * CPC AS 'CPCTotal',
+           CPA,
+           Acquisitions,
+           Acquisitions * CPA 'CPATotal'
+    FROM   {databaseOwner}Affiliates
+    WHERE  VendorId = @VendorId
+    ORDER  BY StartDate DESC
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetUrlLog
+	@URLTrackingID Int,
+	@StartDate timestamp,
+	@EndDate timestamp
+AS
+	BEGIN
+		SELECT 
+			L.*,
+			{databaseOwner}"UserDisplayname"(L.UserId) AS 'FullName'
+		FROM {databaseOwner}UrlLog L
+			INNER JOIN {databaseOwner} UrlTracking T ON L.UrlTrackingId = T.UrlTrackingId
+		WHERE L.UrlTrackingID = @UrlTrackingID
+			AND ((ClickDate >= @StartDate) OR @StartDate Is Null)
+			AND ((ClickDate <= @EndDate ) OR @EndDate Is Null)
+		ORDER BY ClickDate
+	END
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetVendorClassifications
+    @VendorId  INT
+AS
+    SELECT ClassificationId,
+           ClassificationName,
+           CASE WHEN EXISTS ( SELECT 1 FROM {databaseOwner}VendorClassification vc WHERE vc.VendorId = @VendorId AND vc.ClassificationId = Classification.ClassificationId ) THEN 1 ELSE 0 END AS 'IsAssociated'
+    FROM {databaseOwner}Classification
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetVendors
+	@PortalID int,
+	@UnAuthorized boolean,
+	@PageSize int,
+	@PageIndex int
+AS
+
+	DECLARE @PageLowerBound int
+	DECLARE @PageUpperBound int
+	-- Set the page bounds
+	SET @PageLowerBound = @PageSize * @PageIndex
+	SET @PageUpperBound = @PageLowerBound + @PageSize + 1
+
+	CREATE TABLE #PageIndex 
+	(
+		IndexID		integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+		VendorId	int
+	)
+
+	INSERT INTO #PageIndex (VendorId)
+	SELECT VendorId
+	FROM Vendors
+	WHERE ( ((Authorized = 0 AND @UnAuthorized = 1) OR @UnAuthorized = 0 ) AND ((PortalId = @PortalID) or (@PortalID is null and PortalId is null)) )
+	ORDER BY VendorId DESC
+
+
+	SELECT COUNT(*) as TotalRecords
+	FROM #PageIndex
+
+
+	SELECT {databaseOwner}Vendors.*,
+       		( select count(*) from {databaseOwner}Banners where {databaseOwner}Banners.VendorId = {databaseOwner}Vendors.VendorId ) AS 'Banners'
+	FROM {databaseOwner}Vendors
+	INNER JOIN #PageIndex PageIndex
+		ON {databaseOwner}Vendors.VendorId = PageIndex.VendorId
+	WHERE ( (PageIndex.IndexID > @PageLowerBound) OR @PageLowerBound is null )	
+		AND ( (PageIndex.IndexID < @PageUpperBound) OR @PageUpperBound is null )	
+	ORDER BY
+		PageIndex.IndexID
+GO
+
+ CREATE OR REPLACE FUNCTION {databaseOwner}GetVendorsByEmail
+	@Filter varchar(50),
+	@PortalID int,
+	@PageSize int,
+	@PageIndex int
+AS
+
+	DECLARE @PageLowerBound int
+	DECLARE @PageUpperBound int
+	-- Set the page bounds
+	SET @PageLowerBound = @PageSize * @PageIndex
+	SET @PageUpperBound = @PageLowerBound + @PageSize + 1
+
+	CREATE TABLE #PageIndex 
+	(
+		IndexID		integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+		VendorId	int
+	)
+
+	INSERT INTO #PageIndex (VendorId)
+	SELECT VendorId
+	FROM {databaseOwner}Vendors
+	WHERE ( (Email like @Filter + '%') AND ((PortalId = @PortalID) or (@PortalID is null and PortalId is null)) )
+	ORDER BY VendorId DESC
+
+
+	SELECT COUNT(*) as TotalRecords
+	FROM #PageIndex
+
+
+	SELECT {databaseOwner}Vendors.*,
+       		( select count(*) from {databaseOwner}Banners where {databaseOwner}Banners.VendorId = {databaseOwner}Vendors.VendorId ) AS 'Banners'
+	FROM {databaseOwner}Vendors
+	INNER JOIN #PageIndex PageIndex
+		ON {databaseOwner}Vendors.VendorId = PageIndex.VendorId
+	WHERE ( (PageIndex.IndexID > @PageLowerBound) OR @PageLowerBound is null )	
+		AND ( (PageIndex.IndexID < @PageUpperBound) OR @PageUpperBound is null )	
+	ORDER BY
+		PageIndex.IndexID
+GO
+
+
+ CREATE OR REPLACE FUNCTION {databaseOwner}GetVendorsByName
+	@Filter varchar(50),
+	@PortalID int,
+	@PageSize int,
+	@PageIndex int
+AS
+
+	DECLARE @PageLowerBound int
+	DECLARE @PageUpperBound int
+	-- Set the page bounds
+	SET @PageLowerBound = @PageSize * @PageIndex
+	SET @PageUpperBound = @PageLowerBound + @PageSize + 1
+
+	CREATE TABLE #PageIndex 
+	(
+		IndexID		integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+		VendorId	int
+	)
+
+	INSERT INTO #PageIndex (VendorId)
+	SELECT VendorId
+	FROM {databaseOwner}Vendors
+	WHERE ( (VendorName like @Filter + '%') AND ((PortalId = @PortalID) or (@PortalID is null and PortalId is null)) )
+	ORDER BY VendorId DESC
+
+
+	SELECT COUNT(*) as TotalRecords
+	FROM #PageIndex
+
+
+	SELECT {databaseOwner}Vendors.*,
+       		( select count(*) from {databaseOwner}Banners where {databaseOwner}Banners.VendorId = Vendors.VendorId ) AS 'Banners'
+	FROM {databaseOwner}Vendors
+	INNER JOIN #PageIndex PageIndex
+		ON {databaseOwner}Vendors.VendorId = PageIndex.VendorId
+	WHERE ( (PageIndex.IndexID > @PageLowerBound) OR @PageLowerBound is null )	
+		AND ( (PageIndex.IndexID < @PageUpperBound) OR @PageUpperBound is null )	
+	ORDER BY
+		PageIndex.IndexID
+GO
+
+/* DNN-3017 Add Indexes */
+/************************/
+
+IF NOT EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_Files_FolderID' AND object_id = to_regclass('Files'))
+    BEGIN
+        CREATE NONCLUSTERED INDEX "IX_Files_FolderID" ON {databaseOwner}"Files" 
+			(
+				"FolderID"
+			)
+    END
+GO
+
+IF NOT EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_EventLog_LogConfigID' AND object_id = to_regclass('EventLog'))
+    BEGIN
+        CREATE NONCLUSTERED INDEX "IX_EventLog_LogConfigID" ON {databaseOwner}"EventLog" 
+			(
+				"LogConfigID",
+				"LogNotificationPending",
+				"LogCreateDate"
+			)
+			INCLUDE 
+			(
+				"LogEventID"
+			)
+    END
+GO
+
+IF NOT EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_EventLog_LogCreateDate' AND object_id = to_regclass('EventLog'))
+    BEGIN
+        CREATE NONCLUSTERED INDEX "IX_EventLog_LogCreateDate" ON {databaseOwner}"EventLog" 
+			(
+				"LogCreateDate"
+			)
+			INCLUDE 
+			(
+				"LogConfigID"
+			)
+    END
+GO
+
+IF NOT EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_UrlTracking_Url_ModuleId' AND object_id = to_regclass('UrlTracking'))
+    BEGIN
+        CREATE NONCLUSTERED INDEX "IX_UrlTracking_Url_ModuleId" ON {databaseOwner}"UrlTracking" 
+			(
+				"Url",
+				"ModuleId"
+			)
+			INCLUDE 
+			(
+				"TrackClicks",
+				"NewWindow"
+			)
+    END
+GO
+
+IF NOT EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_UrlTracking_ModuleId' AND object_id = to_regclass('UrlTracking'))
+    BEGIN
+        CREATE NONCLUSTERED INDEX "IX_UrlTracking_ModuleId" ON {databaseOwner}"UrlTracking" 
+			(
+				"ModuleId"
+			)
+    END
+GO
+
+IF NOT EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_ContentItems_TabID' AND object_id = to_regclass('ContentItems'))
+    BEGIN
+        CREATE NONCLUSTERED INDEX "IX_ContentItems_TabID" ON {databaseOwner}"ContentItems" 
+			(
+				"TabID"
+			)
+    END
+GO
+
+IF NOT EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_Tabs_ParentId_IsDeleted' AND object_id = to_regclass('Tabs'))
+    BEGIN
+        CREATE NONCLUSTERED INDEX "IX_Tabs_ParentId_IsDeleted" ON {databaseOwner}"Tabs" 
+			(
+				"ParentId",
+				"IsDeleted"
+			)
+			INCLUDE 
+			(
+				"CreatedOnDate"
+			)
+    END
+GO
+
+IF NOT EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_Tabs_ParentId_IsDeleted_2' AND object_id = to_regclass('Tabs'))
+    BEGIN
+        CREATE NONCLUSTERED INDEX "IX_Tabs_ParentId_IsDeleted_2" ON {databaseOwner}"Tabs" 
+			(
+				"ParentId",
+				"IsDeleted"
+			)
+			INCLUDE 
+			(
+				"TabID",
+				"TabOrder",
+				"PortalID",
+				"TabName",
+				"IsVisible",
+				"IconFile",
+				"DisableLink",
+				"Title",
+				"Description",
+				"KeyWords",
+				"Url",
+				"SkinSrc",
+				"ContainerSrc",
+				"StartDate",
+				"EndDate",
+				"RefreshInterval",
+				"PageHeadText",
+				"IsSecure",
+				"PermanentRedirect",
+				"SiteMapPriority",
+				"CreatedByUserID",
+				"CreatedOnDate",
+				"LastModifiedByUserID",
+				"LastModifiedOnDate",
+				"IconFileLarge",
+				"CultureCode",
+				"ContentItemID",
+				"UniqueId",
+				"VersionGuid",
+				"DefaultLanguageGuid",
+				"LocalizedVersionGuid",
+				"Level",
+				"TabPath"
+			)
+    END
+GO
+
+IF NOT EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_TabModules_ModuleID' AND object_id = to_regclass('TabModules'))
+    BEGIN
+        CREATE NONCLUSTERED INDEX "IX_TabModules_ModuleID" ON {databaseOwner}"TabModules" 
+			(
+				"ModuleID"
+			)
+			INCLUDE 
+			(
+				"TabID"
+			)
+    END
+GO
+
+/***** Fix bug 4016: add stored procedure to find GetUserAuthentication records from dbo.userauthentication *****/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetUserAuthentication"') AND type in (N'P', N'PC'))
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetUserAuthentication"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUserAuthentication"
+  @UserID          int
+
+AS
+  select * from {databaseOwner}UserAuthentication
+     where UserId = @UserID
+
+GO
+
+-- DNN-4287
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"PageLowerBound"') AND type = N'FN')
+    DROP FUNCTION {databaseOwner}"PageLowerBound"
+GO
+
+-- new helperfunction for paging, replacing inefficient stored procedure
+CREATE OR REPLACE FUNCTION {databaseOwner}"PageLowerBound"
+(
+    @PageIndex Int, -- Page number starting with 0 or Null for all
+    @PageSize  Int  -- number of items per page or Null for all
+) 
+	RETURNS    Int
+AS
+BEGIN
+    DECLARE @bound Int = 1
+    IF COALESCE(@PageSize, -1) > 0 AND COALESCE(@PageIndex, -1) >= 0 AND COALESCE(@PageIndex, 0) <= (Cast(0x7fffffff AS Int) / COALESCE(@PageSize, 1) -1)
+        SET @bound  = @PageSize * @PageIndex + 1
+    RETURN @bound
+END
+GO
+
+-- DNN-4287: 
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"PageUpperBound"') AND type = N'FN')
+    DROP FUNCTION {databaseOwner}"PageUpperBound"
+GO
+
+-- new helper function for paging, replacing inefficient stored procedure
+CREATE OR REPLACE FUNCTION {databaseOwner}"PageUpperBound"
+(
+    @PageIndex Int, -- Page number starting with 0 or Null for all
+    @PageSize  Int  -- number of items per page or Null for all
+) 
+	RETURNS    Int
+AS
+BEGIN
+    DECLARE @bound Int = Cast(0x7fffffff AS Int)
+    IF COALESCE(@PageSize, -1) > 0 AND COALESCE(@PageIndex, -1) >= 0 AND COALESCE(@PageIndex, 0) <= (Cast(0x7fffffff AS Int) / COALESCE(@PageSize, 1) -1)
+        SET @Bound = @PageSize * (@PageIndex + 1)
+    RETURN @Bound
+END
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetEventLog"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"GetEventLog"
+GO
+
+-- DNN-4287: optimize paging
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetEventLog"
+    @PortalID   Int,            -- Might be Null for all sites
+    @LogTypeKey varchar(35),   -- Key of log type or Null for all
+    @PageSize   Int,            -- Number of items per page
+    @PageIndex  Int             -- Page number starting with 0
+AS
+BEGIN
+     WITH "eLog" AS (
+         SELECT ROW_NUMBER() OVER (ORDER BY E.LogCreateDate Desc) AS RowNumber, e.*
+          FROM {databaseOwner}EventLog e
+          WHERE (e.LogPortalID = @PortalID     OR COALESCE(@PortalID,   -1) = -1)
+            AND (e.LogTypeKey LIKE @LogTypeKey OR COALESCE(@LogTypeKey, '') = '')
+     )
+     SELECT * FROM "eLog"
+      WHERE RowNumber >= {databaseOwner}PageLowerBound(@PageIndex, @PageSize)
+        AND RowNumber <= {databaseOwner}PageUpperBound(@PageIndex, @PageSize)
+      ORDER BY RowNumber
+
+    SELECT COUNT(1) AS TotalRecords
+     FROM {databaseOwner}EventLog e
+     WHERE (e.LogPortalID = @PortalID     OR COALESCE(@PortalID,   -1) = -1)
+       AND (e.LogTypeKey Like @LogTypeKey OR COALESCE(@LogTypeKey, '') = '')
+
+END
+GO
+
+-- DNN-4288: adding virtual roles to table for referential integrity:
+ALTER TABLE {databaseOwner}"Roles" ALTER COLUMN PortalId Int Null -- virtual roles are not assigned to a portal
+GO
+IF NOT EXISTS (SELECT * FROM {databaseOwner}"Roles" WHERE RoleId < 0)
+BEGIN
+    -- IDENTITY_INSERT (handled via GENERATED BY DEFAULT AS IDENTITY)
+
+    INSERT INTO {databaseOwner}"Roles" (RoleID, RoleGroupID, RoleName, PortalID, IsSystemRole, IsPublic, CreatedByUserID, CreatedOnDate, LastModifiedByUserID, LastModifiedOnDate)
+                SELECT -1, Null, 'All Users'              , Null, 1, 0, -1, NOW(), -1, NOW()
+      UNION ALL SELECT -2, Null, 'Superusers'             , Null, 1, 0, -1, NOW(), -1, NOW()
+      UNION ALL SELECT -3, Null, 'Unauthenticated Users'  , Null, 1, 0, -1, NOW(), -1, NOW()
+
+    -- IDENTITY_INSERT (handled via GENERATED BY DEFAULT AS IDENTITY)
+END
+GO
+
+-- DNN-4289: optimize roles indexes
+IF EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"Roles"') AND name = N'IX_Roles_RoleGroup')
+    DROP INDEX "IX_Roles_RoleGroup" ON {databaseOwner}"Roles"
+GO
+
+CREATE NONCLUSTERED INDEX IX_Roles_RoleGroup ON {databaseOwner}"Roles" (RoleGroupID, RoleName) INCLUDE (RoleId)
+GO
+-- DNN-4289: optimize roles indexes
+IF EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"Roles"') AND name = N'IX_Roles_RoleName')
+    DROP INDEX "IX_Roles_RoleName" ON {databaseOwner}"Roles"
+GO
+
+CREATE UNIQUE NONCLUSTERED INDEX IX_Roles_RoleName  ON {databaseOwner}"Roles" (PortalID,    RoleName) INCLUDE (RoleId)
+GO
+
+-- UserRoles: Delete Duplicates
+DELETE FROM {databaseOwner}"UserRoles" WHERE UserRoleId NOT IN (SELECT Min(UserRoleId) FROM {databaseOwner}"UserRoles" GROUP BY UserId, RoleId)
+GO
+
+-- DNN-4290: Remove existing indexes (and provide proper names)
+IF EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"UserRoles"') AND name = N'IX_UserRoles')
+DROP INDEX "IX_UserRoles" ON {databaseOwner}"UserRoles"
+GO
+
+IF EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"UserRoles"') AND name = N'IX_UserRoles_1')
+DROP INDEX "IX_UserRoles_1" ON {databaseOwner}"UserRoles"
+GO
+
+IF EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"UserRoles"') AND name = N'IX_UserRoles_RoleUser')
+DROP INDEX "IX_UserRoles_RoleUser" ON {databaseOwner}"UserRoles"
+GO
+
+IF EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"UserRoles"') AND name = N'IX_UserRoles_UserRole')
+DROP INDEX "IX_UserRoles_UserRole" ON {databaseOwner}"UserRoles"
+GO
+
+-- DNN-4290: Create Indexes
+CREATE UNIQUE NONCLUSTERED INDEX "IX_UserRoles_RoleUser" ON {databaseOwner}"UserRoles" ("RoleID" ASC, "UserID" ASC)
+GO
+
+CREATE UNIQUE NONCLUSTERED INDEX "IX_UserRoles_UserRole" ON {databaseOwner}"UserRoles" ("UserID" ASC, "RoleID" ASC)
+GO
+
+-- DNN-4288: UserRoles: don't allow users be assigned to virtual roles:
+IF EXISTS (SELECT * FROM Sys.Check_Constraints WHERE parent_object_id = to_regclass(N'{databaseOwner}"UserRoles"') AND name = N'CK_UserRoles_RoleId')
+ALTER TABLE {databaseOwner}"UserRoles" DROP CONSTRAINT CK_UserRoles_RoleId
+GO
+
+ALTER TABLE {databaseOwner}"UserRoles" WITH NOCHECK ADD CONSTRAINT "CK_UserRoles_RoleId" CHECK (RoleId >= 0)
+GO
+
+-- DNN-4288, DNN-4291: make sure, table content meets new requirements:
+UPDATE {databaseOwner}"DesktopModulePermission" SET UserId = Null WHERE UserId = -1
+UPDATE {databaseOwner}"FolderPermission"        SET UserId = Null WHERE UserId = -1
+UPDATE {databaseOwner}"ModulePermission"        SET UserId = Null WHERE UserId = -1
+UPDATE {databaseOwner}"TabPermission"           SET UserId = Null WHERE UserId = -1
+GO
+-- DNN-4288:
+DELETE FROM {databaseOwner}"DesktopModulePermission" WHERE RoleId                Is Not Null AND NOT RoleId                IN (SELECT RoleId                FROM {databaseOwner}"Roles"               )
+DELETE FROM {databaseOwner}"FolderPermission"        WHERE RoleId                Is Not Null AND NOT RoleId                IN (SELECT RoleId                FROM {databaseOwner}"Roles"               )
+DELETE FROM {databaseOwner}"ModulePermission"        WHERE RoleId                Is Not Null AND NOT RoleId                IN (SELECT RoleId                FROM {databaseOwner}"Roles"               )
+DELETE FROM {databaseOwner}"TabPermission"           WHERE RoleId                Is Not Null AND NOT RoleId                IN (SELECT RoleId                FROM {databaseOwner}"Roles"               )
+-- DNN-4291:
+DELETE FROM {databaseOwner}"DesktopModulePermission" WHERE UserId                Is Not Null AND NOT UserId                IN (SELECT UserId                FROM {databaseOwner}"Users"               )
+DELETE FROM {databaseOwner}"FolderPermission"        WHERE UserId                Is Not Null AND NOT UserId                IN (SELECT UserId                FROM {databaseOwner}"Users"               )
+DELETE FROM {databaseOwner}"ModulePermission"        WHERE UserId                Is Not Null AND NOT UserId                IN (SELECT UserId                FROM {databaseOwner}"Users"               )
+DELETE FROM {databaseOwner}"TabPermission"           WHERE UserId                Is Not Null AND NOT UserId                IN (SELECT UserId                FROM {databaseOwner}"Users"               )
+-- should not exist, but doesn't harm:
+DELETE FROM {databaseOwner}"DesktopModulePermission" WHERE PortalDesktopModuleID Is Not Null AND NOT PortalDesktopModuleID IN (SELECT PortalDesktopModuleID FROM {databaseOwner}"PortalDesktopModules")
+DELETE FROM {databaseOwner}"FolderPermission"        WHERE FolderId              Is Not Null AND NOT FolderId              IN (SELECT FolderId              FROM {databaseOwner}"Folders"             )
+DELETE FROM {databaseOwner}"ModulePermission"        WHERE ModuleId              Is Not Null AND NOT ModuleId              IN (SELECT ModuleId              FROM {databaseOwner}"Modules"             )
+DELETE FROM {databaseOwner}"TabPermission"           WHERE TabId                 Is Not Null AND NOT TabId                 IN (SELECT TabId                 FROM {databaseOwner}"Tabs"                )
+GO
+
+-- DNN-4288: add new FK references from permission tables onto roles:
+IF EXISTS (SELECT * FROM Sys.Foreign_Keys WHERE Parent_Object_id = to_regclass(N'{databaseOwner}"DesktopModulePermission"') AND name = N'FK_DesktopModulePermission_Roles')
+ALTER TABLE {databaseOwner}"DesktopModulePermission" DROP CONSTRAINT FK_DesktopModulePermission_Roles
+GO
+
+ALTER TABLE {databaseOwner}"DesktopModulePermission"
+ ADD CONSTRAINT FK_DesktopModulePermission_Roles FOREIGN KEY (RoleId)
+ REFERENCES {databaseOwner}"Roles" (RoleId)
+  ON UPDATE NO ACTION
+  ON DELETE NO ACTION  -- cascade would be preferred, but is not possible. Enforced in DeleteRole procedure!
+GO
+-- DNN-4288
+IF EXISTS (SELECT * FROM Sys.Foreign_Keys WHERE Parent_Object_id = to_regclass(N'{databaseOwner}"FolderPermission"') AND name = N'FK_FolderPermission_Roles')
+ALTER TABLE {databaseOwner}"FolderPermission" DROP CONSTRAINT FK_FolderPermission_Roles
+GO
+
+ALTER TABLE {databaseOwner}"FolderPermission"
+ ADD CONSTRAINT FK_FolderPermission_Roles FOREIGN KEY (RoleId)
+ REFERENCES {databaseOwner}"Roles" (RoleId)
+  ON UPDATE NO ACTION
+  ON DELETE NO ACTION
+GO
+-- DNN-4288
+IF EXISTS (SELECT * FROM Sys.Foreign_Keys WHERE Parent_Object_id = to_regclass(N'{databaseOwner}"ModulePermission"') AND name = N'FK_ModulePermission_Roles')
+ALTER TABLE {databaseOwner}"ModulePermission" DROP CONSTRAINT FK_ModulePermission_Roles
+GO
+
+ALTER TABLE {databaseOwner}"ModulePermission"
+ ADD CONSTRAINT FK_ModulePermission_Roles FOREIGN KEY (RoleId)
+ REFERENCES {databaseOwner}"Roles" (RoleId)
+  ON UPDATE NO ACTION
+  ON DELETE NO ACTION
+GO
+-- DNN-4288
+IF EXISTS (SELECT * FROM Sys.Foreign_Keys WHERE Parent_Object_id = to_regclass(N'{databaseOwner}"TabPermission"') AND name = N'FK_TabPermission_Roles')
+ALTER TABLE {databaseOwner}"TabPermission" DROP CONSTRAINT FK_TabPermission_Roles
+GO
+
+ALTER TABLE {databaseOwner}"TabPermission"
+ ADD CONSTRAINT FK_TabPermission_Roles    FOREIGN KEY (RoleId)
+ REFERENCES {databaseOwner}"Roles" (RoleId)
+  ON UPDATE NO ACTION
+  ON DELETE NO ACTION
+GO
+
+-- DNN-4291: add new FK constraint from permission tables onto users, enforcing referential integrity (and adjust FK names to convention):
+IF EXISTS (SELECT * FROM Sys.Foreign_Keys WHERE Parent_Object_id = to_regclass(N'{databaseOwner}"DesktopModulePermission"')
+                                           AND Name = N'FK_DesktopModulePermissionUsers')
+ALTER TABLE {databaseOwner}"DesktopModulePermission" DROP CONSTRAINT FK_DesktopModulePermissionUsers
+GO
+IF EXISTS (SELECT * FROM Sys.Foreign_Keys WHERE Parent_Object_id = to_regclass(N'{databaseOwner}"DesktopModulePermission"')
+                                           AND Name = N'FK_DesktopModulePermission_Users')
+ALTER TABLE {databaseOwner}"DesktopModulePermission" DROP CONSTRAINT FK_DesktopModulePermission_Users
+GO
+
+ALTER TABLE {databaseOwner}"DesktopModulePermission"
+ ADD CONSTRAINT FK_DesktopModulePermission_Users FOREIGN KEY (UserId)
+ REFERENCES {databaseOwner}"Users" (UserId)
+  ON UPDATE NO ACTION
+  ON DELETE CASCADE
+GO
+
+-- DNN-4291
+IF EXISTS (SELECT * FROM Sys.Foreign_Keys WHERE Parent_Object_id = to_regclass(N'{databaseOwner}"FolderPermission"')
+                                           AND Name = N'FK_FolderPermissionUsers')
+ALTER TABLE {databaseOwner}"FolderPermission" DROP CONSTRAINT FK_FolderPermissionUsers
+GO
+
+IF EXISTS (SELECT * FROM Sys.Foreign_Keys WHERE Parent_Object_id = to_regclass(N'{databaseOwner}"FolderPermission"')
+                                           AND Name = N'FK_FolderPermission_Users')
+ALTER TABLE {databaseOwner}"FolderPermission" DROP CONSTRAINT FK_FolderPermission_Users
+GO
+
+ALTER TABLE {databaseOwner}"FolderPermission"
+ ADD CONSTRAINT FK_FolderPermission_Users FOREIGN KEY (UserId)
+ REFERENCES {databaseOwner}"Users" (UserId)
+  ON UPDATE NO ACTION
+  ON DELETE CASCADE
+GO
+
+-- DNN-4291
+IF EXISTS (SELECT * FROM Sys.Foreign_Keys WHERE Parent_Object_id = to_regclass(N'{databaseOwner}"ModulePermission"')
+                                           AND Name = N'FK_ModulePermissionUsers')
+ALTER TABLE {databaseOwner}"ModulePermission" DROP CONSTRAINT FK_ModulePermissionUsers
+GO
+IF EXISTS (SELECT * FROM Sys.Foreign_Keys WHERE Parent_Object_id = to_regclass(N'{databaseOwner}"ModulePermission"')
+                                           AND Name = N'FK_ModulePermission_Users')
+ALTER TABLE {databaseOwner}"ModulePermission" DROP CONSTRAINT FK_ModulePermission_Users
+GO
+
+ALTER TABLE {databaseOwner}"ModulePermission"
+ ADD CONSTRAINT FK_ModulePermission_Users FOREIGN KEY (UserId)
+ REFERENCES {databaseOwner}"Users"  (UserId)
+  ON UPDATE NO ACTION
+  ON DELETE CASCADE
+GO
+
+-- DNN-4291
+IF EXISTS (SELECT * FROM Sys.Foreign_Keys WHERE Parent_Object_id = to_regclass(N'{databaseOwner}"TabPermission"')
+                                           AND Name = N'FK_TabPermissionUsers')
+ALTER TABLE {databaseOwner}"TabPermission"    DROP CONSTRAINT FK_TabPermissionUsers
+GO
+IF EXISTS (SELECT * FROM Sys.Foreign_Keys WHERE Parent_Object_id = to_regclass(N'{databaseOwner}"TabPermission"')
+                                           AND Name = N'FK_TabPermission_Users')
+ALTER TABLE {databaseOwner}"TabPermission"    DROP CONSTRAINT FK_TabPermission_Users
+GO
+
+ALTER TABLE {databaseOwner}"TabPermission"
+ ADD CONSTRAINT FK_TabPermission_Users   FOREIGN KEY (UserId)
+ REFERENCES {databaseOwner}"Users"  (UserId)
+  ON UPDATE NO ACTION
+  ON DELETE CASCADE
+GO
+
+-- DNN-4309, using DNN-4288 and DNN-4291
+IF EXISTS (SELECT * FROM Sys.Views WHERE (name = N'vw_DesktopModulePermissions'))
+DROP VIEW {databaseOwner}"vw_DesktopModulePermissions"
+GO
+
+-- use new FK
+CREATE VIEW {databaseOwner}"vw_DesktopModulePermissions"
+AS
+SELECT  PP.DesktopModulePermissionID,
+        PP.PortalDesktopModuleID,
+        P.PermissionID,
+        PP.RoleID,
+        R.RoleName,
+        PP.AllowAccess,
+        PP.UserID,
+        U.Username,
+        U.DisplayName,
+        P.PermissionCode,
+        P.ModuleDefID,
+        P.PermissionKey,
+        P.PermissionName,
+        PP.CreatedByUserID,
+        PP.CreatedOnDate,
+        PP.LastModifiedByUserID,
+        PP.LastModifiedOnDate
+FROM        {databaseOwner}"DesktopModulePermission" AS PP
+ INNER JOIN {databaseOwner}"Permission"              AS P  ON PP.PermissionID = P.PermissionID
+ LEFT  JOIN {databaseOwner}"Roles"                   AS R  ON PP.RoleID = R.RoleID
+ LEFT  JOIN {databaseOwner}"Users"                   AS U  ON PP.UserID = U.UserID
+GO
+
+-- DNN-4309, using DNN-4288 and DNN-4291
+IF EXISTS (SELECT * FROM Sys.Views WHERE (name = N'vw_FolderPermissions'))
+DROP VIEW {databaseOwner}"vw_FolderPermissions"
+GO
+
+-- use new FK
+CREATE VIEW {databaseOwner}"vw_FolderPermissions"
+AS
+SELECT  FP.FolderPermissionID,
+        F.FolderID,
+        F.FolderPath,
+        F.PortalID,
+        P.PermissionID,
+        FP.RoleID,
+        R.RoleName,
+        FP.AllowAccess,
+        FP.UserID,
+        U.Username,
+        U.DisplayName,
+        P.PermissionCode,
+        P.ModuleDefID,
+        P.PermissionKey,
+        P.PermissionName,
+        FP.CreatedByUserID,
+        FP.CreatedOnDate,
+        FP.LastModifiedByUserID,
+        FP.LastModifiedOnDate
+FROM         {databaseOwner}"FolderPermission" AS FP
+ INNER JOIN  {databaseOwner}"Folders"          AS F ON FP.FolderID     = F.FolderID
+ INNER JOIN  {databaseOwner}"Permission"       AS P ON FP.PermissionID = P.PermissionID
+ LEFT  JOIN  {databaseOwner}"Roles"            AS R ON FP.RoleID       = R.RoleID
+ LEFT  JOIN  {databaseOwner}"Users"            AS U ON FP.UserID       = U.UserID
+GO
+
+-- DNN-4309, using DNN-4288 and DNN-4291
+IF EXISTS (SELECT * FROM Sys.Views WHERE (name = N'vw_ModulePermissions'))
+DROP VIEW {databaseOwner}"vw_ModulePermissions"
+GO
+
+-- use new FK
+CREATE VIEW {databaseOwner}"vw_ModulePermissions"
+AS
+SELECT  MP.ModulePermissionID,
+        MP.ModuleID,
+        MP.PortalID,
+        P.PermissionID,
+        MP.RoleID,
+        R.RoleName,
+        MP.AllowAccess,
+        MP.UserID,
+        U.Username,
+        U.DisplayName,
+        P.PermissionCode,
+        P.ModuleDefID,
+        P.PermissionKey,
+        P.PermissionName,
+        MP.CreatedByUserID,
+        MP.CreatedOnDate,
+        MP.LastModifiedByUserID,
+        MP.LastModifiedOnDate
+FROM        {databaseOwner}"ModulePermission" AS MP
+ INNER JOIN {databaseOwner}"Permission"       AS P  ON MP.PermissionID = P.PermissionID
+ LEFT  JOIN {databaseOwner}"Roles"            AS R  ON MP.RoleID       = R.RoleID
+ LEFT  JOIN {databaseOwner}"Users"            AS U  ON MP.UserID       = U.UserID
+GO
+
+-- DNN-4309, using DNN-4288 and DNN-4291
+IF EXISTS (SELECT * FROM Sys.Views WHERE (name = N'vw_TabPermissions'))
+DROP VIEW {databaseOwner}"vw_TabPermissions"
+GO
+
+-- use new FK
+CREATE VIEW {databaseOwner}"vw_TabPermissions"
+AS
+SELECT  TP.TabPermissionID,
+        T.TabID,
+        T.PortalId,
+        P.PermissionID,
+        TP.RoleID,
+        R.RoleName,
+        TP.AllowAccess,
+        TP.UserID,
+        U.Username,
+        U.DisplayName,
+        P.PermissionCode,
+        P.ModuleDefID,
+        P.PermissionKey,
+        P.PermissionName,
+        TP.CreatedByUserID,
+        TP.CreatedOnDate,
+        TP.LastModifiedByUserID,
+        TP.LastModifiedOnDate
+FROM        {databaseOwner}"TabPermission"    AS TP
+ INNER JOIN {databaseOwner}"Tabs"             AS T  ON TP.TabId        = T.TabId
+ INNER JOIN {databaseOwner}"Permission"       AS P  ON TP.PermissionID = P.PermissionID
+ LEFT  JOIN {databaseOwner}"Roles"            AS R  ON TP.RoleID       = R.RoleID
+ LEFT  JOIN {databaseOwner}"Users"            AS U  ON TP.UserID       = U.UserID
+GO
+
+-- DNN-4288: virtual role support
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetRoles"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"GetRoles"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetRoles"
+AS
+BEGIN
+    SELECT R.*,
+          (SELECT COUNT(*) FROM {databaseOwner}"UserRoles" U WHERE U.RoleID = R.RoleID) AS UserCount
+     FROM {databaseOwner}"Roles" AS R
+     WHERE RoleID >= 0 -- ignore virtual roles. Note: might be removed, after controller has been adjusted
+END
+GO
+
+-- DNN-4288: suppress system roles
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetPortalRoles"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalRoles"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPortalRoles"
+    @PortalId     Int -- Null: Host Roles
+AS
+BEGIN
+    SELECT R.*,
+          (SELECT COUNT(*) FROM {databaseOwner}"UserRoles" U WHERE U.RoleID = R.RoleID) AS UserCount
+     FROM {databaseOwner}"Roles" R
+    WHERE (R.PortalId = @PortalId OR R.PortalId is null)
+      AND (R.RoleId >= 0) -- DNN-4288: hide system role atm to prevent duplicates. Might be removed, after API has been adopt
+    ORDER BY R.RoleName
+	OPTION (OPTIMIZE FOR (@PortalId UNKNOWN))
+END
+GO
+
+-- DNN-4292: Optimize Index Users_IsDeleted_DisplayName
+IF EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"Users"') AND name = N'IX_Users_IsDeleted_DisplayName')
+DROP INDEX "IX_Users_IsDeleted_DisplayName" ON {databaseOwner}"Users"
+GO
+
+CREATE NONCLUSTERED INDEX "IX_Users_IsDeleted_DisplayName" ON {databaseOwner}"Users"
+    ("IsDeleted"   ASC,
+     "DisplayName" ASC)
+     INCLUDE ("UserId", "IsSuperUser", "Email")
+GO
+
+-- DNN-4292: Create Index on last modified date for search indexer (isSuperuser included for future improvements)
+IF EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"Users"') AND name = N'IX_Users_LastModifiedOnDate')
+DROP INDEX "IX_Users_LastModifiedOnDate" ON {databaseOwner}"Users"
+GO
+
+CREATE NONCLUSTERED INDEX IX_Users_LastModifiedOnDate ON {databaseOwner}"Users"
+	(LastModifiedOnDate DESC) INCLUDE ("UserID", "IsSuperUser")
+GO
+
+-- DNN-4293: Optimized Index 
+IF EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"UserProfile"') AND name = N'IX_UserProfile_PropertyDefinitionID')
+DROP INDEX "IX_UserProfile_PropertyDefinitionID" ON {databaseOwner}"UserProfile"
+GO
+
+CREATE NONCLUSTERED INDEX "IX_UserProfile_PropertyDefinitionID" ON {databaseOwner}"UserProfile"
+("PropertyDefinitionID" ASC) INCLUDE (ProfileId, UserId, PropertyValue)
+GO
+
+IF EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"UserProfile"') AND name = N'IX_UserProfile_LastUpdatedDate')
+DROP INDEX "IX_UserProfile_LastUpdatedDate" ON {databaseOwner}"UserProfile"
+GO
+
+CREATE NONCLUSTERED INDEX IX_UserProfile_LastUpdatedDate ON {databaseOwner}"UserProfile"
+	(LastUpdatedDate DESC) INCLUDE ("UserID")
+GO
+
+-- DNN-4294: Create Index 
+IF EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"UserPortals"') AND name = N'IX_UserPortals_VanityUrl')
+DROP INDEX "IX_UserPortals_VanityUrl" ON {databaseOwner}"UserPortals"
+GO
+
+CREATE NONCLUSTERED INDEX IX_UserPortals_VanityUrl ON {databaseOwner}"UserPortals"
+    (VanityUrl) INCLUDE (UserID, PortalID)
+GO
+
+-- DNN-4295: Create Index 
+IF EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"Modules"') AND name = N'IX_Modules_PortalId')
+DROP INDEX "IX_Modules_PortalId" ON {databaseOwner}"Modules"
+GO
+
+CREATE NONCLUSTERED INDEX IX_Modules_PortalId ON {databaseOwner}"Modules"
+    (PortalId) 
+GO
+
+-- DNN-4295: Rename and optimize Index 		
+IF EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"Modules"') AND name = N'IX_Modules')
+DROP INDEX "IX_Modules" ON {databaseOwner}"Modules"
+GO
+IF EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"Modules"') AND name = N'IX_Modules_ModuleDefId')
+DROP INDEX "IX_Modules_ModuleDefId" ON {databaseOwner}"Modules"
+GO
+
+CREATE NONCLUSTERED INDEX IX_Modules_ModuleDefId ON {databaseOwner}"Modules"
+    (ModuleDefId) INCLUDE (ModuleId)
+GO
+
+-- DNN-4296: Rename and optimize Index
+IF EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"Tabs"') AND name = N'IX_IX_Tabs_1')
+DROP INDEX "IX_IX_Tabs_1" ON {databaseOwner}"Tabs"
+GO
+IF EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"Tabs"') AND name = N'IX_IX_Tabs_2')
+DROP INDEX "IX_IX_Tabs_2" ON {databaseOwner}"Tabs"
+GO
+IF EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"Tabs"') AND name = N'IX_IX_Tabs_PortalID_ParentID')
+DROP INDEX "IX_IX_Tabs_PortalID_ParentID" ON {databaseOwner}"Tabs"
+GO
+
+-- note: not unique ATM, because during move two pages with same portal+parentID+TabOrder might exist (check API)
+CREATE NONCLUSTERED INDEX IX_IX_Tabs_PortalID_ParentID ON {databaseOwner}"Tabs"
+    (PortalId, ParentId, TabOrder)
+GO
+
+-- DNN-4297 make sure, no invalid records exist:
+DELETE FROM {databaseOwner}"TabUrls"
+ WHERE TabID Not IN (SELECT TabID FROM {databaseOwner}"Tabs")
+GO
+
+IF EXISTS (SELECT * FROM Sys.Foreign_Keys WHERE Parent_Object_id = to_regclass(N'{databaseOwner}"TabUrls"')
+                                           AND Name = N'FK_TabUrls_Tabs')
+ALTER TABLE {databaseOwner}"TabUrls" DROP CONSTRAINT FK_TabUrls_Tabs
+GO
+
+ALTER TABLE {databaseOwner}"TabUrls" ADD CONSTRAINT FK_TabUrls_Tabs
+  FOREIGN KEY (TabId) REFERENCES {databaseOwner}"Tabs" (TabID) 
+     ON UPDATE  NO ACTION -- Identity, not applicable 
+	 ON DELETE  CASCADE 
+GO
+
+-- DNN-4297, make sure, no invalid records exist:
+UPDATE {databaseOwner}"TabUrls" SET PortalAliasId = Null
+ WHERE PortalAliasId Not IN (SELECT PortalAliasID FROM {databaseOwner}"PortalAlias")
+GO
+
+-- DNN-4298: remove orphaned entries
+DELETE FROM {databaseOwner}"Lists" 
+WHERE (DefinitionID NOT IN (SELECT ModuleDefID FROM {databaseOwner}"ModuleDefinitions") AND DefinitionID > 0)
+   OR (PortalID NOT IN (SELECT PortalID FROM {databaseOwner}"Portals") AND PortalID >= 0)
+GO
+
+-- DNN-4298: ensure that there are no duplicates before creating the index
+DELETE FROM {databaseOwner}"Lists" WHERE EntryID NOT IN 
+(SELECT L.EntryID FROM {databaseOwner}"Lists" L 
+            INNER JOIN (SELECT Max(EntryID) Item, ParentId, ListName, "Value" FROM {databaseOwner}"Lists" GROUP BY ParentId, ListName, "Value") S 
+			        ON L.EntryID = S.Item AND L.ParentId = S.ParentId AND L.ListName = S.ListName AND S."Value" = L."Value")
+GO
+
+-- DNN-4298: optimize index for performance and consistence
+IF EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"Lists"') AND name = N'IX_Lists_ParentID')
+DROP INDEX "IX_Lists_ParentID" ON {databaseOwner}"Lists"
+GO
+
+CREATE UNIQUE NONCLUSTERED INDEX IX_Lists_ParentID ON {databaseOwner}"Lists" (ParentID, ListName, "Value") INCLUDE (SortOrder, DefinitionID, Text)
+GO
+
+-- DNN-4298: add new index for performance
+IF EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"Lists"') AND name = N'IX_Lists_SortOrder')
+DROP INDEX "IX_Lists_SortOrder" ON {databaseOwner}"Lists"
+GO
+
+CREATE NONCLUSTERED INDEX "IX_Lists_SortOrder" ON {databaseOwner}"Lists" (PortalID, ParentID, ListName, SortOrder) INCLUDE (DefinitionID, "Value", Text)
+GO
+
+-- DNN-4330: optimized. utilizing DNN-4287: optimized paging, DNN-4288: role support
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetRolesBasicSearch"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"GetRolesBasicSearch"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetRolesBasicSearch"
+    @PortalID           Int,                    -- might be null for all portals
+    @PageIndex          Int,                    -- page number starting at 0
+    @PageSize           Int,                    -- number of items per page
+    @FilterBy           varchar(100)           -- pattern for role name, do not use preceding or trailing wildcards
+AS
+BEGIN
+    IF COALESCE(@FilterBy, '') <> '' BEGIN
+        IF Substring(@FilterBy, 1, 1) = '%'
+            SET @FilterBy = Substring(@FilterBy, 2, LENGTH(@FilterBy) - 1)
+        IF Substring(@FilterBy, LENGTH(@FilterBy), 1) = '%'
+            SET @FilterBy = Substring(@FilterBy, 1, LENGTH(@FilterBy) - 1)
+     END;
+
+	IF COALESCE(@PageIndex,-1) >= 0 AND COALESCE(@PageSize, 0) > 0 AND COALESCE(@PageSize, 0) < Cast(0x7fffffff AS Int)
+		WITH OrderedRoles AS (
+			SELECT RoleID, PortalID, RoleName, "Description", ServiceFee, BillingFrequency, TrialPeriod, TrialFrequency, BillingPeriod, TrialFee,
+				   IsPublic, AutoAssignment, RoleGroupID, RSVPCode, {databaseOwner}FilePath(IconFile) AS IconFile, Status, SecurityMode,
+				   CreatedByUserID,CreatedOnDate,LastModifiedByUserID,LastModifiedOnDate,
+				   ROW_NUMBER() OVER (ORDER BY RoleName ASC, PortalID DESC) AS RowNum
+			 FROM {databaseOwner}"Roles"
+			 WHERE (RoleName LIKE '%' + @FilterBy + '%' OR COALESCE(@FilterBy,'') = '')
+			   AND (PortalID = @PortalID OR COALESCE(@PortalID, -1)  = -1)
+			   AND (RoleId  > 0) -- DNN-4288: ignore virtual roles
+			)
+		SELECT * FROM OrderedRoles WHERE RowNum >= {databaseOwner}PageLowerBound(@PageIndex, @Pagesize)
+									 AND RowNum <= {databaseOwner}PageUpperBound(@PageIndex, @Pagesize) ORDER BY RowNum
+		 OPTION (OPTIMIZE FOR (@PortalId UNKNOWN));
+	ELSE -- no paging
+        SELECT RoleID, PortalID, RoleName, "Description", ServiceFee, BillingFrequency, TrialPeriod, TrialFrequency, BillingPeriod, TrialFee,
+               IsPublic, AutoAssignment, RoleGroupID, RSVPCode, {databaseOwner}FilePath(IconFile) AS IconFile, Status, SecurityMode,
+               CreatedByUserID,CreatedOnDate,LastModifiedByUserID,LastModifiedOnDate,
+               ROW_NUMBER() OVER (ORDER BY RoleName ASC, PortalID DESC) AS RowNum
+         FROM {databaseOwner}"Roles"
+         WHERE (RoleName LIKE '%' + @FilterBy + '%' OR COALESCE(@FilterBy,'') = '')
+           AND (PortalID = @PortalID OR COALESCE(@PortalID, -1)  = -1)
+           AND (RoleId  > 0) -- DNN-4288: ignore virtual roles
+		 OPTION (OPTIMIZE FOR (@PortalId UNKNOWN))
+END
+GO
+
+--DNN-4288: suppress system roles (just for sure)
+-- TODO: doesn't take into account effective/expire datetimes
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetServices"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"GetServices"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetServices"
+    @PortalId  Int, -- pass Null for roles of all sites
+    @UserId    Int  -- not null!
+AS
+BEGIN
+    SELECT
+        R.*,
+        UR.IsOwner,
+        UR.UserRoleID,
+        UR.UserID,
+        UR.ExpiryDate,
+        UR.IsTrialUsed,
+        UR.EffectiveDate,
+        U.DisplayName,
+        U.Email
+    FROM         {databaseOwner}"Users"      U
+     INNER JOIN  {databaseOwner}"UserRoles" UR ON UR.UserID = U.UserID
+     RIGHT JOIN  {databaseOwner}"Roles"      R ON UR.RoleID = R.RoleID  AND UR.UserID = @UserId
+    WHERE (R.PortalId = @PortalId OR COALESCE(@PortalId, -1) = -1)
+      AND  R.IsPublic = 1
+      AND  R.RoleId  >= 0  -- DNN-4288: hide system role atm to prevent duplicates. Might be removed, after API has been adopted
+    ORDER BY R.RoleName
+	OPTION (OPTIMIZE FOR (@PortalId UNKNOWN))
+END
+GO
+
+-- DNN-4288: ignore system roles, DNN-4291: add FK constraints to permission tables
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"DeleteRole"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"DeleteRole"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"DeleteRole"
+    @RoleId Int -- ID of role to delete. System Roles ignored (deletion of system roles not supported)
+AS
+BEGIN
+    IF @RoleId >= 0 BEGIN
+        DELETE FROM {databaseOwner}"DesktopModulePermission" WHERE RoleID = @RoleId
+        DELETE FROM {databaseOwner}"FolderPermission"        WHERE RoleID = @RoleId
+        DELETE FROM {databaseOwner}"ModulePermission"        WHERE RoleID = @RoleId
+        DELETE FROM {databaseOwner}"TabPermission"           WHERE RoleID = @RoleId
+        DELETE FROM {databaseOwner}"Roles"                   WHERE RoleID = @RoleId
+    END
+END
+GO
+
+-- DNN-4287: deprecated, but updated to use new functions
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"CalculatePagingInformation"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"CalculatePagingInformation"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"CalculatePagingInformation"
+-- this procedure is deprecated, please use more efficient functions pageLowerBound AND pageUpperBound instead!
+-- 2147483647 = Cast(0x7fffffff AS Int)
+	@pageIndex 		Int, 	    -- negative to return all rows!
+	@pageSize 		Int, 		-- negative OR 0 returns all rows
+	@rowsToReturn  	Int output, -- row number of record AFTER last row (0 based) 
+	@pageLowerBound Int output, -- row number of first record (0 based)
+	@pageUpperBound Int output  -- row number of record AFTER last row (1 based)
+AS
+BEGIN 
+	IF COALESCE(@pageSize, 2147483647) < 2147483647 AND COALESCE(@PageIndex, -1) >= 0 BEGIN
+		SET @pageLowerBound = {databaseOwner}pageLowerBound(@pageIndex, @pageSize) - 1
+		SET @rowsToReturn   = {databaseOwner}pageUpperBound(@pageIndex, @pageSize) 
+		SET @pageUpperBound = @rowsToReturn + 1 
+	END ELSE BEGIN
+		SET @pageLowerBound = 0
+		SET @rowsToReturn   = 2147483647 
+		SET @pageUpperBound = 2147483647 
+	END
+END
+GO
+
+-- CONTENT-2131
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"CoreMessaging_GetSubscriptionsByUser"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"CoreMessaging_GetSubscriptionsByUser"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"CoreMessaging_GetSubscriptionsByUser"
+	@PortalId int,
+	@UserId int,
+	@SubscriptionTypeID int
+AS
+BEGIN
+	SELECT *
+	FROM {databaseOwner}"CoreMessaging_Subscriptions"
+	WHERE 
+			(( @PortalId is null and PortalId is null) or (PortalId = @PortalId))
+			AND UserId = @UserId
+			AND (@SubscriptionTypeID IS NULL OR SubscriptionTypeID = @SubscriptionTypeID)
+END
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"CoreMessaging_GetSubscriptionsByContent"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"CoreMessaging_GetSubscriptionsByContent"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"CoreMessaging_GetSubscriptionsByContent"
+	@PortalId int,
+	@SubscriptionTypeID int,
+	@ObjectKey varchar(255)
+AS
+BEGIN
+	SELECT *
+	FROM {databaseOwner}"CoreMessaging_Subscriptions"
+	WHERE 
+		(( @PortalId is null and PortalId is null) or (PortalId = @PortalId))
+		AND SubscriptionTypeID = @SubscriptionTypeID
+		AND ObjectKey = @ObjectKey
+END
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"CoreMessaging_AddSubscription"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"CoreMessaging_AddSubscription"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"CoreMessaging_AddSubscription"
+	@UserId INT ,
+	@PortalId INT ,
+	@SubscriptionTypeId INT ,
+	@ObjectKey varchar(255) ,
+	@Description varchar(255),
+	@ModuleId INT ,
+	@TabId INT,
+	@ObjectData text
+AS 
+	BEGIN
+        DECLARE @SubscriptionId INT = NULL   
+        
+        SELECT /* TOP 1 -> add LIMIT */ @SubscriptionId = SubscriptionId
+		FROM    {databaseOwner}CoreMessaging_Subscriptions
+		WHERE   UserId = @UserId
+				AND (( @PortalId is null and PortalId is null) or (PortalId = @PortalId))
+				AND SubscriptionTypeId = @SubscriptionTypeID
+				AND ObjectKey = @ObjectKey
+				AND ((@ModuleId is null and ModuleId is null ) or (ModuleId = @ModuleId))	
+				AND ((@TabId is null and TabId is null ) or (TabId = @TabId))
+		      
+        IF (@SubscriptionId IS NULL) 
+			BEGIN
+				INSERT  INTO {databaseOwner}CoreMessaging_Subscriptions
+						( UserId ,
+							PortalId ,
+							SubscriptionTypeId ,
+							ObjectKey ,
+							Description,
+							CreatedOnDate ,
+							ModuleId ,
+							TabId,
+							ObjectData
+						)
+				VALUES  ( @UserId ,
+							@PortalId ,
+							@SubscriptionTypeId ,
+							@ObjectKey ,
+							@Description,
+							timezone('utc', now()) ,
+							@ModuleId ,
+							@TabId,
+							@ObjectData
+						)
+
+				SELECT  lastval() AS "SubscriptionId"
+			END
+		ELSE 
+			BEGIN
+				UPDATE  {databaseOwner}CoreMessaging_Subscriptions
+				SET     UserId = @UserId ,
+						PortalId = @PortalId ,
+						SubscriptionTypeId = @SubscriptionTypeId ,
+						ObjectKey = @ObjectKey ,
+						Description = @Description ,
+						ModuleId = @ModuleId ,
+						TabId = @TabId,
+						ObjectData = @ObjectData
+				WHERE   SubscriptionId = @SubscriptionId
+
+				SELECT  @SubscriptionId AS "SubscriptionId"
+			END
+	END
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"CoreMessaging_IsSubscribed"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"CoreMessaging_IsSubscribed"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"CoreMessaging_IsSubscribed"
+	@PortalId INT ,
+	@UserId INT ,
+	@SubscriptionTypeId INT ,
+	@ObjectKey varchar(255) ,
+	@ModuleId INT ,
+	@TabId INT
+AS 
+	BEGIN
+		SELECT /* TOP 1 -> add LIMIT */ *
+		FROM    {databaseOwner}CoreMessaging_Subscriptions
+		WHERE   UserId = @UserId
+				AND (( @PortalId is null and PortalId is null) or (PortalId = @PortalId))
+				AND SubscriptionTypeId = @SubscriptionTypeID
+				AND ObjectKey = @ObjectKey
+				AND ((@ModuleId is null and ModuleId is null ) or (ModuleId = @ModuleId))	
+				AND ((@TabId is null and TabId is null ) or (TabId = @TabId))
+	END
+GO
+
+/* Add Dashboard_GetDashboardControlByKey Procedure */
+/****************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"Dashboard_GetDashboardControlByPackageId"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}Dashboard_GetDashboardControlByPackageId
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}Dashboard_GetDashboardControlByPackageId  
+	@PackageID INT
+AS
+	
+	SELECT *
+	  FROM {databaseOwner}Dashboard_Controls
+		WHERE PackageID = @PackageID AND PackageID <> -1
+    
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"Dashboard_AddControl"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}Dashboard_AddControl
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}Dashboard_AddControl  
+
+	@PackageId							INT,
+	@DashboardControlKey 				varchar(50),
+	@IsEnabled							boolean,
+	@DashboardControlSrc				varchar(250),
+	@DashboardControlLocalResources 	varchar(250),
+	@ControllerClass					varchar(250),
+	@ViewOrder							INT
+
+AS
+	IF @ViewOrder = -1
+		SET @ViewOrder = (SELECT /* TOP 1 -> add LIMIT */ ViewOrder FROM Dashboard_Controls ORDER BY ViewOrder DESC) + 1
+
+    IF EXISTS(SELECT DashboardControlID FROM {databaseOwner}Dashboard_Controls WHERE ViewOrder = @ViewOrder)
+	BEGIN
+		UPDATE {databaseOwner}Dashboard_Controls SET ViewOrder = ViewOrder + 1 WHERE ViewOrder >= @ViewOrder
+	END
+
+	INSERT INTO {databaseOwner}Dashboard_Controls (
+		PackageId,
+		DashboardControlKey,
+		IsEnabled,
+		DashboardControlSrc,
+		DashboardControlLocalResources,
+		ControllerClass,
+		ViewOrder
+	)
+	VALUES (
+		@PackageId,
+		@DashboardControlKey,
+		@IsEnabled,
+		@DashboardControlSrc,
+		@DashboardControlLocalResources,
+		@ControllerClass,
+		@ViewOrder
+	)
+
+	SELECT lastval()
+    
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"Dashboard_UpdateControl"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}Dashboard_UpdateControl
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}Dashboard_UpdateControl  
+
+	@DashboardControlID 				INT,
+	@DashboardControlKey 				varchar(50),
+	@IsEnabled							boolean,
+	@DashboardControlSrc				varchar(250),
+	@DashboardControlLocalResources 	varchar(250),
+	@ControllerClass					varchar(250),
+	@ViewOrder							INT
+
+AS
+    DECLARE @OldOrder INT
+    SELECT @OldOrder = ViewOrder FROM {databaseOwner}Dashboard_Controls WHERE DashboardControlID = @DashboardControlID
+	UPDATE {databaseOwner}Dashboard_Controls 
+		SET DashboardControlKey = @DashboardControlKey,
+			IsEnabled = @IsEnabled,
+			DashboardControlSrc = @DashboardControlSrc,
+			DashboardControlLocalResources = @DashboardControlLocalResources,
+			ControllerClass = @ControllerClass,
+			ViewOrder = @ViewOrder
+	WHERE DashboardControlID = @DashboardControlID
+
+    IF @OldOrder IS NOT NULL AND @OldOrder < @ViewOrder
+	BEGIN
+		UPDATE {databaseOwner}Dashboard_Controls SET ViewOrder = ViewOrder - 1 WHERE ViewOrder BETWEEN @OldOrder AND @ViewOrder AND DashboardControlID <> @DashboardControlID
+	END
+    ELSE IF @OldOrder IS NOT NULL AND @OldOrder > @ViewOrder
+    BEGIN
+		UPDATE {databaseOwner}Dashboard_Controls SET ViewOrder = ViewOrder + 1 WHERE ViewOrder BETWEEN @ViewOrder AND @OldOrder AND DashboardControlID <> @DashboardControlID
+	END
+GO
+
+-- DNN-4498
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateFileLastModificationTime"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"UpdateFileLastModificationTime"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateFileLastModificationTime"
+	@FileId				  Int, 		-- Not Null
+	@LastModificationTime timestamp  -- Null: Now
+AS
+BEGIN
+    UPDATE {databaseOwner}"Files"
+    SET    LastModificationTime = COALESCE(@LastModificationTime, NOW())
+    WHERE  FileId = @FileId
+END
+GO
+
+-- DNN-4500
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPortalSpaceUsed"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalSpaceUsed"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPortalSpaceUsed"
+	@PortalId INT     -- Null|-1: Host files
+AS
+	BEGIN
+		SELECT SUM(CAST(Size as bigint)) AS SpaceUsed
+		FROM {databaseOwner}Files
+		WHERE (COALESCE(PortalID, -1) = COALESCE(@PortalId, -1))
+	END
+GO
+
+-- DNN-4299
+IF EXISTS (SELECT * FROM Sys.OBJECTS WHERE (name = N'AdministratorRoleId') AND TYPE = 'FN')
+	DROP FUNCTION {databaseOwner}"AdministratorRoleId"
+GO
+
+-- new function to return RoleID for Administrators of the Portal passed in as parameter
+CREATE OR REPLACE FUNCTION {databaseOwner}"AdministratorRoleId"(
+    @PortalId	 		 Int -- Needs to be >= 0, otherwise false is returned
+) 
+	RETURNS 			 int
+AS
+	BEGIN
+		DECLARE @adminRoleId int = 0
+		SELECT  @adminRoleId = AdministratorRoleId FROM {databaseOwner}"Portals" WHERE PortalID = @PortalId
+		RETURN  @adminRoleId
+	END
+GO
+
+-- DNN-4300
+IF EXISTS (SELECT * FROM Sys.OBJECTS WHERE (name = N'FitsExtendedPropertyPermission') AND TYPE = 'FN')
+	DROP FUNCTION {databaseOwner}"FitsExtendedPropertyPermission"
+GO
+
+-- new function to determine, whether a user may view content of another users property,
+-- if extended permissions (per social group or relationship) are specified
+CREATE OR REPLACE FUNCTION {databaseOwner}"FitsExtendedPropertyPermission"(
+    @viewingUserId 		 Int,
+    @viewedUserID 		 Int,
+    @extendedPermissions varchar(2000)
+) 
+	RETURNS 			 boolean
+AS
+	BEGIN
+		DECLARE @rolesStr    varchar(2000) = ''
+		DECLARE @reltnStr    varchar(2000) = ''
+		DECLARE @gStartPos   Int
+		DECLARE @rStartPos   Int
+		DECLARE @recCount    Int = 0
+		DECLARE @SQL         Int
+		If (@viewedUserID > 0 and LENGTH(COALESCE(@extendedPermissions,'')) > 2) BEGIN
+			SET @gStartPos = strpos('G:',@extendedPermissions) + 2
+			SET @rStartPos = strpos('R:',@extendedPermissions) + 2
+			if @gStartPos > @rStartPos BEGIN
+				SET @rolesStr = SUBSTRING(@extendedPermissions, @gStartPos, LENGTH(@extendedPermissions) - @gStartPos)
+				if @rStartPos > 0 SET @reltnStr = SUBSTRING(@extendedPermissions, @rStartPos, @gStartPos - @rStartPos - 1)
+			END
+			If @gStartPos < @rStartPos BEGIN
+				SET @reltnStr = SUBSTRING(@extendedPermissions, @rStartPos, LENGTH(@extendedPermissions) - @rStartPos)
+				if @gStartPos > 0 SET @rolesStr = SUBSTRING(@extendedPermissions, @gStartPos, @rStartPos - @gStartPos - 1)
+			END
+			If @rolesStr <> '' BEGIN
+				SET @rolesStr = ',' + SUBSTRING(@rolesStr,1, LENGTH(@rolesStr) - CASE WHEN RIGHT(@RolesStr,1) = ';' THEN 1 ELSE 0 END)
+				SELECT @recCount = COUNT(1) FROM {databaseOwner}"UserRoles" WHERE UserID = @viewingUserId AND @rolesStr LIKE '%,' + Convert(varchar(10),RoleId) + ',%'
+			END
+			If @recCount = 0 AND @reltnStr <> '' BEGIN
+				SET @reltnStr = ',' + SUBSTRING(@reltnStr,1, LENGTH(@reltnStr) - CASE WHEN RIGHT(@reltnStr,1) = ';' THEN 1 ELSE 0 END)
+				SELECT @recCount = COUNT(1) FROM {databaseOwner}"vw_RelatedUsers" WHERE UserID = @viewingUserId AND relatedUserID = @viewedUserId AND @reltnStr LIKE '%,' + Convert(varchar(10),RelationShipID) + ',%' AND Status = 2
+			END
+		END
+		RETURN CASE WHEN COALESCE(@RecCount, 0) > 0 THEN 1 ELSE 0 END
+	END
+GO
+
+-- DNN-4301
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetProfileFieldSql"') AND type = N'FN')
+    DROP FUNCTION {databaseOwner}"GetProfileFieldSql"
+GO
+-- results order added
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetProfileFieldSQL"
+(
+    @PortalID 	 Int,
+    @TemplateSql text
+)
+	RETURNS 	 text
+AS
+	BEGIN
+		DECLARE @sql text;
+
+		SELECT @sql = COALESCE(@sql + ',','') + '"' + PropertyName + '"' + @TemplateSql
+		 FROM {databaseOwner}"ProfilePropertyDefinition"
+		 WHERE COALESCE(PortalID, -1) = COALESCE(@PortalID, -1)
+		   AND Deleted = 0
+		ORDER BY ViewOrder
+		RETURN (@sql)
+	END
+GO
+
+-- DNN-4302
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"FormattedString"') AND type = N'FN')
+    DROP FUNCTION {databaseOwner}"FormattedString"
+GO
+
+-- added for easier string handling
+CREATE OR REPLACE FUNCTION {databaseOwner}"FormattedString"
+(
+    @InputStr varchar(2000), -- might be null or empty, in this case an empty string is returned (format ignored)!
+    @Format   varchar(2000)  -- not null or empty, contains token @@@
+)
+	RETURNS   varchar(4000)  -- replaced string, e.g. FormattedString('World', 'Hello @0!') returns 'Hello World!' 
+AS
+BEGIN
+	DECLARE @RetVal AS varchar(4000) = ''
+	IF NOT COALESCE(@InputStr,'') = ''
+		SET @retVal = REPLACE(@Format, N'@0', @InputStr)
+	RETURN @RetVal
+END
+GO
+
+-- DNN-4302
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"TemplatedString"') AND type = N'FN')
+    DROP FUNCTION {databaseOwner}"TemplatedString"
+GO
+
+-- added for easier string handling
+CREATE OR REPLACE FUNCTION {databaseOwner}"TemplatedString"
+(
+    @template varchar(3500), -- use tokens @1, @2, @3, @4, @5 to be replaced by param1 .. param5
+    @param1   varchar( 100) = '', -- empty param values will just remove token!
+	@param2	  varchar( 100) = '',
+	@param3	  varchar( 100) = '',
+	@param4	  varchar( 100) = '',
+	@param5	  varchar( 100) = ''
+)
+	RETURNS   varchar(4000)
+AS
+BEGIN
+    RETURN REPLACE(
+			REPLACE(
+			 REPLACE(
+			  REPLACE(
+			   REPLACE(COALESCE(@template, ''), 
+					   N'@1', COALESCE(@param1,'')), 
+					  N'@2', COALESCE(@param2,'')), 
+					 N'@3', COALESCE(@param3,'')), 
+					N'@4', COALESCE(@param4,'')), 
+				   N'@5', COALESCE(@param5,''))
+END
+GO
+
+-- DNN-4303:
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetSortFieldSQL"') AND type = N'FN')
+    DROP FUNCTION {databaseOwner}"GetSortFieldSQL"
+GO
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"SortFieldSQL"') AND type = N'FN')
+    DROP FUNCTION {databaseOwner}"SortFieldSQL"
+GO
+
+-- added, provides more flexibility, e.g. may be called again for multiple sort columns
+CREATE OR REPLACE FUNCTION {databaseOwner}"SortFieldSQL"
+(
+    @SortBy        varchar(100), -- should be a field name
+    @SortAscending boolean,			  -- ascending or descending?
+    @Default       varchar(100)  -- name of field to be used if @sortby is empty
+)
+	RETURNS 	   varchar(110)
+AS
+	BEGIN
+		DECLARE @sortSql varchar(110) =  ''
+		IF COALESCE(@SortBy, '') = ''
+			SET @SortBy = COALESCE(@Default, '')
+		IF @SortBy <>  ''
+			SET @sortSql = N'"' + @SortBy + CASE WHEN COALESCE(@SortAscending, 1) = 0 THEN N'" DESC' ELSE N'] ASC' END
+		RETURN @sortSql
+	END
+GO
+
+-- DNN-4303, using DNN-4302
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetSortSQL"') AND type = N'FN')
+    DROP FUNCTION {databaseOwner}"GetSortSQL"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetSortSQL"
+(   -- deprecated, please call SortFieldSQL and FormattedString instead
+    @SortBy        varchar(100),
+    @SortAscending boolean,
+    @Default       varchar(100)
+)
+	RETURNS 	   varchar(120)
+AS
+	BEGIN
+		RETURN {databaseOwner}"FormattedString"({databaseOwner}"SortFieldSQL"(@SortBy, @SortAscending, @Default), N'ORDER BY @0')
+	END
+GO
+
+-- DNN-4304
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetProfilePropertyDefinitionID"') AND type = N'FN')
+    DROP FUNCTION {databaseOwner}"GetProfilePropertyDefinitionID"
+GO
+
+-- optimized
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetProfilePropertyDefinitionID"
+(   @PortalID     Int,         -- might be 0
+    @PropertyName varchar(50) -- required
+)   
+	RETURNS 	  Int
+AS
+	BEGIN
+		DECLARE @DefinitionID Int = -1
+		IF NOT COALESCE(@PropertyName, '') = ''
+			SELECT @DefinitionID = PropertyDefinitionID
+			  FROM {databaseOwner}"ProfilePropertyDefinition"
+			  WHERE COALESCE(PortalID, -1) = COALESCE(@PortalID, -1) AND PropertyName = @PropertyName
+		RETURN @DefinitionID
+	END
+GO
+
+/*** DNN-3594: signature changed to support PortalId, which is required, if a user signs off from a single website only ***/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"DeleteDesktopModulePermissionsByUserID"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"DeleteDesktopModulePermissionsByUserID"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"DeleteDesktopModulePermissionsByUserID"
+    @UserId   INT,  -- required, not null!
+	@PortalId INT -- Null affects all sites
+AS
+    DELETE FROM {databaseOwner}"DesktopModulePermission"
+    WHERE UserID = @UserId
+     AND (PortalDesktopModuleID IN (SELECT PortalDesktopModuleID 
+									FROM {databaseOwner}"PortalDesktopModules" 
+									WHERE PortalID = @PortalId) OR COALESCE(@PortalId, -1) = -1)
+GO
+
+/***** Fix bug DNN-3146: Update installed system packages owner info *****/
+UPDATE {databaseOwner}"Packages" SET
+	Owner = 'DNN',
+	Organization = 'DNN Corp.',
+	Url = 'http://www.dnnsoftware.com',
+	Email = 'support@dnnsoftware.com'
+	WHERE Owner IN ('DotNetNuke', 'DotNetNuke Corporation', 'DotNetNuke RadEditor Provider', 'DNNCorp')
+	AND Organization IN ('DotNetNuke Corporation', 'DotNetNuke Corp')
+	AND Url IN ('www.dotnetnuke.com', 'http://www.dotnetnuke.com')
+	AND Email IN ('support@dotnetnuke.com', '')
+GO
+
+-- DNN-4305
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"MasterPortalId"') AND type = N'FN')
+    DROP FUNCTION {databaseOwner}"MasterPortalId"
+GO
+
+-- new helper function
+CREATE OR REPLACE FUNCTION {databaseOwner}"MasterPortalId"
+(
+    @PortalId Int  -- ID of the portal or Null for Host
+) 
+	RETURNS   Int
+AS
+	BEGIN
+		DECLARE @MasterPortalId  Int = Null
+		IF COALESCE(@PortalId, -1) >= 0
+			SELECT @MasterPortalId = MasterPortalId FROM {databaseOwner}"vw_MasterPortals" WHERE PortalId = @PortalId
+		RETURN @MasterPortalId
+	END
+GO
+
+-- DNN-4306:
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"SplitDelimitedIDs"') AND type = N'TF')
+    DROP FUNCTION {databaseOwner}"SplitDelimitedIDs"
+GO
+
+-- new helper function to return a table with id's, passed as a single string with delimiter
+CREATE OR REPLACE FUNCTION {databaseOwner}"SplitDelimitedIDs"
+(
+	@RecordIDList VarChar(2000),
+	@Delimiter    VarChar(   2) = ','
+)
+RETURNS 
+	@IntegerList Table (RecordID Int)
+AS
+	BEGIN
+		DECLARE @RecordID VarChar(10)
+		DECLARE @Start    Int        = 0
+		DECLARE @Pos      Int        = 1
+
+		SET @RecordIDList = @RecordIDList + @Delimiter
+		SET @Pos = strpos(@Delimiter, @RecordIDList, 1)
+
+		WHILE @Pos > 0 BEGIN
+			SET @RecordID = LTRIM(RTRIM(SUBSTRING(@RecordIDList, @Start, @Pos - @Start)))
+			IF @RecordID <> ''
+				INSERT INTO @IntegerList (RecordID) VALUES (CAST(@RecordID AS Int)) -- use appropriate conversion
+			SET @Start = @Pos + LENGTH(@Delimiter)
+			SET @Pos = strpos(@Delimiter, @RecordIDList, @Start)
+		END
+		RETURN
+	END
+GO
+
+-- DNN-4307
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"UserDisplayName"') AND type = N'FN')
+    DROP FUNCTION {databaseOwner}"UserDisplayName"
+GO
+
+-- new helper function, returning Displayname for a userid
+CREATE OR REPLACE FUNCTION {databaseOwner}"UserDisplayName"
+(
+	@userId Int
+)
+RETURNS 
+	varchar(255)
+AS
+	BEGIN
+		DECLARE @DisplayName AS varchar(255)
+
+		SELECT  @DisplayName = DisplayName FROM {databaseOwner}"Users" WHERE UserID = @UserId
+		RETURN  @DisplayName
+	END
+GO
+
+-- DNN-4308
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"UserIsInRole"') AND type = N'FN')
+    DROP FUNCTION {databaseOwner}"UserIsInRole"
+GO
+
+-- new helper function
+CREATE OR REPLACE FUNCTION {databaseOwner}"UserIsInRole"
+(
+	@UserId Int,
+	@RoleId Int
+)
+RETURNS 	boolean
+AS
+	BEGIN
+		RETURN CASE WHEN EXISTS (SELECT * FROM {databaseOwner}"UserRoles" WHERE UserID = @UserId AND RoleID = @RoleId 
+														   AND COALESCE(EffectiveDate, NOW()) >= NOW() 
+														   AND COALESCE(ExpiryDate, NOW())    <= NOW()) THEN 1 ELSE 0 END
+	END
+GO
+
+-- DNN-23950
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"CoreMessaging_CheckReplyHasRecipients"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"CoreMessaging_CheckReplyHasRecipients"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}CoreMessaging_CheckReplyHasRecipients
+	@conversationId INT,
+	@userId INT
+AS 
+SELECT COUNT(MR.UserID)
+FROM     {databaseOwner}CoreMessaging_MessageRecipients AS MR INNER JOIN
+                  {databaseOwner}vw_Users AS U ON MR.UserID = U.UserID
+WHERE  (MR.MessageID = @conversationId) AND (MR.UserID <> @userId) AND (U.IsDeleted <> 1)
+GO
+
+/*****  DNN-4075 *****/
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetAvailableUsersForIndex"') AND type in (N'P', N'PC'))
+        DROP FUNCTION IF EXISTS {databaseOwner}"GetAvailableUsersForIndex"
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetAvailableUsersForIndex"
+    @PortalId INT ,
+    @StartDate timestamp ,
+        @startUserId INT = 0,
+    @numberOfUsers INT = 500
+AS 
+    BEGIN
+        WITH    ValidDataType
+                  AS ( SELECT   EntryID
+                       FROM     {databaseOwner}"Lists"
+                       WHERE    ListName = 'DataType'
+                                AND SystemList = 1
+                                AND Value IN ( 'Text', 'RichText' )
+                     ),
+                  ValidUsers AS 
+                  (
+                                      SELECT UserId FROM ( SELECT   UserId, ROW_NUMBER() OVER(ORDER BY UserId ASC) AS rownumber
+                         FROM ( SELECT DISTINCT
+                                            ( u.UserID )
+                                  FROM      {databaseOwner}"Users" u
+                                            LEFT JOIN {databaseOwner}"UserPortals" up ON up.UserId = u.UserID
+                                            LEFT JOIN {databaseOwner}"UserProfile" p ON p.UserID = u.UserID
+                                            LEFT JOIN {databaseOwner}"ProfilePropertyDefinition" pd ON pd.PropertyDefinitionID = p.PropertyDefinitionID AND pd.Visible = 1 AND pd.PortalID = @PortalID
+                                            LEFT JOIN ValidDataType dt ON dt.EntryID = pd.DataType
+                                  WHERE     (up.PortalId = @PortalId OR up.PortalId IS NULL)
+                                            AND (u.LastModifiedOnDate > @StartDate OR (p.LastUpdatedDate IS NOT NULL AND (p.LastUpdatedDate > @StartDate OR pd.LastModifiedOnDate > @StartDate)))
+                                            AND ((p.PropertyText IS NOT NULL AND p.PropertyText <> '') OR ( p.PropertyValue IS NOT NULL AND p.PropertyValue <> '') OR p.LastUpdatedDate IS NULL OR p.LastUpdatedDate > @StartDate)
+                                ) AS T WHERE UserID > @startUserId) AS T
+                                WHERE rownumber <= @numberOfUsers
+                     ),
+                     FirstName AS (
+                                                SELECT UserID, PropertyValue FROM {databaseOwner}"UserProfile" p
+                                                INNER JOIN {databaseOwner}"ProfilePropertyDefinition" pd ON pd.PropertyDefinitionID = p.PropertyDefinitionID
+                                                WHERE pd.PropertyName = 'FirstName' AND pd.PortalID = @PortalID
+                                         )
+
+
+            SELECT  DISTINCT u.UserID ,
+                                        u.DisplayName,
+                    fn.PropertyValue AS FirstName,
+                    pd.PropertyName ,
+                    CASE WHEN (p.PropertyValue IS NULL) THEN p.PropertyText ELSE p.PropertyValue END AS PropertyValue,
+                    p.Visibility,
+                    p.ExtendedVisibility,
+                                        CASE WHEN u.LastModifiedOnDate > p.LastUpdatedDate THEN u.LastModifiedOnDate ELSE p.LastUpdatedDate END AS 'ModifiedTime'
+            FROM    {databaseOwner}"Users" u
+                    INNER JOIN ValidUsers vu ON vu.UserId = u.UserID
+                    LEFT JOIN {databaseOwner}"UserProfile" p ON p.UserID = u.UserID
+                    LEFT JOIN {databaseOwner}"ProfilePropertyDefinition" pd ON pd.PropertyDefinitionID = p.PropertyDefinitionID AND pd.Visible = 1 AND pd.PortalID = @PortalID
+                    LEFT JOIN ValidDataType dt ON dt.EntryID = pd.DataType
+                    LEFT JOIN FirstName fn ON fn.UserID = u.UserID
+            WHERE   ((p.PropertyText IS NOT NULL AND p.PropertyText <> '') OR ( p.PropertyValue IS NOT NULL AND p.PropertyValue <> '') OR p.LastUpdatedDate IS NULL OR p.LastUpdatedDate > @StartDate)
+    END
+GO
+
+IF EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_FileName' AND object_id = to_regclass('{databaseOwner}"Files"'))
+	ALTER TABLE {databaseOwner}"Files" DROP CONSTRAINT "IX_FileName" 
+GO
+
+IF EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_Files_FolderID' AND object_id = to_regclass('{databaseOwner}"Files"'))
+	DROP INDEX "IX_Files_FolderID" ON {databaseOwner}"Files" 
+GO
+
+IF EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_Files' AND object_id = to_regclass('{databaseOwner}"Files"'))
+	DROP INDEX "IX_Files" ON {databaseOwner}"Files" 
+GO
+
+IF EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_Files_PortalID' AND object_id = to_regclass('{databaseOwner}"Files"'))
+	DROP INDEX "IX_Files_PortalID" ON {databaseOwner}"Files" 
+GO
+
+IF EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_Files_ContentID' AND object_id = to_regclass('{databaseOwner}"Files"'))
+	DROP INDEX "IX_Files_ContentID" ON {databaseOwner}"Files" 
+GO
+
+IF EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_Files_FileID' AND object_id = to_regclass('{databaseOwner}"Files"'))
+	DROP INDEX "IX_Files_FileID" ON {databaseOwner}"Files" 
+GO
+
+CREATE NONCLUSTERED INDEX "IX_Files_FileID" ON {databaseOwner}"Files" 
+	("FileID")
+	INCLUDE ("PortalID", "FolderID", "FileName", "PublishedVersion")
+	WHERE ContentItemId Is NOT Null
+GO
+
+CREATE UNIQUE NONCLUSTERED INDEX "IX_Files_PortalID" ON {databaseOwner}"Files" 
+	("PortalID", "FolderID", "FileName")
+	INCLUDE ("FileID", "PublishedVersion")
+GO
+
+CREATE NONCLUSTERED INDEX "IX_Files_ContentID" ON {databaseOwner}"Files" 
+	("ContentItemID")
+	INCLUDE ("FileID", "FolderID", "FileName", "PublishedVersion")
+	WHERE ContentItemId Is NOT Null
+GO
+
+
+-- DNN-4339: optimized, Note: server side sorting and paging would be preferable
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetFiles"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"GetFiles"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFiles"
+    @FolderID Int,                      -- not null!
+    @RetrieveUnpublishedFiles boolean = 0   -- include files, hidden by status or date?
+AS
+    SELECT
+        F.FileId,
+        F.PortalId,
+        F."FileName",
+        F.Extension,
+        F."Size",
+        F.Width,
+        F.Height,
+        F.ContentType,
+        F.FolderID,
+        FO.FolderPath AS 'Folder',
+        FO.StorageLocation,
+        FO.IsCached,
+        FO.FolderMappingID,
+        F.UniqueId,
+        F.VersionGuid,
+        F.SHA1Hash,
+        F.LastModificationTime,
+        F.Title,
+        F.EnablePublishPeriod,
+        F.StartDate,
+        F.EndDate,
+        F.CreatedByUserID,
+        F.CreatedOnDate,
+        F.LastModifiedByUserID,
+        F.LastModifiedOnDate,
+        F.PublishedVersion,
+        F.ContentItemID
+    FROM {databaseOwner}"Files" F
+    INNER JOIN {databaseOwner}"Folders" FO ON F.FolderID = FO.FolderID
+    WHERE F.FolderID = @FolderID
+        AND  ((@RetrieveUnpublishedFiles = 0)
+        OR    (EnablePublishPeriod = 0)
+        OR    ((StartDate <= NOW()) AND (NOW() <= COALESCE(EndDate, NOW()))))
+    ORDER BY "FolderID", "FileName"
+GO
+
+IF EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_Folders_FolderPath' AND object_id = to_regclass('{databaseOwner}"Folders"'))
+	DROP INDEX IX_Folders_FolderPath ON {databaseOwner}"Folders"
+GO
+
+IF EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_Folders_FolderID' AND object_id = to_regclass('{databaseOwner}"Folders"'))
+	DROP INDEX "IX_Folders_FolderID" ON {databaseOwner}"Folders"
+GO
+
+IF EXISTS(SELECT * FROM sys.indexes WHERE name = 'IX_Folders_ParentID' AND object_id = to_regclass('{databaseOwner}"Folders"'))
+	DROP INDEX "IX_Folders_ParentID" ON {databaseOwner}"Folders" 
+GO
+
+CREATE UNIQUE INDEX IX_Folders_FolderID ON {databaseOwner}"Folders"
+	(FolderID)
+	INCLUDE (PortalID, FolderPath, StorageLocation, isCached, FolderMappingID) 
+GO
+
+CREATE NONCLUSTERED INDEX "IX_Folders_ParentID" ON {databaseOwner}"Folders" 
+	("PortalID", "ParentID", "FolderPath")
+	INCLUDE ("FolderID")
+GO
+
+-- DNN-4497: Add Foreign Key Constraint
+
+IF EXISTS (SELECT * FROM Sys.Foreign_Keys WHERE Parent_Object_id = to_regclass(N'{databaseOwner}"Folders"') AND name = N'FK_Folders_FolderMappings')
+	ALTER TABLE {databaseOwner}"Folders" DROP CONSTRAINT "FK_Folders_FolderMappings"
+GO
+
+IF EXISTS (SELECT * FROM Sys.Foreign_Keys WHERE Parent_Object_id = to_regclass(N'{databaseOwner}"Folders"') AND name = N'FK_Folders_FolderMappings')
+	ALTER TABLE {databaseOwner}"Folders" DROP CONSTRAINT FK_Folders_FolderMappings 
+GO
+
+DELETE FROM {databaseOwner}"Folders"
+WHERE FolderMappingID NOT IN (SELECT FolderMappingID FROM {databaseOwner}"FolderMappings")
+GO
+
+ALTER TABLE {databaseOwner}"Folders" ADD CONSTRAINT FK_Folders_FolderMappings 
+   FOREIGN KEY (FolderMappingID) 
+   REFERENCES {databaseOwner}"FolderMappings"(FolderMappingID)
+   ON UPDATE  NO ACTION
+   ON DELETE  NO ACTION
+GO
+
+-- DNN-4533: Optimized to use proper index
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetFolders"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetFolders"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFolders"
+	@PortalID int -- Null|-1: Host Portal
+AS
+BEGIN
+	SELECT *
+	FROM {databaseOwner}Folders
+	WHERE COALESCE(PortalID, -1) = COALESCE(@PortalID, -1) 
+	ORDER BY PortalID, FolderPath -- include portalId to use proper index
+END
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

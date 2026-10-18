@@ -1,0 +1,127 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/***********************/
+/* fix for DNN-11370   */
+/***********************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdatePortalInfo"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdatePortalInfo
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdatePortalInfo
+	@PortalID           int,
+	@PortalName         varchar(128),
+	@LogoFile           varchar(50),
+	@FooterText         varchar(100),
+	@ExpiryDate         timestamp,
+	@UserRegistration   int,
+	@BannerAdvertising  int,
+	@Currency           char(3),
+	@AdministratorId    int,
+	@HostFee            numeric(19,4),
+	@HostSpace          int,
+	@PageQuota          int,
+	@UserQuota          int,
+	@PaymentProcessor   varchar(50),
+	@ProcessorUserId    varchar(50),
+	@ProcessorPassword  varchar(50),
+	@Description        varchar(500),
+	@KeyWords           varchar(500),
+	@BackgroundFile     varchar(50),
+	@SiteLogHistory     int,
+	@SplashTabId          int,
+	@HomeTabId          int,
+	@LoginTabId         int,
+	@UserTabId          int,
+	@DefaultLanguage    varchar(10),
+	@TimeZoneOffset	    int,
+	@HomeDirectory		varchar(100),
+	@LastModifiedByUserID	int,
+	@CultureCode   varchar(50)
+AS
+
+update {databaseOwner}Portals
+set    
+       ExpiryDate = @ExpiryDate,
+       UserRegistration = @UserRegistration,
+       BannerAdvertising = @BannerAdvertising,
+       Currency = @Currency,
+       AdministratorId = @AdministratorId,
+       HostFee = @HostFee,
+       HostSpace = @HostSpace,
+       PageQuota = @PageQuota,
+       UserQuota = @UserQuota,
+       PaymentProcessor = @PaymentProcessor,
+       ProcessorUserId = @ProcessorUserId,
+       ProcessorPassword = @ProcessorPassword,
+       SiteLogHistory = @SiteLogHistory,
+       DefaultLanguage = @DefaultLanguage,
+       TimeZoneOffset = @TimeZoneOffset,
+       HomeDirectory = @HomeDirectory,
+	   LastModifiedByUserID = @LastModifiedByUserID,
+	   LastModifiedOnDate = NOW()
+where  PortalId = @PortalID
+
+UPDATE {databaseOwner}PortalLocalization
+SET
+        PortalName = @PortalName,
+        LogoFile = @LogoFile,
+        FooterText = @FooterText,
+        Description = @Description,
+        KeyWords = @KeyWords,
+        BackgroundFile = @BackgroundFile,
+        HomeTabId = @HomeTabId,
+        LoginTabId = @LoginTabId,
+        UserTabId = @UserTabId,
+		SplashTabId = @SplashTabId,
+		LastModifiedByUserID = @LastModifiedByUserID,
+		LastModifiedOnDate = NOW()
+WHERE	PortalId = @PortalID AND CultureCode = @CultureCode
+GO
+
+/***********************/
+/* fix for DNN-11595   */
+/***********************/
+
+/* Update GetPortalDesktopModules Stored Procedure */
+/****************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPortalDesktopModules"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPortalDesktopModules
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPortalDesktopModules
+	@PortalId int,
+	@DesktopModuleId int
+
+AS
+	SELECT PortalDesktopModules.*,
+		   PortalName,
+		   FriendlyName
+	FROM   PortalDesktopModules
+		INNER JOIN vw_Portals ON PortalDesktopModules.PortalId = vw_Portals.PortalId
+		INNER JOIN DesktopModules ON PortalDesktopModules.DesktopModuleId = DesktopModules.DesktopModuleId
+	WHERE  ((PortalDesktopModules.PortalId = @PortalId) OR @PortalId is null)
+		AND    ((PortalDesktopModules.DesktopModuleId = @DesktopModuleId) OR @DesktopModuleId is null)
+	ORDER BY PortalDesktopModules.PortalId, PortalDesktopModules.DesktopModuleId
+
+GO
+
+
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

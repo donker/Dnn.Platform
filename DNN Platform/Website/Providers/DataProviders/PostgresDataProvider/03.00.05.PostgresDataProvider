@@ -1,0 +1,592 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+DROP FUNCTION IF EXISTS {databaseOwner}GetModule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetModule
+
+@ModuleId int,
+@TabId    int
+
+as
+
+select	Modules.ModuleID,
+		Modules.ModuleDefID,
+		Modules.ModuleTitle,
+		Modules.AllTabs,
+		Modules.IsDeleted,
+		Modules.InheritViewPermissions,
+		Modules.Header,
+		Modules.Footer,
+		Modules.StartDate,
+		Modules.EndDate,
+		Modules.PortalID,
+		TabModules.TabModuleID,
+		TabModules.TabID,
+        TabModules.PaneName,
+		TabModules.ModuleOrder,
+		TabModules.CacheTime,
+		TabModules.Alignment,
+		TabModules.Color,
+		TabModules.Border,
+		'IconFile' = case when Files.FileName is null then TabModules.IconFile else Files.Folder + Files.FileName end,
+		TabModules.Visibility,
+		TabModules.ContainerSrc,
+        DesktopModules.DesktopModuleID,
+		DesktopModules.FriendlyName,
+		DesktopModules.Description,
+		DesktopModules.Version,
+		DesktopModules.IsPremium,
+		DesktopModules.IsAdmin,
+		DesktopModules.BusinessControllerClass
+from	Modules
+inner join ModuleDefinitions on Modules.ModuleDefID = ModuleDefinitions.ModuleDefID
+inner join DesktopModules on ModuleDefinitions.DesktopModuleID = DesktopModules.DesktopModuleID
+left outer join TabModules on Modules.ModuleId = TabModules.ModuleId
+left outer join Files on TabModules.IconFile = 'fileid=' + convert(varchar,Files.FileID)
+where   Modules.ModuleId = @ModuleId
+and     (TabModules.TabId = @TabId or @TabId is null)
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}FindBanners
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}FindBanners
+
+@PortalId     int,
+@BannerTypeId int,
+@GroupName    varchar(100)
+
+as
+
+select BannerId,
+       BannerName,
+       URL,
+       'ImageFile' = case when Files.FileName is null then Banners.ImageFile else Files.Folder + Files.FileName end,
+       Impressions,
+       CPM,
+       Banners.Views,
+       Banners.ClickThroughs,
+       StartDate,
+       EndDate,
+       BannerTypeId,
+       Description,
+       GroupName,
+       Criteria
+from Banners
+inner join Vendors on Banners.VendorId = Vendors.VendorId
+left outer join Files on Banners.ImageFile = 'fileid=' +
+convert(varchar,Files.FileID)
+where  (Banners.BannerTypeId = @BannerTypeId or @BannerTypeId is null)
+and    (Banners.GroupName = @GroupName or @GroupName is null)
+and    ((Vendors.PortalId = @PortalId) or (@PortalId is null and Vendors.PortalId is null))
+and    (Banners.StartDate is null Or NOW() >= Banners.StartDate )
+and    (  ( Criteria = 1 /* OR */
+           and (Banners.Impressions >= Banners.Views Or Banners.Impressions = 0)
+           and (NOW() <= Banners.EndDate or Banners.EndDate is null) )
+       or ( Criteria = 0 /* AND */
+           and (Banners.Impressions >= Banners.Views and Banners.Impressions <> 0)
+           or  (NOW() <= Banners.EndDate and Banners.EndDate is not null) )  )
+order by BannerId
+GO
+
+update {databaseOwner}Schedule
+
+	set TypeFullName = 'DotNetNuke.Services.Log.EventLog.PurgeLogBuffer, DOTNETNUKE',
+		ObjectDependencies = 'EventLog'
+where TypeFullName = 'DotNetNuke.Services.Log.EventLog.PurgeLogBuffer, DOTNETNUKE.XMLLOGGINGPROVIDER'
+GO
+
+update {databaseOwner}Schedule
+
+	set TypeFullName = 'DotNetNuke.Services.Log.EventLog.SendLogNotifications, DOTNETNUKE',
+		ObjectDependencies = 'EventLog'
+where TypeFullName = 'DotNetNuke.Services.Log.EventLog.SendLogNotifications, DOTNETNUKE.XMLLOGGINGPROVIDER'
+GO
+
+/* -------------------------------------------- */
+/** Rewrite module sprocs to return all fields **/
+/* -------------------------------------------- */
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetAnnouncement
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetAnnouncement
+
+@ItemId   int,
+@ModuleId int
+
+as
+
+select 
+		Announcements.ItemID,
+		Announcements.ModuleID,
+		Announcements.Title,
+        'URL' = case when Files.FileName is null then Announcements.URL else Files.Folder + Files.FileName end,
+       Announcements.ExpireDate,
+       Announcements.Description,
+       'CreatedByUser' = Users.FirstName + ' ' + Users.LastName,
+       Announcements.CreatedDate,
+       Announcements.ViewOrder,
+       UrlTracking.TrackClicks,
+       UrlTracking.NewWindow
+from Announcements
+left outer join Users on Announcements.CreatedByUser = Users.UserId
+left outer join UrlTracking on Announcements.URL = UrlTracking.Url and UrlTracking.ModuleId = @ModuleID left outer join Files on Announcements.URL = 'fileid=' +
+convert(varchar,Files.FileID)
+where  Announcements.ItemId = @ItemId
+and    Announcements.ModuleId = @ModuleId
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetAnnouncements
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetAnnouncements
+
+@ModuleId int
+
+as
+
+select Announcements.ItemId,
+		Announcements.ModuleID,
+       Announcements.CreatedByUser,
+       Announcements.CreatedDate,
+       Announcements.Title,
+       'URL' = case when Files.FileName is null then Announcements.URL else Files.Folder + Files.FileName end,
+       Announcements.ExpireDate,
+       Announcements.Description,
+       Announcements.ViewOrder,
+       UrlTracking.TrackClicks,
+       UrlTracking.NewWindow
+from Announcements
+left outer join UrlTracking on Announcements.URL = UrlTracking.Url and UrlTracking.ModuleId = @ModuleID left outer join Files on Announcements.URL = 'fileid=' +
+convert(varchar,Files.FileID)
+where  Announcements.ModuleId = @ModuleId
+and    (Announcements.ExpireDate > NOW() or Announcements.ExpireDate is null)
+order by Announcements.ViewOrder asc, Announcements.CreatedDate desc
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetContact
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetContact
+
+@ItemId   int,
+@ModuleId int
+
+as
+
+select Itemid,
+	   ModuleId,
+	   Name,
+       Role,
+       Contacts.Email,
+       Contact1,
+       Contact2,
+       'CreatedByUser' = Users.FirstName + ' ' + Users.LastName,
+       Contacts.CreatedDate
+from Contacts
+left outer join Users on Contacts.CreatedByUser = Users.UserId
+where  ItemId = @ItemId
+and    ModuleId = @ModuleId
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetContacts
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetContacts
+
+@ModuleId int
+
+as
+
+select ItemId,
+		ModuleId,
+       CreatedDate,
+       CreatedByUser,
+       Name,
+       Role,
+       Email,
+       Contact1,
+       Contact2
+from Contacts
+where  ModuleId = @ModuleId
+order by Name
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetTopLevelMessages
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetTopLevelMessages
+
+@ModuleId int
+
+as
+
+select ItemId,
+		ModuleId,
+       DisplayOrder,
+       'Parent' = LEFT(DisplayOrder, 19),    
+       'ChildCount' = (SELECT COUNT(*) -1  from Discussion Disc2 WHERE LEFT(Disc2.DisplayOrder,LENGTH(RTRIM(Discussion.DisplayOrder))) = Discussion.DisplayOrder),
+       Title,  
+       'CreatedByUser' = Users.FirstName + ' ' + Users.LastName,
+       Discussion.CreatedDate
+from Discussion
+left outer join Users on Discussion.CreatedByUser = Users.UserId
+where  ModuleId = @ModuleId
+and    (LENGTH( DisplayOrder ) / 19 ) = 1
+order by DisplayOrder
+
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetThreadMessages
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetThreadMessages
+
+@Parent varchar(750)
+
+as
+
+select ItemId,
+		ModuleId,
+       DisplayOrder,
+       'Indent' = ((LENGTH( DisplayOrder ) / 19 ) - 1 ) * 5,
+       Title,  
+       'CreatedByUser' = Users.FirstName + ' ' + Users.LastName,
+       Discussion.CreatedDate,
+       Body
+from Discussion
+left outer join Users on Discussion.CreatedByUser = Users.UserId
+where  LEFT(DisplayOrder, 19) = @Parent
+and    (LENGTH( DisplayOrder ) / 19 ) > 1
+order by DisplayOrder
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetMessage
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetMessage
+
+@ItemId   int,
+@ModuleId int
+
+as
+
+select ItemId,
+		ModuleId,
+       Title,
+       'CreatedByUser' = Users.FirstName + ' ' + Users.LastName,
+       Discussion.CreatedDate,
+       Body,
+       DisplayOrder
+from Discussion
+left outer join Users on Discussion.CreatedByUser = Users.UserId
+where  ItemId = @ItemId
+and    ModuleId = @ModuleId
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetDocument
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetDocument
+
+@ItemId   int,
+@ModuleId int
+
+as
+
+select Documents.Itemid,
+		Documents.Moduleid,
+		Documents.Title,
+       'URL' = case when Files.FileName is null then Documents.URL else Files.Folder + Files.FileName end,
+       Documents.Category,
+       'CreatedByUser' = Users.FirstName + ' ' + Users.LastName,
+       Files.Size,
+       Documents.CreatedDate,
+       UrlTracking.TrackClicks,
+       UrlTracking.NewWindow
+from Documents
+left outer join Users on Documents.CreatedByUser = Users.UserId
+left outer join UrlTracking on Documents.URL = UrlTracking.Url and UrlTracking.ModuleId = @ModuleID
+left outer join Files on Documents.URL = 'fileid=' +
+convert(varchar,Files.FileID)
+where  Documents.ItemId = @ItemId
+and    Documents.ModuleId = @ModuleId
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetDocuments
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetDocuments
+
+@ModuleId int,
+@PortalId int
+
+as
+
+select Documents.ItemId,
+		Documents.Moduleid,
+       Documents.Title,
+       'URL' = case when Files.FileName is null then Documents.URL else Files.Folder + Files.FileName end,
+       'CreatedByUser' = Users.FirstName + ' ' + Users.LastName,
+       Documents.CreatedDate,
+       Documents.Category,
+       Files.Size,
+       UrlTracking.TrackClicks,
+       UrlTracking.NewWindow
+from Documents
+left outer join Users on Documents.CreatedByUser = Users.UserId
+left outer join Files on Documents.URL = 'fileid=' +
+convert(varchar,Files.FileID)
+left outer join UrlTracking on Documents.URL = UrlTracking.Url and UrlTracking.ModuleId = @ModuleID
+where  Documents.ModuleId = @ModuleId
+order by Documents.Title
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetEventsByDate
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetEventsByDate
+
+@ModuleId int,
+@StartDate timestamp,
+@EndDate timestamp
+
+as
+
+select Events.ItemId,
+       Events.ModuleId,
+       Events.Description,
+       Events.timestamp,
+       Events.Title,
+       Events.ExpireDate,
+       Events.CreatedByUser,
+       Events.CreatedDate,
+       Events.Every,
+       Events.Period,
+       'IconFile' = case when Files.FileName is null then Events.IconFile else Files.Folder + Files.FileName end,
+       Events.AltText
+from   Events
+left outer join Files on Events.IconFile = 'fileid=' + convert(varchar,Files.FileID)
+where  ModuleId = @ModuleId
+and    ( (Period is null and (timestamp >= @StartDate and timestamp <= @EndDate)) or Period is not null )
+order by timestamp
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetEvents
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetEvents
+
+@ModuleId int
+
+as
+
+select Events.ItemId,
+       Events.ModuleId,
+       Events.Description,
+       Events.timestamp,
+       Events.Title,
+       Events.ExpireDate,
+       Events.CreatedByUser,
+       Events.CreatedDate,
+       'IconFile' = case when Files.FileName is null then Events.IconFile else Files.Folder + Files.FileName end,
+       Events.AltText,
+       'MaxWIdth' = (select max(WIdth) from Events left outer join Files on Events.IconFile = 'fileid=' + convert(varchar,Files.FileID) where ModuleId = @ModuleId and (ExpireDate > NOW() or ExpireDate is null))
+from   Events
+left outer join Files on Events.IconFile = 'fileid=' + convert(varchar,Files.FileID)
+where  ModuleId = @ModuleId
+and    (ExpireDate > NOW() or ExpireDate is null)
+order by timestamp
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetEvent
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetEvent
+
+@ItemId   int,
+@ModuleId int
+
+as
+
+select Events.ItemId,
+		Events.ModuleId,
+       Events.Description,
+       Events.timestamp,
+       Events.Title,
+       Events.ExpireDate,
+       'CreatedByUser' = Users.FirstName + ' ' + Users.LastName,
+       Events.CreatedDate,
+       Events.Every,
+       Events.Period,
+       'IconFile' = case when Files.FileName is null then Events.IconFile else Files.Folder + Files.FileName end,
+       Events.AltText
+from   Events
+left outer join Users on Events.CreatedByUser = Users.UserId
+left outer join Files on Events.IconFile = 'fileid=' + convert(varchar,Files.FileID)
+where  ItemId = @ItemId
+and    ModuleId = @ModuleId
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetLinks
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetLinks
+
+@ModuleId int
+
+as
+
+select Links.ItemId,
+		Links.ModuleId,
+       Links.CreatedByUser,
+       Links.CreatedDate,
+       Links.Title,
+       'URL' = case when Files.FileName is null then Links.URL else Files.Folder + Files.FileName end,
+       Links.ViewOrder,
+       Links.Description,
+       UrlTracking.TrackClicks,
+       UrlTracking.NewWindow
+from Links
+left outer join UrlTracking on Links.URL = UrlTracking.Url and UrlTracking.ModuleId = @ModuleID left outer join Files on Links.URL = 'fileid=' +
+convert(varchar,Files.FileID)
+where  Links.ModuleId = @ModuleId
+order by Links.ViewOrder, Links.Title
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetLink
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetLink
+
+@ItemId   int,
+@ModuleId int
+
+as
+
+select Links.ItemId,
+		Links.ModuleId,
+		Links.Title,
+       'URL' = case when Files.FileName is null then Links.URL else Files.Folder + Files.FileName end,
+       Links.ViewOrder,
+       Links.Description,
+       'CreatedByUser' = Users.FirstName + ' ' + Users.LastName,
+       Links.CreatedDate,
+       UrlTracking.TrackClicks,
+       UrlTracking.NewWindow
+from Links
+left outer join Users on Links.CreatedByUser = Users.UserId
+left outer join UrlTracking on Links.URL = UrlTracking.Url and UrlTracking.ModuleId = @ModuleID left outer join Files on Links.URL = 'fileid=' +
+convert(varchar,Files.FileID)
+where  Links.ItemId = @ItemId
+and    Links.ModuleId = @ModuleId
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetFAQs
+GO
+
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetFAQs
+
+@ModuleId int
+
+as
+
+select ItemId,
+		ModuleId,
+       CreatedDate,
+       CreatedByUser,
+       Question,
+       Answer
+from FAQs
+where  ModuleId = @ModuleId
+
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetUserDefinedFields
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetUserDefinedFields
+
+@ModuleId  int
+
+as
+
+select UserDefinedFieldId,
+		ModuleID,
+       FieldTitle,
+       Visible,
+       FieldOrder,
+       FieldType
+from UserDefinedFields
+where  ModuleId = @ModuleId
+order by FieldOrder
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetUserDefinedField
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetUserDefinedField
+
+@UserDefinedFieldId  int
+
+as
+
+select UserDefinedFieldId,
+		ModuleID,
+       FieldTitle,
+       Visible,
+       FieldOrder,
+       FieldType
+from UserDefinedFields
+where  UserDefinedFieldId = @UserDefinedFieldId
+
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetFileById
+
+@FileId   int,
+@PortalId int
+
+as
+
+select *
+from   Files
+where  FileId = @FileId
+and    ((PortalId = @PortalId) or (@PortalId is null and PortalId is null))
+
+GO
+
+INSERT INTO {databaseOwner}Schedule VALUES ('DotNetNuke.Modules.Admin.ResourceInstaller.InstallResources, DOTNETNUKE', 1, 'm', 5, 'm', 60, '', 0, 1, 'ResourceInstaller')
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/
+
+
+
+

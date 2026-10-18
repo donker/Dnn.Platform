@@ -1,0 +1,148 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/** - SearchResults and SearchInput are moved to Admin - **/
+UPDATE {databaseOwner}ModuleControls
+    SET ControlSrc = 'Admin/Search/SearchResults.ascx'
+    WHERE ControlSrc = 'DesktopModules/SearchResults/SearchResults.ascx'
+
+UPDATE {databaseOwner}ModuleControls
+    SET ControlSrc = 'Admin/Search/ResultsSettings.ascx'
+    WHERE ControlSrc = 'DesktopModules/SearchResults/Settings.ascx'
+
+UPDATE {databaseOwner}ModuleControls
+    SET ControlSrc = 'Admin/Search/SearchInput.ascx'
+    WHERE ControlSrc = 'DesktopModules/SearchInput/SearchInput.ascx'
+
+UPDATE {databaseOwner}ModuleControls
+    SET ControlSrc = 'Admin/Search/InputSettings.ascx'
+    WHERE ControlSrc = 'DesktopModules/SearchInput/Settings.ascx'
+GO
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"AddSearchItemWord"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddSearchItemWord"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddSearchItemWord"
+	@SearchItemID int,
+	@SearchWordsID int,
+	@Occurrences int
+
+AS
+
+DECLARE @id int
+SELECT @id = SearchItemWordID 
+	FROM {databaseOwner}SearchItemWord
+	WHERE SearchItemID=@SearchItemID 
+		AND SearchWordsID=@SearchWordsID
+ 
+
+IF @id IS NULL
+	BEGIN
+		INSERT INTO {databaseOwner}SearchItemWord (
+			"SearchItemID",
+			"SearchWordsID",
+			"Occurrences"
+			) 
+		VALUES (
+			@SearchItemID,
+			@SearchWordsID,
+			@Occurrences
+			)
+
+		SELECT lastval()
+	END
+ELSE
+
+	UPDATE {databaseOwner}SearchItemWord 
+		SET Occurrences = @Occurrences 
+		WHERE SearchItemWordID=@id 
+			AND Occurrences<>@Occurrences
+
+SELECT @id
+
+GO
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"AddSearchWord"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddSearchWord"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddSearchWord"
+	@Word varchar(100)
+ 
+AS
+
+DECLARE @id int
+SELECT @id = SearchWordsID 
+	FROM {databaseOwner}SearchWord
+	WHERE Word = @Word
+ 
+
+IF @id IS NULL
+	BEGIN
+		INSERT INTO {databaseOwner}SearchWord (
+			"Word",
+			"IsCommon",
+			"HitCount"
+			) 
+		VALUES (
+			@Word,
+			0,
+			1
+		)
+
+		SELECT lastval()
+	END
+ELSE
+	SELECT @id
+
+GO
+
+TRUNCATE TABLE {databaseOwner}SearchItemWordPosition
+DELETE {databaseOwner}SearchItemWord
+DELETE {databaseOwner}SearchWord
+DELETE {databaseOwner}SearchItem
+GO
+
+ALTER TABLE {databaseOwner}SearchItemWord
+	DROP CONSTRAINT FK_SearchItemWord_SearchWord
+GO
+
+if  not exists (select * from pg_catalog.pg_class where id = to_regclass(N'IX_SearchWord'))
+	ALTER TABLE {databaseOwner}SearchWord ADD CONSTRAINT
+		IX_SearchWord UNIQUE NONCLUSTERED (Word) ON "PRIMARY"
+GO
+
+ALTER TABLE {databaseOwner}SearchItemWord WITH NOCHECK ADD CONSTRAINT
+	FK_SearchItemWord_SearchWord FOREIGN KEY (SearchWordsID) REFERENCES {databaseOwner}SearchWord(SearchWordsID) ON UPDATE CASCADE ON DELETE CASCADE
+GO
+
+ALTER TABLE {databaseOwner}SearchItemWordPosition
+	DROP CONSTRAINT FK_SearchItemWordPosition_SearchItemWord
+GO
+
+if not exists (select * from pg_catalog.pg_class where id = to_regclass(N'IX_SearchItemWord'))
+	ALTER TABLE {databaseOwner}SearchItemWord ADD CONSTRAINT
+		IX_SearchItemWord UNIQUE NONCLUSTERED (SearchItemID, SearchWordsID) ON "PRIMARY"
+GO
+
+ALTER TABLE {databaseOwner}SearchItemWordPosition WITH NOCHECK ADD CONSTRAINT
+	FK_SearchItemWordPosition_SearchItemWord FOREIGN KEY (SearchItemWordID) REFERENCES {databaseOwner}SearchItemWord (SearchItemWordID) ON UPDATE CASCADE ON DELETE CASCADE
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/
+

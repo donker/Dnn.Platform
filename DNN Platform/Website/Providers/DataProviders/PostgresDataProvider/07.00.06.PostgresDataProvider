@@ -1,0 +1,636 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/************************************************************/
+
+/***** Fix bug 19664: alter the column TabName's length to 200. *****/
+ALTER TABLE {databaseOwner}"Tabs" ALTER COLUMN TabName varchar(200) NOT NULL
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddTab"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"AddTab"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddTab" 
+    @ContentItemID			int,
+    @PortalID				int,
+    @TabOrder				int,
+    @UniqueId				uuid,
+    @VersionGuid			uuid,
+    @DefaultLanguageGuid	uuid,
+    @LocalizedVersionGuid	uuid,
+    @TabName				varchar(200),
+    @IsVisible				boolean,
+    @DisableLink			boolean,
+    @ParentId				int,
+    @IconFile				varchar(100),
+    @IconFileLarge			varchar(100),
+    @Title					varchar(200),
+    @Description			varchar(500),
+    @KeyWords				varchar(500),
+    @Url					varchar(255),
+    @SkinSrc				varchar(200),
+    @ContainerSrc			varchar(200),
+    @StartDate				timestamp,
+    @EndDate				timestamp,
+    @RefreshInterval		int,
+    @PageHeadText			text,
+    @IsSecure				boolean,
+    @PermanentRedirect		boolean,
+    @SiteMapPriority		double precision,
+    @CreatedByUserID		int,
+    @CultureCode			varchar(50)
+
+AS
+    INSERT INTO {databaseOwner}Tabs (
+        ContentItemID,
+        PortalID,
+        TabOrder,
+        UniqueId,
+        VersionGuid,
+        DefaultLanguageGuid,
+        LocalizedVersionGuid,
+        TabName,
+        IsVisible,
+        DisableLink,
+        ParentId,
+        IconFile,
+        IconFileLarge,
+        Title,
+        Description,
+        KeyWords,
+        IsDeleted,
+        Url,
+        SkinSrc,
+        ContainerSrc,
+        StartDate,
+        EndDate,
+        RefreshInterval,
+        PageHeadText,
+        IsSecure,
+        PermanentRedirect,
+        SiteMapPriority,
+        CreatedByUserID,
+        CreatedOnDate,
+        LastModifiedByUserID,
+        LastModifiedOnDate,
+        CultureCode
+    )
+    VALUES (
+        @ContentItemID,
+        @PortalID,
+        @TabOrder,
+        @UniqueId,
+        @VersionGuid,
+        @DefaultLanguageGuid,
+        @LocalizedVersionGuid,
+        @TabName,
+        @IsVisible,
+        @DisableLink,
+        @ParentId,
+        @IconFile,
+        @IconFileLarge,
+        @Title,
+        @Description,
+        @KeyWords,
+        0,
+        @Url,
+        @SkinSrc,
+        @ContainerSrc,
+        @StartDate,
+        @EndDate,
+        @RefreshInterval,
+        @PageHeadText,
+        @IsSecure,
+        @PermanentRedirect,
+        @SiteMapPriority,
+        @CreatedByUserID,
+        NOW(),
+        @CreatedByUserID,
+        NOW(),
+        @CultureCode
+    )
+	DECLARE @TabId INT
+    SELECT @TabId = lastval()
+    EXEC {databaseOwner}BuildTabLevelAndPath @TabId
+	SELECT @TabId
+    RETURN @TabId
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddTabAfter"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"AddTabAfter"
+GO
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddTabAfter" 
+	@AfterTabID				int,
+	@ContentItemID			int,
+    @PortalID				int,
+    @UniqueId				uuid,
+    @VersionGuid			uuid,
+    @DefaultLanguageGuid	uuid,
+    @LocalizedVersionGuid	uuid,
+    @TabName				varchar(200),
+    @IsVisible				boolean,
+    @DisableLink			boolean,
+    @ParentId				int,
+    @IconFile				varchar(100),
+    @IconFileLarge			varchar(100),
+    @Title					varchar(200),
+    @Description			varchar(500),
+    @KeyWords				varchar(500),
+    @Url					varchar(255),
+    @SkinSrc				varchar(200),
+    @ContainerSrc			varchar(200),
+    @StartDate				timestamp,
+    @EndDate				timestamp,
+    @RefreshInterval		int,
+    @PageHeadText			text,
+    @IsSecure				boolean,
+    @PermanentRedirect		boolean,
+    @SiteMapPriority		double precision,
+    @CreatedByUserID		int,
+    @CultureCode			varchar(50)
+
+AS
+	BEGIN
+		DECLARE @TabId int
+		DECLARE @TabOrder INT 
+		SET @TabOrder = (SELECT TabOrder FROM {databaseOwner}Tabs WHERE TabID = @AfterTabID)
+		
+		-- Update TabOrders for all Tabs higher than @TabOrder
+		UPDATE {databaseOwner}Tabs
+			SET TabOrder = TabOrder + 2
+			WHERE (ParentId = @ParentId OR (ParentId IS NULL AND @ParentID IS NULL))
+				AND TabOrder > @TabOrder
+		
+		-- Create Tab
+		SET @TabOrder = @TabOrder + 2
+		EXECUTE @TabId = {databaseOwner}AddTab 
+							@ContentItemID,
+							@PortalID,
+							@TabOrder,
+							@UniqueId,
+							@VersionGuid,
+							@DefaultLanguageGuid,
+							@LocalizedVersionGuid,
+							@TabName,
+							@IsVisible,
+							@DisableLink,
+							@ParentId,
+							@IconFile,
+							@IconFileLarge,
+							@Title,
+							@Description,
+							@KeyWords,
+							@Url,
+							@SkinSrc,
+							@ContainerSrc,
+							@StartDate,
+							@EndDate,
+							@RefreshInterval,
+							@PageHeadText,
+							@IsSecure,
+							@PermanentRedirect,
+							@SiteMapPriority,
+							@CreatedByUserID,
+							@CultureCode;
+		
+		-- Update Content Item
+		UPDATE {databaseOwner}ContentItems
+			SET TabID = @TabId
+			WHERE ContentItemID = @ContentItemID
+
+		SELECT @TabId
+	END
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddTabBefore"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"AddTabBefore"
+GO
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddTabBefore" 
+	@BeforeTabID			int,
+	@ContentItemID			int,
+    @PortalID				int,
+    @UniqueId				uuid,
+    @VersionGuid			uuid,
+    @DefaultLanguageGuid	uuid,
+    @LocalizedVersionGuid	uuid,
+    @TabName				varchar(200),
+    @IsVisible				boolean,
+    @DisableLink			boolean,
+    @ParentId				int,
+    @IconFile				varchar(100),
+    @IconFileLarge			varchar(100),
+    @Title					varchar(200),
+    @Description			varchar(500),
+    @KeyWords				varchar(500),
+    @Url					varchar(255),
+    @SkinSrc				varchar(200),
+    @ContainerSrc			varchar(200),
+    @StartDate				timestamp,
+    @EndDate				timestamp,
+    @RefreshInterval		int,
+    @PageHeadText			text,
+    @IsSecure				boolean,
+    @PermanentRedirect		boolean,
+    @SiteMapPriority		double precision,
+    @CreatedByUserID		int,
+    @CultureCode			varchar(50)
+
+AS
+
+	BEGIN
+		DECLARE @TabId int
+		DECLARE @TabOrder INT 
+		SELECT @TabOrder = TabOrder FROM {databaseOwner}Tabs WHERE TabID = @BeforeTabID
+		
+		-- Update TabOrders for all Tabs higher than @TabOrder
+		UPDATE {databaseOwner}Tabs
+			SET TabOrder = TabOrder + 2
+			WHERE (ParentId = @ParentId OR (ParentId IS NULL AND @ParentID IS NULL))
+				AND TabOrder >= @TabOrder
+		
+		-- Create Tab
+		EXECUTE @TabId = {databaseOwner}AddTab 
+							@ContentItemID,
+							@PortalID,
+							@TabOrder,
+							@UniqueId,
+							@VersionGuid,
+							@DefaultLanguageGuid,
+							@LocalizedVersionGuid,
+							@TabName,
+							@IsVisible,
+							@DisableLink,
+							@ParentId,
+							@IconFile,
+							@IconFileLarge,
+							@Title,
+							@Description,
+							@KeyWords,
+							@Url,
+							@SkinSrc,
+							@ContainerSrc,
+							@StartDate,
+							@EndDate,
+							@RefreshInterval,
+							@PageHeadText,
+							@IsSecure,
+							@PermanentRedirect,
+							@SiteMapPriority,
+							@CreatedByUserID,
+							@CultureCode;
+		
+		-- Update Content Item
+		UPDATE {databaseOwner}ContentItems
+			SET TabID = @TabId
+			WHERE ContentItemID = @ContentItemID
+
+		SELECT @TabId
+	END
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddTabToEnd"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"AddTabToEnd"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddTabToEnd" 
+	@ContentItemID			int,
+    @PortalID				int,
+    @UniqueId				uuid,
+    @VersionGuid			uuid,
+    @DefaultLanguageGuid	uuid,
+    @LocalizedVersionGuid	uuid,
+    @TabName				varchar(200),
+    @IsVisible				boolean,
+    @DisableLink			boolean,
+    @ParentId				int,
+    @IconFile				varchar(100),
+    @IconFileLarge			varchar(100),
+    @Title					varchar(200),
+    @Description			varchar(500),
+    @KeyWords				varchar(500),
+    @Url					varchar(255),
+    @SkinSrc				varchar(200),
+    @ContainerSrc			varchar(200),
+    @StartDate				timestamp,
+    @EndDate				timestamp,
+    @RefreshInterval		int,
+    @PageHeadText			varchar(500),
+    @IsSecure				boolean,
+    @PermanentRedirect		boolean,
+    @SiteMapPriority		double precision,
+    @CreatedByUserID		int,
+    @CultureCode			varchar(50)
+
+AS
+
+	BEGIN
+		DECLARE @TabId int
+		DECLARE @TabOrder int 
+		SET @TabOrder = (SELECT MAX(TabOrder) FROM {databaseOwner}Tabs WHERE (ParentId = @ParentId OR (ParentId IS NULL AND @ParentID IS NULL)))
+		IF @TabOrder IS NULL
+			SET @TabOrder = 1
+		ELSE
+			SET @TabOrder = @TabOrder + 2
+
+		-- Create Tab
+		EXECUTE @TabId = {databaseOwner}AddTab 
+							@ContentItemID,
+							@PortalID,
+							@TabOrder,
+							@UniqueId,
+							@VersionGuid,
+							@DefaultLanguageGuid,
+							@LocalizedVersionGuid,
+							@TabName,
+							@IsVisible,
+							@DisableLink,
+							@ParentId,
+							@IconFile,
+							@IconFileLarge,
+							@Title,
+							@Description,
+							@KeyWords,
+							@Url,
+							@SkinSrc,
+							@ContainerSrc,
+							@StartDate,
+							@EndDate,
+							@RefreshInterval,
+							@PageHeadText,
+							@IsSecure,
+							@PermanentRedirect,
+							@SiteMapPriority,
+							@CreatedByUserID,
+							@CultureCode;
+		
+		-- Update Content Item
+		UPDATE {databaseOwner}ContentItems
+			SET TabID = @TabId
+			WHERE ContentItemID = @ContentItemID
+
+		SELECT @TabId
+	END
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"BuildTabLevelAndPath"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"BuildTabLevelAndPath"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"BuildTabLevelAndPath"(@TabId INT, @IncludeChild boolean = 0)
+	AS
+	BEGIN
+		DECLARE @ParentId INT, @Level INT, @TabPath varchar(255), @TabName varchar(200)
+		SELECT @ParentId = ParentId, @TabName = TabName FROM {databaseOwner}"Tabs" WHERE TabID = @TabId
+		IF @ParentId > 0
+		BEGIN
+			SELECT 
+				@Level = "Level" + 1,
+				@TabPath = TabPath + '//' + {databaseOwner}"RemoveStringCharacters"(@TabName, '&? ./''#:*')
+			 FROM {databaseOwner}"Tabs" WHERE TabID = @ParentId
+		END
+		ELSE
+		BEGIN
+			SELECT @Level = 0, @TabPath = '//' + {databaseOwner}"RemoveStringCharacters"(@TabName, '&? ./''#:*')
+		END
+		
+		UPDATE {databaseOwner}"Tabs" SET "Level" = @Level, TabPath = @TabPath WHERE TabID = @TabId
+		
+		IF @IncludeChild = 1
+		BEGIN
+			DECLARE @ChildTabs TABLE(TabID INT)
+			DECLARE @ChildID INT
+			INSERT INTO @ChildTabs SELECT TabID FROM {databaseOwner}"Tabs" WHERE ParentId =  @TabId
+			WHILE EXISTS (SELECT /* TOP 1 -> add LIMIT */ TabID FROM @ChildTabs)
+				BEGIN
+					SET @ChildID = (SELECT /* TOP 1 -> add LIMIT */ TabID FROM @ChildTabs)
+					EXEC {databaseOwner}"BuildTabLevelAndPath" @ChildID, @IncludeChild
+					DELETE FROM @ChildTabs WHERE TabID = @ChildID
+				END
+		END
+	END
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateTab"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"UpdateTab"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateTab" 
+    @TabId					int,
+    @ContentItemID			int,
+    @PortalId				int,
+    @VersionGuid			uuid,
+    @DefaultLanguageGuid	uuid,
+    @LocalizedVersionGuid	uuid,
+    @TabName				varchar(200),
+    @IsVisible				boolean,
+    @DisableLink			boolean,
+    @ParentId				int,
+    @IconFile				varchar(100),
+    @IconFileLarge			varchar(100),
+    @Title					varchar(200),
+    @Description			varchar(500),
+    @KeyWords				varchar(500),
+    @IsDeleted				boolean,
+    @Url					varchar(255),
+    @SkinSrc				varchar(200),
+    @ContainerSrc			varchar(200),
+    @StartDate				timestamp,
+    @EndDate				timestamp,
+    @RefreshInterval		int,
+    @PageHeadText			text,
+    @IsSecure				boolean,
+    @PermanentRedirect		boolean,
+    @SiteMapPriority		double precision,
+    @LastModifiedByUserID	int,
+    @CultureCode			varchar(50)
+
+AS
+	BEGIN
+		DECLARE @OldParentId int
+		SET @OldParentId = (SELECT ParentId FROM {databaseOwner}"Tabs" WHERE TabID = @TabId)
+
+		DECLARE @TabOrder int
+		SET @TabOrder = (SELECT TabOrder FROM {databaseOwner}"Tabs" WHERE TabID = @TabId)
+				
+		-- Get New TabOrder
+		DECLARE @NewTabOrder int
+		SET @NewTabOrder = (SELECT MAX(TabOrder) FROM {databaseOwner}"Tabs" WHERE (ParentId = @ParentId OR (ParentId IS NULL AND @ParentId IS NULL)))
+		IF @NewTabOrder IS NULL 
+			SET @NewTabOrder = 1
+		ELSE
+			SET @NewTabOrder = @NewTabOrder + 2
+		
+		UPDATE {databaseOwner}"Tabs"
+			SET
+				ContentItemID			= @ContentItemID,
+				PortalId				= @PortalId,
+				VersionGuid				= @VersionGuid,
+				DefaultLanguageGuid		= @DefaultLanguageGuid,
+				LocalizedVersionGuid	= @LocalizedVersionGuid,
+				TabName					= @TabName,
+				IsVisible				= @IsVisible,
+				DisableLink				= @DisableLink,
+				ParentId				= @ParentId,
+				IconFile				= @IconFile,
+				IconFileLarge			= @IconFileLarge,
+				Title					= @Title,
+				Description				= @Description,
+				KeyWords				= @KeyWords,
+				IsDeleted				= @IsDeleted,
+				Url						= @Url,
+				SkinSrc					= @SkinSrc,
+				ContainerSrc			= @ContainerSrc,
+				StartDate				= @StartDate,
+				EndDate					= @EndDate,
+				RefreshInterval			= @RefreshInterval,
+				PageHeadText			= @PageHeadText,
+				IsSecure				= @IsSecure,
+				PermanentRedirect		= @PermanentRedirect,
+				SiteMapPriority			= @SiteMapPriority,
+				LastModifiedByUserID	= @LastModifiedByUserID,
+				LastModifiedOnDate		= NOW(),
+				CultureCode				= @CultureCode
+		WHERE  TabId = @TabId
+		
+		IF (@OldParentId <> @ParentId)
+			BEGIN
+				-- update TabOrder of Tabs with same original Parent
+				UPDATE {databaseOwner}"Tabs"
+					SET TabOrder = TabOrder - 2
+					WHERE (ParentId = @OldParentId) 
+						AND TabOrder > @TabOrder
+
+				-- Update Tab with new TabOrder
+				UPDATE {databaseOwner}"Tabs"
+					SET 
+						TabOrder = @NewTabOrder
+					WHERE TabID = @TabId
+			END
+		
+		EXEC {databaseOwner}BuildTabLevelAndPath @TabId, 1
+    END
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetUsersByRolename"') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetUsersByRolename"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUsersByRolename"
+	@PortalID	INT,
+	@Rolename	varchar(50)
+AS
+	DECLARE @UserPortalId INT
+	DECLARE @PortalGroupId INT
+	SELECT @PortalGroupId = PortalGroupId FROM {databaseOwner}"Portals" WHERE PortalID = @PortalID
+	IF EXISTS(SELECT PortalGroupID FROM {databaseOwner}"PortalGroups" WHERE PortalGroupID = @PortalGroupId)
+	BEGIN
+		SELECT @UserPortalId = MasterPortalID FROM {databaseOwner}"PortalGroups" WHERE PortalGroupID = @PortalGroupId
+	END
+	ELSE
+	BEGIN
+		SELECT @UserPortalId = @PortalID
+	END
+	SELECT     
+		U.*, 
+		UP.PortalId, 
+		UP.Authorised, 
+		UP.IsDeleted,
+		UP.RefreshRoles 
+	FROM {databaseOwner}UserPortals AS UP 
+			RIGHT OUTER JOIN {databaseOwner}UserRoles  UR 
+			INNER JOIN {databaseOwner}Roles R ON UR.RoleID = R.RoleID 
+			RIGHT OUTER JOIN {databaseOwner}Users AS U ON UR.UserID = U.UserID 
+		ON UP.UserId = U.UserID	
+	WHERE ( UP.PortalId = @UserPortalId OR @UserPortalId IS Null )
+		AND (UP.IsDeleted = 0 OR UP.IsDeleted Is NULL)
+		AND (R.RoleName = @Rolename)
+		AND (R.PortalId = @PortalID OR @PortalID IS Null )
+	ORDER BY U.FirstName + ' ' + U.LastName
+GO
+
+/***** Fix bug 23854: Correct func Journal_User_Permissions to get correct relationships. *****/
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"Journal_User_Permissions"') AND type in (N'FN', N'IF', N'TF', N'FS', N'FT'))
+DROP FUNCTION {databaseOwner}"Journal_User_Permissions"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Journal_User_Permissions"
+(
+	@PortalId int,
+	@UserId int,
+	@RegisteredRoleId int
+)
+RETURNS 
+@tmp TABLE (seckey varchar(200))
+
+AS
+BEGIN
+IF @UserId > 0
+		BEGIN
+			INSERT INTO @tmp (seckey) VALUES ('U' + Cast(@UserId as varchar(200)))
+			INSERT INTO @tmp (seckey) VALUES ('P' + Cast(@UserId as varchar(200)))
+			INSERT INTO @tmp (seckey) VALUES ('F' + Cast(@UserId as varchar(200)))
+			IF EXISTS(SELECT RoleId FROM {databaseOwner}"UserRoles" WHERE UserID = @UserId AND RoleId = @RegisteredRoleId
+						AND    (EffectiveDate <= NOW() or EffectiveDate is null)
+						AND    (ExpiryDate >= NOW() or ExpiryDate is null))
+					INSERT INTO @tmp (seckey) VALUES ('C')
+			
+		END
+		
+	INSERT INTO @tmp (seckey) VALUES ('E')
+	
+	INSERT INTO @tmp (seckey)
+	SELECT 'R' + CAST(ur.RoleId as varchar(200)) 
+		FROM {databaseOwner}"UserRoles" as ur
+			INNER JOIN {databaseOwner}"Users" as u on ur.UserId = u.UserId
+			INNER JOIN {databaseOwner}"Roles" as r on ur.RoleId = r.RoleId
+		WHERE  u.UserId = @UserId
+			AND    r.PortalId = @PortalId
+			AND    (EffectiveDate <= NOW() or EffectiveDate is null)
+			AND    (ExpiryDate >= NOW() or ExpiryDate is null)
+	INSERT INTO @tmp (seckey)
+		SELECT (SELECT CASE WHEN @UserID = ur.UserId 
+						THEN 'F' + CAST(RelatedUserID as varchar(200))
+						ELSE 'F' + CAST(ur.UserId as varchar(200)) END) 
+		FROM {databaseOwner}"UserRelationships" ur
+		INNER JOIN {databaseOwner}"Relationships" r ON ur.RelationshipID = r.RelationshipID AND r.RelationshipTypeID = 1
+		WHERE (ur.UserId = @UserId OR RelatedUserID = @UserId) AND Status = 2
+	RETURN 
+END
+
+GO
+
+/* Fix DNNPRO   25711  SI: Remove old versions of Client Dependency files */
+INSERT INTO {databaseOwner}"Schedule" ("TypeFullName", "TimeLapse", "TimeLapseMeasurement", "RetryTimeLapse", "RetryTimeLapseMeasurement", "RetainHistoryNum", "AttachToEvent", "CatchUpEnabled", "Enabled", "ObjectDependencies", "Servers", "CreatedByUserID", "CreatedOnDate", "LastModifiedByUserID", "LastModifiedOnDate", "FriendlyName") VALUES ('DotNetNuke.Services.ClientDependency.PurgeClientDependencyFiles, DOTNETNUKE', 1, 'd', 6, 'h', 5, '', 0, 0, '', NULL, NULL, NULL, NULL, NULL, N'Purge Client Dependency Files')
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetDatabaseInstallVersion"') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetDatabaseInstallVersion"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetDatabaseInstallVersion"
+AS
+SELECT /* TOP 1 -> add LIMIT */ Major ,
+        Minor ,
+        Build
+FROM    {databaseOwner}Version V
+WHERE   VersionId IN ( SELECT   MAX(VersionId) AS VersionID
+                       FROM     {databaseOwner}"Version"
+                       GROUP BY CONVERT(varchar(8), CreatedDate, 112) )
+GO
+
+
+/*****              SqlDataProvider                     *****/
+/************************************************************/

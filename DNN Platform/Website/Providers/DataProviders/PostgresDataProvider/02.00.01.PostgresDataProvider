@@ -1,0 +1,474 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+update DesktopModules
+set    IsAdmin = 0
+where  FriendlyName = 'Account Login'
+go
+
+update DesktopModules
+set    IsAdmin = 0
+where  FriendlyName = 'User Account'
+go
+
+update Tabs
+set    DisableLink = 1
+where  TabName = 'Admin'
+or     TabName = 'Host'
+go
+
+ALTER TABLE {databaseOwner}FAQs ADD CONSTRAINT
+	PK_FAQs PRIMARY KEY CLUSTERED 
+	(
+	ItemID
+	) ON "PRIMARY"
+
+GO
+
+ALTER TABLE {databaseOwner}FAQs WITH NOCHECK ADD CONSTRAINT
+	FK_FAQs_Modules FOREIGN KEY
+	(
+	ModuleID
+	) REFERENCES {databaseOwner}Modules
+	(
+	ModuleID
+	) ON DELETE CASCADE
+	 NOT FOR REPLICATION
+
+GO
+
+ALTER TABLE {databaseOwner}ModuleSettings ADD CONSTRAINT
+	PK_ModuleSettings PRIMARY KEY CLUSTERED 
+	(
+	ModuleID,
+	SettingName
+	) ON "PRIMARY"
+
+GO
+
+ALTER TABLE {databaseOwner}HostSettings ADD CONSTRAINT
+	PK_HostSettings PRIMARY KEY CLUSTERED 
+	(
+	SettingName
+	) ON "PRIMARY"
+
+GO
+
+ALTER TABLE {databaseOwner}Tabs
+	DROP CONSTRAINT IX_Tabs
+GO
+
+delete 
+from   ModuleControls
+where  ControlSrc = 'Admin/Vendors/Banners.ascx'
+go
+
+delete 
+from   ModuleControls
+where  ControlSrc = 'Admin/Vendors/Affiliates.ascx'
+go
+
+insert into ModuleControls ( ControlKey, ControlTitle, ModuleDefID, ControlSrc, IconFile, ControlType, ViewOrder )
+values ( '"PRINTMODULE"', null, null, 'Admin/Containers/PrintModule.ascx', null, -1, null )
+GO
+
+update ModuleControls
+set ControlSrc='Admin/Containers/SolPartActions.ascx'
+where ControlKey='"ACTIONS"'
+GO
+
+insert into ModuleControls ( ControlKey, ControlTitle, ModuleDefID, ControlSrc, IconFile, ControlType, ViewOrder )
+values ( '"SOLPARTACTIONS"', null, null, 'Admin/Containers/SolPartActions.ascx', null, -1, null )
+GO
+
+insert into ModuleControls ( ControlKey, ControlTitle, ModuleDefID, ControlSrc, IconFile, ControlType, ViewOrder )
+values ( '"DROPDOWNACTIONS"', null, null, 'Admin/Containers/DropDownActions.ascx', null, -1, null )
+GO
+
+insert into ModuleControls ( ControlKey, ControlTitle, ModuleDefID, ControlSrc, IconFile, ControlType, ViewOrder )
+values ( '"LINKACTIONS"', null, null, 'Admin/Containers/LinkActions.ascx', null, -1, null )
+GO
+
+update ModuleControls
+set ControlSrc='Admin/Skins/SolPartMenu.ascx'
+where ControlKey='"MENU"'
+GO
+
+insert into ModuleControls ( ControlKey, ControlTitle, ModuleDefID, ControlSrc, IconFile, ControlType, ViewOrder )
+values ( '"SOLPARTMENU"', null, null, 'Admin/Skins/SolPartMenu.ascx', null, -1, null )
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetTabModuleOrder
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetTabModuleOrder
+
+@TabId    int, 
+@PaneName varchar(50)
+
+as
+
+select *
+from   Modules 
+where  TabId = @TabId 
+and    PaneName = @PaneName
+and   ((ModuleOrder <> 0 and AllTabs = 1) OR (AllTabs = 0)) 
+order by ModuleOrder
+
+GO
+
+CREATE TABLE {databaseOwner}Profile
+	(
+	ProfileId int NOT NULL IDENTITY (1, 1),
+	UserId int NOT NULL,
+	PortalId int NOT NULL,
+	ProfileData text NOT NULL,
+	CreatedDate timestamp NOT NULL
+	) ON "PRIMARY" TEXTIMAGE_ON "PRIMARY"
+GO
+
+ALTER TABLE {databaseOwner}Profile ADD CONSTRAINT
+	PK_Profile PRIMARY KEY CLUSTERED 
+	(
+	ProfileId
+	) ON "PRIMARY"
+GO
+
+ALTER TABLE {databaseOwner}Profile WITH NOCHECK ADD CONSTRAINT
+	FK_Profile_Portals FOREIGN KEY
+	(
+	PortalId
+	) REFERENCES {databaseOwner}Portals
+	(
+	PortalID
+	) ON DELETE CASCADE
+	 NOT FOR REPLICATION
+
+GO
+
+ALTER TABLE {databaseOwner}Profile WITH NOCHECK ADD CONSTRAINT
+	FK_Profile_Users FOREIGN KEY
+	(
+	UserId
+	) REFERENCES {databaseOwner}Users
+	(
+	UserID
+	) ON DELETE CASCADE
+	 NOT FOR REPLICATION
+
+GO
+
+CREATE UNIQUE NONCLUSTERED INDEX IX_Profile ON {databaseOwner}Profile
+	(
+	UserId,
+	PortalId
+	) ON "PRIMARY"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetProfile
+
+@UserId    int, 
+@PortalId  int
+
+as
+
+select *
+from   Profile
+where  UserId = @UserId 
+and    PortalId = @PortalId
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddProfile
+
+@UserId        int, 
+@PortalId      int
+
+as
+
+insert into Profile (
+  UserId,
+  PortalId,
+  ProfileData,
+  CreatedDate
+)
+values (
+  @UserId,
+  @PortalId,
+  '',
+  NOW()
+)
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateProfile
+
+@UserId        int, 
+@PortalId      int,
+@ProfileData   text
+
+as
+
+update Profile
+set    ProfileData = @ProfileData,
+       CreatedDate = NOW()
+where  UserId = @UserId
+and    PortalId = @PortalId
+
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}VerifyPortalTab
+go
+
+CREATE OR REPLACE FUNCTION {databaseOwner}VerifyPortalTab
+
+@PortalId int,
+@TabId    int
+
+as
+
+select Tabs.TabId
+from Tabs
+left outer join Portals on Tabs.PortalId = Portals.PortalId
+where  TabId = @TabId
+and    ( Portals.PortalId = @PortalId or Tabs.PortalId is null )
+and    IsDeleted = 0
+
+GO
+
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetProcessorCodes
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetProcessorCodes
+
+as
+
+select Processor as Description,
+       URL as Code
+from CodeProcessor
+order by Processor
+GO
+
+DROP FUNCTION IF EXISTS {databaseOwner}GetPortalTabModules
+go
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPortalTabModules
+
+@PortalId int, 
+@TabId int
+
+as
+
+select Modules.*,
+       Tabs.AuthorizedRoles, 
+       ModuleControls.ControlSrc,
+       ModuleControls.ControlType,
+       ModuleControls.ControlTitle,
+       DesktopModules.*
+from Modules
+inner join Tabs on Modules.TabId = Tabs.TabId
+inner join ModuleDefinitions on Modules.ModuleDefId = ModuleDefinitions.ModuleDefId
+inner join ModuleControls on ModuleDefinitions.ModuleDefId = ModuleControls.ModuleDefId
+inner join DesktopModules on ModuleDefinitions.DesktopModuleId = DesktopModules.DesktopModuleId
+where  (Modules.TabId = @TabId or (Modules.AllTabs = 1 and Tabs.PortalId = @PortalId))
+and    ControlKey is null
+order by ModuleOrder
+
+GO
+
+insert into HostSettings (
+  SettingName,
+  SettingValue
+) 
+values (
+  'UsersOnlineTime',
+  '20'
+)
+
+GO
+
+insert into HostSettings (
+  SettingName,
+  SettingValue
+) 
+values (
+  'DisableUsersOnline',
+  'N'
+)
+
+GO
+
+CREATE TABLE {databaseOwner}UsersOnline 
+	(
+	"UserID" "int" NOT NULL ,
+	"PortalID" "int" NOT NULL ,
+	"TabID" "int" NOT NULL ,
+	"CreationDate" "timestamp" NOT NULL ,
+	"LastActiveDate" "timestamp" NOT NULL 
+	) ON "PRIMARY" 
+	
+GO
+
+ALTER TABLE {databaseOwner}UsersOnline ADD 
+	CONSTRAINT "DF_UsersOnline_CreationDate" DEFAULT (NOW()) FOR "CreationDate",
+	CONSTRAINT "DF_UsersOnline_LastActiveDate" DEFAULT (NOW()) FOR "LastActiveDate",
+	CONSTRAINT "PK_UsersOnline" PRIMARY KEY  CLUSTERED 
+	(
+		"UserID",
+		"PortalID"
+	)  ON "PRIMARY" 
+	
+GO
+
+ALTER TABLE {databaseOwner}UsersOnline WITH NOCHECK ADD CONSTRAINT
+	FK_UsersOnline_Portals FOREIGN KEY
+	(
+	PortalId
+	) REFERENCES {databaseOwner}Portals
+	(
+	PortalID
+	) ON DELETE CASCADE
+	 NOT FOR REPLICATION
+	
+GO
+
+ALTER TABLE {databaseOwner}UsersOnline WITH NOCHECK ADD CONSTRAINT
+	FK_UsersOnline_Users FOREIGN KEY
+	(
+	UserId
+	) REFERENCES {databaseOwner}Users
+	(
+	UserID
+	) ON DELETE CASCADE
+	 NOT FOR REPLICATION
+
+GO
+
+CREATE TABLE {databaseOwner}AnonymousUsers 
+	(
+	"UserID" "char" (36) NOT NULL ,
+	"PortalID" "int" NOT NULL ,
+	"TabID" "int" NOT NULL ,
+	"CreationDate" "timestamp" NOT NULL ,
+	"LastActiveDate" "timestamp" NOT NULL 
+	) ON "PRIMARY"
+
+GO
+
+ALTER TABLE {databaseOwner}AnonymousUsers ADD 
+	CONSTRAINT "DF_AnonymousUsers_CreationDate" DEFAULT (NOW()) FOR "CreationDate",
+	CONSTRAINT "DF_AnonymousUsers_LastActiveDate" DEFAULT (NOW()) FOR "LastActiveDate",
+	CONSTRAINT "PK_AnonymousUsers" PRIMARY KEY  CLUSTERED 
+	(
+		"UserID",
+		"PortalID"
+	)  ON "PRIMARY" 
+	
+GO
+
+ALTER TABLE {databaseOwner}AnonymousUsers WITH NOCHECK ADD CONSTRAINT
+	FK_AnonymousUsers_Portals FOREIGN KEY
+	(
+	PortalId
+	) REFERENCES {databaseOwner}Portals
+	(
+	PortalID
+	) ON DELETE CASCADE
+	 NOT FOR REPLICATION
+	
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateOnlineUser
+
+@UserID 	int,
+@PortalID 	int,
+@TabID 		int,
+@LastActiveDate timestamp 
+
+as
+BEGIN
+	IF EXISTS (SELECT UserID FROM UsersOnline WHERE UserID = @UserID and PortalID = @PortalID)
+		UPDATE 
+			UsersOnline
+		SET 
+			TabID = @TabID,
+			LastActiveDate = @LastActiveDate
+		WHERE
+			UserID = @UserID
+			and 
+			PortalID = @PortalID
+	ELSE
+		INSERT INTO
+			UsersOnline
+			(UserID, PortalID, TabID, CreationDate, LastActiveDate) 
+		VALUES
+			(@UserId, @PortalID, @TabID, NOW(), @LastActiveDate)
+
+END
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateAnonymousUser
+
+@UserID 	char(36),
+@PortalID 	int,
+@TabID 		int,
+@LastActiveDate timestamp 
+
+as
+BEGIN
+	IF EXISTS (SELECT UserID FROM AnonymousUsers WHERE UserID = @UserID and PortalID = @PortalID)
+		UPDATE 
+			AnonymousUsers
+		SET 
+			TabID = @TabID,
+			LastActiveDate = @LastActiveDate
+		WHERE
+			UserID = @UserID
+			and 
+			PortalID = @PortalID
+	ELSE
+		INSERT INTO
+			AnonymousUsers
+			(UserID, PortalID, TabID, CreationDate, LastActiveDate) 
+		VALUES
+			(@UserId, @PortalID, @TabID, NOW(), @LastActiveDate)
+
+END
+
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteUsersOnline
+
+	@TimeWindow	int
+	
+as
+	-- Clean up the anonymous users table
+	DELETE from AnonymousUsers WHERE LastActiveDate < DateAdd(minute, -@TimeWindow, NOW())	
+
+	-- Clean up the users online table
+	DELETE from UsersOnline WHERE LastActiveDate < DateAdd(minute, -@TimeWindow, NOW())	
+
+GO
+
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/
+
+
+
+

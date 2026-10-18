@@ -1,0 +1,102 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+-- DNN-7629  Add DB Unique restriction to SubscriptionName
+
+;WITH Duplicate_SubscriptionTypes AS 
+(
+	SELECT MIN(SubscriptionTypeId) MinSubscriptionTypeId, SubscriptionName, COUNT(*) "Count"
+	FROM {databaseOwner}"CoreMessaging_SubscriptionTypes"
+	GROUP BY SubscriptionName 
+	HAVING count(*) > 1
+)
+
+UPDATE S1
+ SET "SubscriptionTypeId" = D.MinSubscriptionTypeId
+ FROM {databaseOwner}"CoreMessaging_Subscriptions" S1, Duplicate_SubscriptionTypes D
+WHERE "SubscriptionTypeId" IN 
+	(
+		SELECT S2."SubscriptionTypeId" 
+		FROM {databaseOwner}"CoreMessaging_SubscriptionTypes" S2
+		WHERE S2.SubscriptionName = D."SubscriptionName"
+	)
+    AND "SubscriptionTypeId" <> D.MinSubscriptionTypeId
+GO
+
+;WITH Duplicate_SubscriptionTypes AS 
+(
+	SELECT MIN(SubscriptionTypeId) MinSubscriptionTypeId, SubscriptionName, COUNT(*) "Count"
+	FROM {databaseOwner}"CoreMessaging_SubscriptionTypes"
+	GROUP BY SubscriptionName 
+	HAVING count(*) > 1
+)
+
+DELETE ST
+FROM {databaseOwner}"CoreMessaging_SubscriptionTypes" ST, Duplicate_SubscriptionTypes D
+WHERE ST.SubscriptionName = D."SubscriptionName" AND ST.SubscriptionTypeId <> D.MinSubscriptionTypeId
+GO
+
+IF  EXISTS (SELECT * FROM sys.indexes WHERE object_id = to_regclass(N'{databaseOwner}"CoreMessaging_SubscriptionTypes"') AND name = N'IX_CoreMessaging_SubscriptionTypes_SubscriptionName')
+	DROP INDEX "IX_CoreMessaging_SubscriptionTypes_SubscriptionName" ON {databaseOwner}"CoreMessaging_SubscriptionTypes"
+GO
+
+CREATE UNIQUE NONCLUSTERED INDEX "IX_CoreMessaging_SubscriptionTypes_SubscriptionName" ON {databaseOwner}"CoreMessaging_SubscriptionTypes" 
+(
+	"SubscriptionName"
+)
+GO
+
+-- END DNN-7629
+
+-- DNN-8141	Implement Moniker API for Service Framework
+
+IF to_regclass(N'{databaseOwner}"GetTabModuleSettingsByName"', N'P') IS NULL
+	EXEC('CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabModuleSettingsByName" AS BEGIN SELECT 1 END');
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetTabModuleSettingsByName
+	@PortalId INT,
+	@SettingName varchar(50)
+AS
+BEGIN
+	SELECT tms.TabModuleID, tms.SettingValue
+	FROM {databaseOwner}"TabModuleSettings" tms
+			INNER JOIN {databaseOwner}"TabModules" tm ON tms.TabModuleID = tm.TabModuleID
+			INNER JOIN {databaseOwner}"Tabs" t ON tm.TabID = t.TabID AND t.PortalID = @PortalID
+	WHERE tms.SettingName = @SettingName
+END
+GO
+
+IF to_regclass(N'{databaseOwner}"GetTabModuleIdsBySettingNameAndValue"', N'P') IS NULL
+	EXEC('CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabModuleIdsBySettingNameAndValue" AS BEGIN SELECT 1 END');
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetTabModuleIdsBySettingNameAndValue
+	@PortalId INT,
+	@SettingName varchar(50),
+	@SettingValue text
+AS
+BEGIN
+	SELECT DISTINCT tms.TabModuleID
+	FROM {databaseOwner}"TabModuleSettings" tms
+			INNER JOIN {databaseOwner}"TabModules" tm ON tms.TabModuleID = tm.TabModuleID
+			INNER JOIN {databaseOwner}"Tabs" t ON tm.TabID = t.TabID AND t.PortalID = @PortalID
+	WHERE tms.SettingName = @SettingName
+	  AND tms.SettingValue = @SettingValue
+END
+GO
+
+-- DNN-8141 END
+
+-- CONTENT-5617	Page Settings Error: 12/31/9999 11:59:59 PM' is not valid for 'SelectedDate'
+
+IF to_regclass(N'{databaseOwner}"Tabs"', N'U') IS NOT NULL
+	UPDATE {databaseOwner}"Tabs"
+	SET EndDate = NULL
+	WHERE EndDate >= '9999-12-31T00:00:00'
+GO
+
+-- CONTENT-5617 END
+

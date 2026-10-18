@@ -1,0 +1,54 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+
+/* Fix Cacheability Settings */
+/************************************************************/
+
+UPDATE {databaseOwner}"HostSettings"
+SET SettingValue='NoCache'
+WHERE SettingName IN ('AuthenticatedCacheability', 'UnauthenticatedCacheability')
+AND SettingValue='0'
+GO
+
+UPDATE {databaseOwner}"HostSettings"
+SET SettingValue='Private'
+WHERE SettingName IN ('AuthenticatedCacheability', 'UnauthenticatedCacheability')
+AND SettingValue='1'
+GO
+
+UPDATE {databaseOwner}"HostSettings"
+SET SettingValue='Public'
+WHERE SettingName IN ('AuthenticatedCacheability', 'UnauthenticatedCacheability')
+AND SettingValue='2'
+GO
+
+UPDATE {databaseOwner}"HostSettings"
+SET SettingValue='ServerAndNoCache'
+WHERE SettingName IN ('AuthenticatedCacheability', 'UnauthenticatedCacheability')
+AND SettingValue='3'
+GO
+
+UPDATE {databaseOwner}"HostSettings"
+SET SettingValue='ServerAndNoCache'
+WHERE SettingName IN ('AuthenticatedCacheability', 'UnauthenticatedCacheability')
+AND SettingValue='4'
+GO
+
+UPDATE {databaseOwner}"HostSettings"
+SET SettingValue='ServerAndPrivate'
+WHERE SettingName IN ('AuthenticatedCacheability', 'UnauthenticatedCacheability')
+AND SettingValue='5'
+GO

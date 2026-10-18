@@ -1,0 +1,1259 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/** Remove DotNetNuke Objects **/
+
+ALTER TABLE {databaseOwner}"TabModuleSettings" DROP CONSTRAINT "FK_TabModuleSettings_TabModules"
+GO
+ALTER TABLE {databaseOwner}"Roles" DROP CONSTRAINT "FK_Roles_Portals"
+GO
+ALTER TABLE {databaseOwner}"Tabs" DROP CONSTRAINT "FK_Tabs_Portals", CONSTRAINT "FK_Tabs_Tabs"
+GO
+ALTER TABLE {databaseOwner}"Profile" DROP CONSTRAINT "FK_Profile_Portals", CONSTRAINT "FK_Profile_Users"
+GO
+ALTER TABLE {databaseOwner}"SearchItemWord" DROP CONSTRAINT "FK_SearchItemWord_SearchItem", CONSTRAINT "FK_SearchItemWord_SearchWord"
+GO
+ALTER TABLE {databaseOwner}"Modules" DROP CONSTRAINT "FK_Modules_ModuleDefinitions", CONSTRAINT "FK_Modules_Portals"
+GO
+ALTER TABLE {databaseOwner}"Folders" DROP CONSTRAINT "FK_Folders_Portals"
+GO
+ALTER TABLE {databaseOwner}"Affiliates" DROP CONSTRAINT "FK_Affiliates_Vendors"
+GO
+ALTER TABLE {databaseOwner}"UserDefinedRows" DROP CONSTRAINT "FK_UserDefinedRows_Modules"
+GO
+ALTER TABLE {databaseOwner}"Classification" DROP CONSTRAINT "FK_Classification_Classification"
+GO
+ALTER TABLE {databaseOwner}"ScheduleHistory" DROP CONSTRAINT "FK_ScheduleHistory_Schedule"
+GO
+ALTER TABLE {databaseOwner}"Vendors" DROP CONSTRAINT "FK_Vendor_Portals"
+GO
+ALTER TABLE {databaseOwner}"UserDefinedFields" DROP CONSTRAINT "FK_UserDefinedFields_Modules"
+GO
+ALTER TABLE {databaseOwner}"SearchItemWordPosition" DROP CONSTRAINT "FK_SearchItemWordPosition_SearchItemWord"
+GO
+ALTER TABLE {databaseOwner}"Announcements" DROP CONSTRAINT "FK_Announcements_Modules"
+GO
+ALTER TABLE {databaseOwner}"Urls" DROP CONSTRAINT "FK_Urls_Portals"
+GO
+ALTER TABLE {databaseOwner}"PortalAlias" DROP CONSTRAINT "FK_PortalAlias_Portals"
+GO
+ALTER TABLE {databaseOwner}"UrlLog" DROP CONSTRAINT "FK_UrlLog_UrlTracking"
+GO
+ALTER TABLE {databaseOwner}"UserRoles" DROP CONSTRAINT "FK_UserRoles_Roles", CONSTRAINT "FK_UserRoles_Users"
+GO
+ALTER TABLE {databaseOwner}"ModuleSettings" DROP CONSTRAINT "FK_ModuleSettings_Modules"
+GO
+ALTER TABLE {databaseOwner}"Skins" DROP CONSTRAINT "FK_Skins_Portals"
+GO
+ALTER TABLE {databaseOwner}"SystemMessages" DROP CONSTRAINT "FK_SystemMessages_Portals"
+GO
+ALTER TABLE {databaseOwner}"ModulePermission" DROP CONSTRAINT "FK_ModulePermission_Modules", CONSTRAINT "FK_ModulePermission_Permission"
+GO
+ALTER TABLE {databaseOwner}"PortalDesktopModules" DROP CONSTRAINT "FK_PortalDesktopModules_DesktopModules", CONSTRAINT "FK_PortalDesktopModules_Portals"
+GO
+ALTER TABLE {databaseOwner}"Links" DROP CONSTRAINT "FK_Links_Modules"
+GO
+ALTER TABLE {databaseOwner}"UserPortals" DROP CONSTRAINT "FK_UserPortals_Portals", CONSTRAINT "FK_UserPortals_Users"
+GO
+ALTER TABLE {databaseOwner}"HtmlText" DROP CONSTRAINT "FK_HtmlText_Modules"
+GO
+ALTER TABLE {databaseOwner}"UsersOnline" DROP CONSTRAINT "FK_UsersOnline_Portals", CONSTRAINT "FK_UsersOnline_Users"
+GO
+ALTER TABLE {databaseOwner}"ModuleControls" DROP CONSTRAINT "FK_ModuleControls_ModuleDefinitions"
+GO
+ALTER TABLE {databaseOwner}"Discussion" DROP CONSTRAINT "FK_Discussion_Modules"
+GO
+ALTER TABLE {databaseOwner}"FolderPermission" DROP CONSTRAINT "FK_FolderPermission_Folders", CONSTRAINT "FK_FolderPermission_Permission"
+GO
+ALTER TABLE {databaseOwner}"TabPermission" DROP CONSTRAINT "FK_TabPermission_Permission", CONSTRAINT "FK_TabPermission_Tabs"
+GO
+ALTER TABLE {databaseOwner}"ModuleDefinitions" DROP CONSTRAINT "FK_ModuleDefinitions_DesktopModules"
+GO
+ALTER TABLE {databaseOwner}"Files" DROP CONSTRAINT "FK_Files_Portals"
+GO
+ALTER TABLE {databaseOwner}"UserDefinedData" DROP CONSTRAINT "FK_UserDefinedData_UserDefinedFields", CONSTRAINT "FK_UserDefinedData_UserDefinedRows"
+GO
+ALTER TABLE {databaseOwner}"UrlTracking" DROP CONSTRAINT "FK_UrlTracking_Portals"
+GO
+ALTER TABLE {databaseOwner}"TabModules" DROP CONSTRAINT "FK_TabModules_Modules", CONSTRAINT "FK_TabModules_Tabs"
+GO
+ALTER TABLE {databaseOwner}"FAQs" DROP CONSTRAINT "FK_FAQs_Modules"
+GO
+ALTER TABLE {databaseOwner}"Events" DROP CONSTRAINT "FK_Events_Modules"
+GO
+ALTER TABLE {databaseOwner}"Documents" DROP CONSTRAINT "FK_Documents_Modules"
+GO
+ALTER TABLE {databaseOwner}"VendorClassification" DROP CONSTRAINT "FK_VendorClassification_Classification", CONSTRAINT "FK_VendorClassification_Vendors"
+GO
+ALTER TABLE {databaseOwner}"SiteLog" DROP CONSTRAINT "FK_SiteLog_Portals"
+GO
+ALTER TABLE {databaseOwner}"SearchItem" DROP CONSTRAINT "FK_SearchItem_Modules"
+GO
+ALTER TABLE {databaseOwner}"Contacts" DROP CONSTRAINT "FK_Contacts_Modules"
+GO
+ALTER TABLE {databaseOwner}"Banners" DROP CONSTRAINT "FK_Banner_Vendor"
+GO
+ALTER TABLE {databaseOwner}"ScheduleItemSettings" DROP CONSTRAINT "FK_ScheduleItemSettings_Schedule"
+GO
+ALTER TABLE {databaseOwner}"AnonymousUsers" DROP CONSTRAINT "FK_AnonymousUsers_Portals"
+GO
+ALTER TABLE {databaseOwner}"Urls" DROP CONSTRAINT "PK_Urls"
+GO
+ALTER TABLE {databaseOwner}"Urls" DROP CONSTRAINT "IX_Urls"
+GO
+ALTER TABLE {databaseOwner}"Roles" DROP CONSTRAINT "PK_Roles"
+GO
+ALTER TABLE {databaseOwner}"Roles" DROP CONSTRAINT "IX_RoleName"
+GO
+ALTER TABLE {databaseOwner}"Roles" DROP CONSTRAINT "DF_Roles_ServiceFee"
+GO
+ALTER TABLE {databaseOwner}"Roles" DROP CONSTRAINT "DF_Roles_IsPublic"
+GO
+ALTER TABLE {databaseOwner}"Roles" DROP CONSTRAINT "DF_Roles_AutoAssignment"
+GO
+ALTER TABLE {databaseOwner}"Tabs" DROP CONSTRAINT "PK_Tabs"
+GO
+ALTER TABLE {databaseOwner}"Tabs" DROP CONSTRAINT "DF_Tabs_TabOrder"
+GO
+ALTER TABLE {databaseOwner}"Tabs" DROP CONSTRAINT "DF_Tabs_IsVisible"
+GO
+ALTER TABLE {databaseOwner}"Tabs" DROP CONSTRAINT "DF_Tabs_Level"
+GO
+ALTER TABLE {databaseOwner}"Tabs" DROP CONSTRAINT "DF_Tabs_DisableLink"
+GO
+ALTER TABLE {databaseOwner}"Tabs" DROP CONSTRAINT "DF_Tabs_IsDeleted"
+GO
+ALTER TABLE {databaseOwner}"Users" DROP CONSTRAINT "PK_Users"
+GO
+ALTER TABLE {databaseOwner}"Users" DROP CONSTRAINT "IX_Users"
+GO
+ALTER TABLE {databaseOwner}"Users" DROP CONSTRAINT "DF_Users_IsSuperUser"
+GO
+ALTER TABLE {databaseOwner}"SearchIndexer" DROP CONSTRAINT "PK_SearchIndexer"
+GO
+ALTER TABLE {databaseOwner}"Profile" DROP CONSTRAINT "PK_Profile"
+GO
+ALTER TABLE {databaseOwner}"SearchItemWord" DROP CONSTRAINT "PK_SearchItemWords"
+GO
+ALTER TABLE {databaseOwner}"Modules" DROP CONSTRAINT "PK_Modules"
+GO
+ALTER TABLE {databaseOwner}"Modules" DROP CONSTRAINT "DF_Modules_AllTabs"
+GO
+ALTER TABLE {databaseOwner}"Modules" DROP CONSTRAINT "DF_Modules_IsDeleted"
+GO
+ALTER TABLE {databaseOwner}"Folders" DROP CONSTRAINT "PK_Folders"
+GO
+ALTER TABLE {databaseOwner}"Affiliates" DROP CONSTRAINT "PK_Affiliates"
+GO
+ALTER TABLE {databaseOwner}"Schedule" DROP CONSTRAINT "PK_Schedule"
+GO
+ALTER TABLE {databaseOwner}"UserDefinedRows" DROP CONSTRAINT "PK_UserDefinedRows"
+GO
+ALTER TABLE {databaseOwner}"Permission" DROP CONSTRAINT "PK_Permission"
+GO
+ALTER TABLE {databaseOwner}"Classification" DROP CONSTRAINT "PK_VendorCategory"
+GO
+ALTER TABLE {databaseOwner}"Version" DROP CONSTRAINT "PK_Version"
+GO
+ALTER TABLE {databaseOwner}"Version" DROP CONSTRAINT "IX_Version"
+GO
+ALTER TABLE {databaseOwner}"ScheduleHistory" DROP CONSTRAINT "PK_ScheduleHistory"
+GO
+ALTER TABLE {databaseOwner}"TabModuleSettings" DROP CONSTRAINT "PK_TabModuleSettings"
+GO
+ALTER TABLE {databaseOwner}"FAQs" DROP CONSTRAINT "PK_FAQs"
+GO
+ALTER TABLE {databaseOwner}"SearchItemWordPosition" DROP CONSTRAINT "PK_SearchItemWordPosition"
+GO
+ALTER TABLE {databaseOwner}"Announcements" DROP CONSTRAINT "PK_Announcements"
+GO
+ALTER TABLE {databaseOwner}"Portals" DROP CONSTRAINT "PK_Portals"
+GO
+ALTER TABLE {databaseOwner}"Portals" DROP CONSTRAINT "DF_Portals_UserRegistration"
+GO
+ALTER TABLE {databaseOwner}"Portals" DROP CONSTRAINT "DF_Portals_BannerAdvertising"
+GO
+ALTER TABLE {databaseOwner}"Portals" DROP CONSTRAINT "DF_Portals_HostFee"
+GO
+ALTER TABLE {databaseOwner}"Portals" DROP CONSTRAINT "DF_Portals_HostSpace"
+GO
+ALTER TABLE {databaseOwner}"Portals" DROP CONSTRAINT "DF_Portals_GUId"
+GO
+ALTER TABLE {databaseOwner}"Portals" DROP CONSTRAINT "DF_Portals_DefaultLanguage"
+GO
+ALTER TABLE {databaseOwner}"Portals" DROP CONSTRAINT "DF_Portals_TimeZoneOffset"
+GO
+ALTER TABLE {databaseOwner}"Portals" DROP CONSTRAINT "DF_Portals_HomeDirectory"
+GO
+ALTER TABLE {databaseOwner}"PortalAlias" DROP CONSTRAINT "PK_PortalAlias"
+GO
+ALTER TABLE {databaseOwner}"PortalAlias" DROP CONSTRAINT "IX_PortalAlias"
+GO
+ALTER TABLE {databaseOwner}"UrlLog" DROP CONSTRAINT "PK_UrlLog"
+GO
+ALTER TABLE {databaseOwner}"UserRoles" DROP CONSTRAINT "PK_UserRoles"
+GO
+ALTER TABLE {databaseOwner}"ModuleSettings" DROP CONSTRAINT "PK_ModuleSettings"
+GO
+ALTER TABLE {databaseOwner}"Skins" DROP CONSTRAINT "PK_Skins"
+GO
+ALTER TABLE {databaseOwner}"SystemMessages" DROP CONSTRAINT "PK_SystemMessages"
+GO
+ALTER TABLE {databaseOwner}"SystemMessages" DROP CONSTRAINT "IX_SystemMessages"
+GO
+ALTER TABLE {databaseOwner}"UsersOnline" DROP CONSTRAINT "PK_UsersOnline"
+GO
+ALTER TABLE {databaseOwner}"UsersOnline" DROP CONSTRAINT "DF_UsersOnline_CreationDate"
+GO
+ALTER TABLE {databaseOwner}"UsersOnline" DROP CONSTRAINT "DF_UsersOnline_LastActiveDate"
+GO
+ALTER TABLE {databaseOwner}"ModulePermission" DROP CONSTRAINT "PK_ModulePermission"
+GO
+ALTER TABLE {databaseOwner}"PortalDesktopModules" DROP CONSTRAINT "PK_PortalDesktopModules"
+GO
+ALTER TABLE {databaseOwner}"PortalDesktopModules" DROP CONSTRAINT "IX_PortalDesktopModules"
+GO
+ALTER TABLE {databaseOwner}"Links" DROP CONSTRAINT "PK_Links"
+GO
+ALTER TABLE {databaseOwner}"UserPortals" DROP CONSTRAINT "PK_UserPortals"
+GO
+ALTER TABLE {databaseOwner}"UserPortals" DROP CONSTRAINT "DF_UserPortals_CreatedDate"
+GO
+ALTER TABLE {databaseOwner}"Lists" DROP CONSTRAINT "PK_Lists"
+GO
+ALTER TABLE {databaseOwner}"Lists" DROP CONSTRAINT "DF_Lists_ParentID"
+GO
+ALTER TABLE {databaseOwner}"Lists" DROP CONSTRAINT "DF_Lists_Level"
+GO
+ALTER TABLE {databaseOwner}"Lists" DROP CONSTRAINT "DF_Lists_SortOrder"
+GO
+ALTER TABLE {databaseOwner}"Lists" DROP CONSTRAINT "DF_Lists_DefinitionID"
+GO
+ALTER TABLE {databaseOwner}"HtmlText" DROP CONSTRAINT "PK_HtmlText"
+GO
+ALTER TABLE {databaseOwner}"UserDefinedFields" DROP CONSTRAINT "PK_UserDefinedTable"
+GO
+ALTER TABLE {databaseOwner}"UserDefinedFields" DROP CONSTRAINT "DF_UserDefinedFields_FieldOrder"
+GO
+ALTER TABLE {databaseOwner}"ModuleControls" DROP CONSTRAINT "PK_ModuleControls"
+GO
+ALTER TABLE {databaseOwner}"ModuleControls" DROP CONSTRAINT "IX_ModuleControls"
+GO
+ALTER TABLE {databaseOwner}"Discussion" DROP CONSTRAINT "PK_Discussion"
+GO
+ALTER TABLE {databaseOwner}"FolderPermission" DROP CONSTRAINT "PK_FolderPermission"
+GO
+ALTER TABLE {databaseOwner}"TabPermission" DROP CONSTRAINT "PK_TabPermission"
+GO
+ALTER TABLE {databaseOwner}"ModuleDefinitions" DROP CONSTRAINT "PK_ModuleDefinitions"
+GO
+ALTER TABLE {databaseOwner}"ModuleDefinitions" DROP CONSTRAINT "IX_ModuleDefinitions"
+GO
+ALTER TABLE {databaseOwner}"ModuleDefinitions" DROP CONSTRAINT "DF_ModuleDefinitions_DefaultCacheTime"
+GO
+ALTER TABLE {databaseOwner}"DesktopModules" DROP CONSTRAINT "PK_DesktopModules"
+GO
+ALTER TABLE {databaseOwner}"DesktopModules" DROP CONSTRAINT "IX_DesktopModules_ModuleName"
+GO
+ALTER TABLE {databaseOwner}"DesktopModules" DROP CONSTRAINT "DF_DesktopModules_SupportedFeatures"
+GO
+ALTER TABLE {databaseOwner}"Files" DROP CONSTRAINT "PK_File"
+GO
+ALTER TABLE {databaseOwner}"UserDefinedData" DROP CONSTRAINT "PK_UserDefinedData"
+GO
+ALTER TABLE {databaseOwner}"HostSettings" DROP CONSTRAINT "PK_HostSettings"
+GO
+ALTER TABLE {databaseOwner}"HostSettings" DROP CONSTRAINT "DF_HostSettings_Secure"
+GO
+ALTER TABLE {databaseOwner}"Vendors" DROP CONSTRAINT "PK_Vendor"
+GO
+ALTER TABLE {databaseOwner}"Vendors" DROP CONSTRAINT "IX_Vendors"
+GO
+ALTER TABLE {databaseOwner}"Vendors" DROP CONSTRAINT "DF_Vendors_ClickThroughs"
+GO
+ALTER TABLE {databaseOwner}"Vendors" DROP CONSTRAINT "DF_Vendors_Views"
+GO
+ALTER TABLE {databaseOwner}"Vendors" DROP CONSTRAINT "DF_Vendors_Authorized"
+GO
+ALTER TABLE {databaseOwner}"SearchCommonWords" DROP CONSTRAINT "PK_SearchCommonWords"
+GO
+ALTER TABLE {databaseOwner}"UrlTracking" DROP CONSTRAINT "PK_UrlTracking"
+GO
+ALTER TABLE {databaseOwner}"UrlTracking" DROP CONSTRAINT "IX_UrlTracking"
+GO
+ALTER TABLE {databaseOwner}"UrlTracking" DROP CONSTRAINT "DF_UrlTracking_TrackClicks"
+GO
+ALTER TABLE {databaseOwner}"UrlTracking" DROP CONSTRAINT "DF_UrlTracking_NewWindow"
+GO
+ALTER TABLE {databaseOwner}"TabModules" DROP CONSTRAINT "PK_TabModules"
+GO
+ALTER TABLE {databaseOwner}"TabModules" DROP CONSTRAINT "IX_TabModules"
+GO
+ALTER TABLE {databaseOwner}"TabModules" DROP CONSTRAINT "DF_TabModules_DisplayTitle"
+GO
+ALTER TABLE {databaseOwner}"TabModules" DROP CONSTRAINT "DF_TabModules_DisplayPrint"
+GO
+ALTER TABLE {databaseOwner}"TabModules" DROP CONSTRAINT "DF_TabModules_DisplaySyndicate"
+GO
+ALTER TABLE {databaseOwner}"Events" DROP CONSTRAINT "PK_Events"
+GO
+ALTER TABLE {databaseOwner}"Documents" DROP CONSTRAINT "PK_Documents"
+GO
+ALTER TABLE {databaseOwner}"SearchWord" DROP CONSTRAINT "PK_SearchWord"
+GO
+ALTER TABLE {databaseOwner}"VendorClassification" DROP CONSTRAINT "PK_VendorClassification"
+GO
+ALTER TABLE {databaseOwner}"VendorClassification" DROP CONSTRAINT "IX_VendorClassification"
+GO
+ALTER TABLE {databaseOwner}"SiteLog" DROP CONSTRAINT "PK_SiteLog"
+GO
+ALTER TABLE {databaseOwner}"SearchItem" DROP CONSTRAINT "PK_SearchItem"
+GO
+ALTER TABLE {databaseOwner}"Contacts" DROP CONSTRAINT "PK_Contacts"
+GO
+ALTER TABLE {databaseOwner}"Banners" DROP CONSTRAINT "PK_Banner"
+GO
+ALTER TABLE {databaseOwner}"Banners" DROP CONSTRAINT "DF_Banners_Views"
+GO
+ALTER TABLE {databaseOwner}"Banners" DROP CONSTRAINT "DF_Banners_ClickThroughs"
+GO
+ALTER TABLE {databaseOwner}"Banners" DROP CONSTRAINT "DF_Banners_Criteria"
+GO
+ALTER TABLE {databaseOwner}"Banners" DROP CONSTRAINT "DF_Banners_Width"
+GO
+ALTER TABLE {databaseOwner}"Banners" DROP CONSTRAINT "DF_Banners_Height"
+GO
+ALTER TABLE {databaseOwner}"ScheduleItemSettings" DROP CONSTRAINT "PK_ScheduleItemSettings"
+GO
+ALTER TABLE {databaseOwner}"AnonymousUsers" DROP CONSTRAINT "PK_AnonymousUsers"
+GO
+ALTER TABLE {databaseOwner}"AnonymousUsers" DROP CONSTRAINT "DF_AnonymousUsers_CreationDate"
+GO
+ALTER TABLE {databaseOwner}"AnonymousUsers" DROP CONSTRAINT "DF_AnonymousUsers_LastActiveDate"
+GO
+ALTER TABLE {databaseOwner}"ApiTokenKeys" DROP CONSTRAINT "FK_ApiTokenKeys_ApiTokens"
+GO
+DROP INDEX {databaseOwner}"Announcements"."IX_Announcements"
+GO
+DROP INDEX {databaseOwner}"Banners"."IX_Banners_1"
+GO
+DROP INDEX {databaseOwner}"Banners"."IX_Banners"
+GO
+DROP INDEX {databaseOwner}"Classification"."IX_Classification"
+GO
+DROP INDEX {databaseOwner}"Contacts"."IX_Contacts"
+GO
+DROP INDEX {databaseOwner}"DesktopModules"."IX_DesktopModules_FriendlyName"
+GO
+DROP INDEX {databaseOwner}"Discussion"."IX_Discussion"
+GO
+DROP INDEX {databaseOwner}"Documents"."IX_Documents"
+GO
+DROP INDEX {databaseOwner}"Events"."IX_Events"
+GO
+DROP INDEX {databaseOwner}"FAQs"."IX_FAQs"
+GO
+DROP INDEX {databaseOwner}"Files"."IX_Files"
+GO
+DROP INDEX {databaseOwner}"Links"."IX_Links"
+GO
+DROP INDEX {databaseOwner}"ModuleDefinitions"."IX_ModuleDefinitions_1"
+GO
+DROP INDEX {databaseOwner}"Modules"."IX_Modules"
+GO
+DROP INDEX {databaseOwner}"Profile"."IX_Profile"
+GO
+DROP INDEX {databaseOwner}"Roles"."IX_Roles"
+GO
+DROP INDEX {databaseOwner}"SearchItem"."IX_SearchItem"
+GO
+DROP INDEX {databaseOwner}"SiteLog"."IX_SiteLog"
+GO
+DROP INDEX {databaseOwner}"Tabs"."IX_Tabs_1"
+GO
+DROP INDEX {databaseOwner}"Tabs"."IX_Tabs_2"
+GO
+DROP INDEX {databaseOwner}"UserDefinedData"."IX_UserDefinedData"
+GO
+DROP INDEX {databaseOwner}"UserDefinedData"."IX_UserDefinedData_1"
+GO
+DROP INDEX {databaseOwner}"UserDefinedFields"."IX_UserDefinedFields"
+GO
+DROP INDEX {databaseOwner}"UserDefinedRows"."IX_UserDefinedRows"
+GO
+DROP INDEX {databaseOwner}"UserPortals"."IX_UserPortals_1"
+GO
+DROP INDEX {databaseOwner}"UserPortals"."IX_UserPortals"
+GO
+DROP INDEX {databaseOwner}"UserRoles"."IX_UserRoles_1"
+GO
+DROP INDEX {databaseOwner}"UserRoles"."IX_UserRoles"
+GO
+DROP INDEX {databaseOwner}"VendorClassification"."IX_VendorClassification_1"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalPermission"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"SavePortalPermission"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeletePortalPermission"
+GO
+DROP TABLE {databaseOwner}"PortalPermission"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetCurrencies"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetPortals"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetUserDefinedRows"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetBanner"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalTabModules"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetFolderPermissionsByFolderPath"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSearchItems"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSearchResultModules"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetFAQ"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalByPortalAliasID"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddUrlTracking"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetModuleDefinitionByName"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteUsersOnline"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetUserDefinedFields"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetRole"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteModule"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateDesktopModule"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddTabModule"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetAllModules"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteList"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetTabModuleOrder"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteTab"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateRole"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteListEntryByID"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddModuleDefinition"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetListEntries"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSiteLog9"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetHostSetting"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddTab"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteBanner"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateModule"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddDesktopModule"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateUserDefinedFieldOrder"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateTabOrder"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeletePortalInfo"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateVendor"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateUrlTracking"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateUser"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetModuleDefinitions"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetThreadMessages"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateModuleOrder"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteUserDefinedField"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetUserByUsername"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateOnlineUser"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdatePortalSetup"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"IsUserInRole"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateUserDefinedField"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddVendor"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateBannerClickThrough"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetDesktopModule"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteDesktopModule"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetUrlTracking"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetUserDefinedField"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetTab"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetDesktopModuleByFriendlyName"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteModuleDefinition"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetDesktopModules"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateListSortOrder"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetAllTabs"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateTab"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetRoleByName"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetTabByName"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddHostSetting"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetDefaultLanguageByModule"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddListEntry"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddBanner"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddPortalInfo"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalByTab"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetRoles"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddUser"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"VerifyPortal"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetModuleDefinition"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetServices"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetEvent"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSearchSettings"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetRolesByUser"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateUrlTrackingStats"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteVendor"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetUser"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetUsers"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateAnonymousUser"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddUserDefinedField"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetUserRole"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteTabModule"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateBanner"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetModules"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"VerifyPortalTab"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetTabs"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetLinks"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetAnnouncement"
+GO
+DROP TABLE {databaseOwner}"UserPortals"
+GO
+DROP TABLE {databaseOwner}"UsersOnline"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetHostSettings"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSiteLog2"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetDocuments"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetModuleControlsByKey"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetDocument"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetUserRolesByUsername"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSuperUsers"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdatePortalInfo"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateBannerViews"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetModulePermissionsByPortal"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSearchResults"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteUser"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetTabPermissionsByPortal"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalDesktopModules"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddModule"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetModule"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetTabsByParentId"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetContact"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetLink"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteRole"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetTabPermissionsByTabID"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetVendorClassifications"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetModulePermissionsByModuleID"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetVendors"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalRoles"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetTopLevelMessages"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddRole"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateListEntry"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateHostSetting"
+GO
+DROP TABLE {databaseOwner}"HostSettings"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetAllTabsModules"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetModuleByDefinition"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"FindBanners"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetUrlLog"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetBanners"
+GO
+DROP TABLE {databaseOwner}"Banners"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetMessage"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetTabPanes"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetUserDefinedRow"
+GO
+DROP TABLE {databaseOwner}"UserDefinedFields"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateModuleDefinition"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetAffiliate"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSearchModules"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetVendor"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateTabModule"
+GO
+DROP TABLE {databaseOwner}"TabModules"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetModulePermission"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetAnnouncements"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetList"
+GO
+DROP TABLE {databaseOwner}"Lists"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetFolderPermission"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetPermissionsByModuleID"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSiteLog3"
+GO
+DROP TABLE {databaseOwner}"Users"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSchedule"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetPortal"
+GO
+DROP TABLE {databaseOwner}"Roles"
+GO
+DROP TABLE {databaseOwner}"AnonymousUsers"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetDesktopModulesByPortal"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetDesktopModuleByModuleName"
+GO
+DROP TABLE {databaseOwner}"DesktopModules"
+GO
+DROP TABLE {databaseOwner}"Modules"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteUrlTracking"
+GO
+DROP TABLE {databaseOwner}"UrlTracking"
+GO
+DROP TABLE {databaseOwner}"ModuleDefinitions"
+GO
+DROP TABLE {databaseOwner}"Tabs"
+GO
+DROP TABLE {databaseOwner}"Portals"
+GO
+DROP TABLE {databaseOwner}"Vendors"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddModuleControl"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteModulePermission"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetHtmlText"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdatePortalAlias"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSearchCommonWordsByLocale"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddSearchWord"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddSearchItemWord"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddFAQ"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSystemMessage"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteVendorClassifications"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddSearchItemWordPosition"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteSearchItemWordPosition"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteDocument"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalSpaceUsed"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateUserRole"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateDatabaseVersion"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddScheduleHistory"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddFile"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteSiteLog"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSiteLog6"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSiteLog7"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetUserDefinedData"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteFolder"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddProfile"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteUserDefinedRow"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddVendorClassification"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateDocument"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddHtmlText"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddSkin"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetUrls"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetPermissionsByTabID"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteFile"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"ListSearchItemWord"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddPermission"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateFolderPermission"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateFAQ"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetModuleControl"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetEvents"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateHtmlText"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetModuleControlByKeyAndSrc"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdatePermission"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetFolders"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateSearchItem"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetUrl"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteSearchItemWords"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeletePortalDesktopModules"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalAliasByPortalID"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetScheduleByEvent"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateMessage"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateFile"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetPermissionByCodeAndKey"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteSystemMessage"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetMessageByParentId"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateModulePermission"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetProfile"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteLink"
+GO
+DROP TABLE {databaseOwner}"HtmlText"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalByAlias"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetAffiliates"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateScheduleHistory"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteTabPermissionsByTabID"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddModulePermission"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetModuleControls"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteSearchItemWord"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateTabModuleSetting"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteFolderPermissionsByFolderPath"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddEvent"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeletePortalAlias"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetEventsByDate"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddContact"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddLink"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddPortalDesktopModule"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateModuleSetting"
+GO
+DROP TABLE {databaseOwner}"Classification"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSearchItem"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteAffiliate"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateUserDefinedData"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSearchCommonWordByID"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateAnnouncement"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetScheduleItemSettings"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddUrl"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateProfile"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetModuleSetting"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSiteLog12"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateAffiliate"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteAnnouncement"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddPortalAlias"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetPermissionsByFolderPath"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetScheduleHistory"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteFolderPermission"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddSearchItem"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetPermission"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"PurgeScheduleHistory"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteEvent"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSearchItemWordPosition"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddTabPermission"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetModuleSettings"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateModuleControl"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateSystemMessage"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSystemMessages"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetScheduleByTypeFullName"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetFileById"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteSearchWord"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteSkin"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddUrlLog"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSearchItemWordPositionBySearchItemWord"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteFiles"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteModuleControl"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteSearchItems"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSiteLog4"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddAnnouncement"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetFiles"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateSearchWord"
+GO
+DROP TABLE {databaseOwner}"ScheduleItemSettings"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetAllProfiles"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"ListSearchItem"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateLink"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateFolder"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddAffiliate"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddUserDefinedData"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSiteLog8"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSearchWords"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateContact"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteSearchItem"
+GO
+DROP TABLE {databaseOwner}"Announcements"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateSearchItemWord"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteFAQ"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetScheduleByScheduleID"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteUrl"
+GO
+DROP TABLE {databaseOwner}"Urls"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSearchItemWordBySearchItem"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"FindDatabaseVersion"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetTabModuleSettings"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddSchedule"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddTabModuleSetting"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateSearchItemWordPosition"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteMessage"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSiteLog5"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetTables"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetTabModuleSetting"
+GO
+DROP TABLE {databaseOwner}"TabModuleSettings"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetDatabaseVersion"
+GO
+DROP TABLE {databaseOwner}"Version"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddUserRole"
+GO
+DROP TABLE {databaseOwner}"Profile"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetFile"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSearchItemWordBySearchWord"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddSystemMessage"
+GO
+DROP TABLE {databaseOwner}"SystemMessages"
+GO
+DROP TABLE {databaseOwner}"Links"
+GO
+DROP TABLE {databaseOwner}"VendorClassification"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateTabPermission"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteSearchCommonWord"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateSearchCommonWord"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetTabPermission"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteModulePermissionsByModuleID"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeletePermission"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddSiteLog"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddDocument"
+GO
+DROP TABLE {databaseOwner}"Documents"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSearchWordByID"
+GO
+DROP TABLE {databaseOwner}"SearchWord"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetFAQs"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetContacts"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateEvent"
+GO
+DROP TABLE {databaseOwner}"Events"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddUserDefinedRow"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSiteLog1"
+GO
+DROP TABLE {databaseOwner}"SiteLog"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateSchedule"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdateAffiliateStats"
+GO
+DROP TABLE {databaseOwner}"Affiliates"
+GO
+DROP TABLE {databaseOwner}"ModuleControls"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteSchedule"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalAliasByPortalAliasID"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddFolder"
+GO
+DROP TABLE {databaseOwner}"Folders"
+GO
+DROP TABLE {databaseOwner}"Permission"
+GO
+DROP TABLE {databaseOwner}"ModulePermission"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddSearchCommonWord"
+GO
+DROP TABLE {databaseOwner}"SearchCommonWords"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddMessage"
+GO
+DROP TABLE {databaseOwner}"Discussion"
+GO
+DROP TABLE {databaseOwner}"Files"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetScheduleNextTask"
+GO
+DROP TABLE {databaseOwner}"ScheduleHistory"
+GO
+DROP TABLE {databaseOwner}"UserDefinedRows"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteContact"
+GO
+DROP TABLE {databaseOwner}"Contacts"
+GO
+DROP TABLE {databaseOwner}"Schedule"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddModuleSetting"
+GO
+DROP TABLE {databaseOwner}"ModuleSettings"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalAlias"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteTabPermission"
+GO
+DROP TABLE {databaseOwner}"TabPermission"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"ListSearchItemWordPosition"
+GO
+DROP TABLE {databaseOwner}"SearchItemWordPosition"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSearchIndexers"
+GO
+DROP TABLE {databaseOwner}"SearchIndexer"
+GO
+DROP TABLE {databaseOwner}"UrlLog"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"AddFolderPermission"
+GO
+DROP TABLE {databaseOwner}"PortalDesktopModules"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteUserDefinedData"
+GO
+DROP TABLE {databaseOwner}"UserDefinedData"
+GO
+DROP TABLE {databaseOwner}"FolderPermission"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSkin"
+GO
+DROP TABLE {databaseOwner}"Skins"
+GO
+DROP TABLE {databaseOwner}"SearchItem"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"DeleteUserRole"
+GO
+DROP TABLE {databaseOwner}"UserRoles"
+GO
+DROP TABLE {databaseOwner}"FAQs"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetSearchItemWord"
+GO
+DROP TABLE {databaseOwner}"SearchItemWord"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"SearchDeletedItems_Add"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"SearchDeletedItems_Select"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"SearchDeletedItems_DeleteProcessed"
+GO
+DROP TABLE {databaseOwner}"SearchDeletedItems"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UpdatePortalAliasOnInstall"
+GO
+DROP TABLE {databaseOwner}"PortalAlias"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UserAgreedToTerms"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"ResetTermsAgreement"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"UserRequestsRemoval"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"SetCorePackageVersions"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"GetPortalSettingsBySetting"
+GO
+DROP FUNCTION IF EXISTS {databaseOwner}"SetAllPortalTabsSecure"
+GO
+DROP TABLE {databaseOwner}"ApiTokens"
+GO
+DROP TABLE {databaseOwner}"ApiTokenKeys"
+GO
+
+/** Remove AspNet Data **/
+
+/** Delete Profile **/
+DELETE	dbo.aspnet_Profile
+FROM	dbo.aspnet_Applications 
+		INNER JOIN dbo.aspnet_Users ON dbo.aspnet_Applications.ApplicationId = dbo.aspnet_Users.ApplicationId 
+		INNER JOIN dbo.aspnet_Profile ON dbo.aspnet_Users.UserId = dbo.aspnet_Profile.UserId
+WHERE   (dbo.aspnet_Applications.ApplicationName LIKE N'%')
+GO
+
+/** Delete Membership **/
+DELETE	dbo.aspnet_Membership
+FROM    dbo.aspnet_Applications 
+		INNER JOIN dbo.aspnet_Membership ON dbo.aspnet_Applications.ApplicationId = dbo.aspnet_Membership.ApplicationId
+WHERE     (dbo.aspnet_Applications.ApplicationName LIKE N'%')
+GO
+
+/** Delete UsersInRoles **/
+DELETE	dbo.aspnet_UsersInRoles
+FROM    dbo.aspnet_Applications 
+		INNER JOIN dbo.aspnet_Users ON dbo.aspnet_Applications.ApplicationId = dbo.aspnet_Users.ApplicationId 
+		INNER JOIN dbo.aspnet_UsersInRoles ON dbo.aspnet_Users.UserId = dbo.aspnet_UsersInRoles.UserId
+WHERE   (dbo.aspnet_Applications.ApplicationName LIKE N'%')
+GO
+
+/** Delete Users **/
+DELETE	dbo.aspnet_Users
+FROM    dbo.aspnet_Applications 
+		INNER JOIN dbo.aspnet_Users ON dbo.aspnet_Applications.ApplicationId = dbo.aspnet_Users.ApplicationId
+WHERE   (dbo.aspnet_Applications.ApplicationName LIKE N'%')
+GO
+
+/** Delete Roles **/
+DELETE	dbo.aspnet_Roles
+FROM    dbo.aspnet_Applications 
+		INNER JOIN dbo.aspnet_Roles ON dbo.aspnet_Applications.ApplicationId = dbo.aspnet_Roles.ApplicationId
+WHERE   (dbo.aspnet_Applications.ApplicationName LIKE N'%')
+GO
+
+/** Delete Applications **/
+DELETE	dbo.aspnet_Applications
+WHERE   (ApplicationName LIKE N'%')
+GO
+
+/*************************************/
+/***** DNN-8014: login cookies   *****/
+/*************************************/
+
+IF to_regclass(N'{databaseOwner}"AuthCookies_Add"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"AuthCookies_Add"
+GO
+
+IF to_regclass(N'{databaseOwner}"AuthCookies_Find"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"AuthCookies_Find"
+GO
+
+IF to_regclass(N'{databaseOwner}"AuthCookies_DeleteByValue"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"AuthCookies_DeleteByValue"
+GO
+
+IF to_regclass(N'{databaseOwner}"AuthCookies_DeleteOld"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"AuthCookies_DeleteOld"
+GO
+
+IF to_regclass(N'{databaseOwner}"AuthCookies"', N'U') IS NULL
+	DROP TABLE {databaseOwner}"AuthCookies"
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

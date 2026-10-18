@@ -1,0 +1,25 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/***** DNN-6221: update API path to new format.  *****/
+UPDATE {databaseOwner}"CoreMessaging_NotificationTypeActions"
+    SET APICall = 'API/SocialGroups/ModerationService/ApproveGroup'
+    WHERE APICall = 'DesktopModules/SocialGroups/API/ModerationService/ApproveGroup'
+GO
+
+UPDATE {databaseOwner}"CoreMessaging_NotificationTypeActions"
+    SET APICall = 'API/SocialGroups/ModerationService/RejectGroup'
+    WHERE APICall = 'DesktopModules/SocialGroups/API/ModerationService/RejectGroup'
+GO
+
+UPDATE {databaseOwner}"CoreMessaging_NotificationTypeActions"
+    SET APICall = 'API/SocialGroups/ModerationService/ApproveMember'
+    WHERE APICall = 'DesktopModules/SocialGroups/API/ModerationService/ApproveMember'
+GO
+
+UPDATE {databaseOwner}"CoreMessaging_NotificationTypeActions"
+    SET APICall = 'API/SocialGroups/ModerationService/RejectMember'
+    WHERE APICall = 'DesktopModules/SocialGroups/API/ModerationService/RejectMember'
+GO

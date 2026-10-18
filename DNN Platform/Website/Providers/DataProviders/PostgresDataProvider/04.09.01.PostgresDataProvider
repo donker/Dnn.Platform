@@ -1,0 +1,329 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* Update GetUserRoles Procedure */
+/*********************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetUserRoles"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetUserRoles
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetUserRoles  
+@PortalId  int,
+@UserId    int
+
+AS
+
+SELECT     
+    R.*,
+    UR.UserRoleID, 
+    U.UserID, 
+    U.DisplayName, 
+    U.Email, 
+    UR.EffectiveDate, 
+    UR.ExpiryDate, 
+    UR.IsTrialUsed
+FROM {databaseOwner}UserRoles UR
+    INNER JOIN {databaseOwner}Users U ON UR.UserID = U.UserID 
+    INNER JOIN {databaseOwner}Roles R ON UR.RoleID = R.RoleID 
+WHERE
+    U.UserID = @UserId AND R.PortalID = @PortalId 
+    
+GO
+
+/* Disable File Sync Scheduled Task */
+/************************************/
+
+DECLARE @FileSyncEnabled boolean
+
+SET @FileSyncEnabled = (SELECT Enabled FROM {databaseOwner}Schedule WHERE TypeFullName = 'DotNetNuke.Services.FileSystem.SynchronizeFileSystem, DOTNETNUKE')
+
+IF @FileSyncEnabled = 1
+	BEGIN
+		UPDATE {databaseOwner}Schedule
+			SET Enabled = 0
+		WHERE TypeFullName = 'DotNetNuke.Services.FileSystem.SynchronizeFileSystem, DOTNETNUKE'	
+		UPDATE {databaseOwner}HostSettings
+			SET SettingValue = 'Y'
+		WHERE SettingName = 'EnableFileAutoSync'	
+	END
+GO
+
+/* Add Name Column to Version */
+/******************************/
+
+ALTER TABLE {databaseOwner}Version 
+	ADD "Name" varchar(50) NULL
+GO
+	
+/* Update UpdateDatabaseVersion Procedure */
+/******************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateDatabaseVersionAndName"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateDatabaseVersionAndName
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateDatabaseVersionAndName 
+
+	@Major  int,
+	@Minor  int,
+	@Build  int,
+	@Name	varchar(50)
+
+AS
+
+	INSERT INTO {databaseOwner}Version (
+		Major,
+		Minor,
+		Build,
+		"Name",
+		CreatedDate
+	)
+		VALUES (
+			@Major,
+			@Minor,
+			@Build,
+			@Name,
+			NOW()
+		)
+
+GO
+
+/* Add Servers Table */
+/*********************/
+
+IF NOT EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"Servers"') AND 0 = 1)
+	BEGIN
+		CREATE TABLE {databaseOwner}"Servers"
+		(
+			"ServerID"			"int" IDENTITY(1,1) NOT NULL,
+			"ServerName"		"nvarchar"(50) NOT NULL,
+			"CreatedDate"		"timestamp" NOT NULL,
+			"LastActivityDate"	"timestamp" NOT NULL,
+			CONSTRAINT "PK_Servers" PRIMARY KEY CLUSTERED ( "ServerID" ASC )
+		)
+	END
+GO
+
+/* Add UpdateServer Procedure */
+/******************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateServer"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateServer
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateServer 
+    @ServerName			varchar(50),
+    @CreatedDate		timestamp,
+    @LastActivityDate	timestamp 
+AS
+
+	DECLARE @ServerID int
+	SET @ServerID = (SELECT ServerID FROM {databaseOwner}Servers WHERE ServerName = @ServerName)
+
+	IF @ServerID IS NULL
+		BEGIN
+			-- Insert
+			INSERT INTO {databaseOwner}Servers (
+				ServerName,
+				CreatedDate,
+				LastActivityDate
+			)
+			VALUES (
+				@ServerName,
+				@CreatedDate,
+				@LastActivityDate
+			)
+		END
+	ELSE
+		BEGIN
+			-- Update
+			UPDATE {databaseOwner}Servers 
+				SET LastActivityDate = @LastActivityDate	
+				WHERE  ServerName = @ServerName
+		END
+GO
+
+/*  Add GetServerErrors  */
+/*************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"Dashboard_GetServerErrors"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"Dashboard_GetServerErrors"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Dashboard_GetServerErrors"
+AS
+	SELECT
+		(SELECT COUNT(*) FROM {databaseOwner}"EventLog" WHERE LogTypeKey Like '%EXCEPTION' AND LogCreateDate > DateAdd(day, -1, NOW())) As ErrorsDay,
+		(SELECT COUNT(*) FROM {databaseOwner}"EventLog" WHERE LogTypeKey Like '%EXCEPTION' AND LogCreateDate > DateAdd(week, -1, NOW())) As ErrorsWeek,
+		(SELECT COUNT(*) FROM {databaseOwner}"EventLog" WHERE LogTypeKey Like '%EXCEPTION' AND LogCreateDate > DateAdd(month, -1, NOW())) As ErrorsMonth,
+		(SELECT COUNT(*) FROM {databaseOwner}"EventLog" WHERE LogTypeKey Like '%EXCEPTION' AND LogCreateDate > DateAdd(year, -1, NOW())) As ErrorsYear
+
+GO
+
+/*  Add GetInstalledModules  */
+/*****************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"Dashboard_GetInstalledModules"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"Dashboard_GetInstalledModules"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Dashboard_GetInstalledModules"
+AS
+	SELECT		
+		DesktopModuleID, 
+		ModuleName,
+		Version,
+		(SELECT     COUNT(*) AS Instances
+			FROM          {databaseOwner}DesktopModules 
+				INNER JOIN {databaseOwner}ModuleDefinitions ON {databaseOwner}DesktopModules.DesktopModuleID = {databaseOwner}ModuleDefinitions.DesktopModuleID 
+				INNER JOIN {databaseOwner}Modules ON {databaseOwner}ModuleDefinitions.ModuleDefID = {databaseOwner}Modules.ModuleDefID
+			WHERE      ({databaseOwner}DesktopModules.DesktopModuleID = DM.DesktopModuleID)) AS Instances
+	FROM {databaseOwner}DesktopModules AS DM
+	WHERE (IsAdmin = 0)
+	ORDER BY ModuleName
+
+GO
+		
+/*  Add GetDbInfo  */
+/*******************/
+		
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"Dashboard_GetDbInfo"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"Dashboard_GetDbInfo"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Dashboard_GetDbInfo"
+AS
+	
+	SELECT
+		ServerProperty('ProductVersion') AS ProductVersion, 
+		ServerProperty('ProductLevel') AS ServicePack, 
+		ServerProperty('Edition') AS ProductEdition, 
+		@@VERSION AS SoftwarePlatform		
+
+GO
+
+/*  Add GetDbFileInfo  */
+/***********************/
+		
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"Dashboard_GetDbFileInfo"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"Dashboard_GetDbFileInfo"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Dashboard_GetDbFileInfo"
+AS
+	
+	SELECT 
+		CASE LOWER(RIGHT(filename,3))
+			WHEN 'mdf' THEN 'DATA'
+			WHEN 'ldf' THEN 'LOG'
+			ELSE 'UNKNOWN'
+		END as FileType,
+		Name,
+		size*8 as Size,
+        filename
+	FROM sysfiles
+
+GO
+
+/*  Add GetDbBackups  */
+/**********************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"Dashboard_GetDbBackups"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"Dashboard_GetDbBackups"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Dashboard_GetDbBackups"
+AS
+	
+	SELECT /* TOP 20 -> add LIMIT */     
+		name, 
+		backup_start_date as StartDate, 
+		backup_finish_date as FinishDate, 
+		backup_size as size, 
+		database_name, 
+		CASE type
+			WHEN 'D' THEN 'Database'
+			WHEN 'I' THEN 'Differential database'
+			WHEN 'L' THEN 'Log'
+			WHEN 'F' THEN 'File or filegroup'
+			WHEN 'G' THEN 'Differential file'
+			WHEN 'P' THEN 'Partial'
+			WHEN 'Q' THEN 'Differential partial'
+		END as BackupType
+	FROM         
+		msdb..backupset
+	WHERE
+		database_name = DB_NAME() 
+	ORDER BY backup_start_date DESC
+
+GO
+
+/*  Add DashboardControls Table  */
+/*********************************/
+
+if not exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"Dashboard_Controls"') and 0 = 1)
+	BEGIN
+		CREATE TABLE {databaseOwner}"Dashboard_Controls"(
+			"DashboardControlID" "int" IDENTITY(1,1) NOT NULL,
+			"DashboardControlKey" "nvarchar"(50) NOT NULL,
+			"IsEnabled" "boolean" NOT NULL,
+			"DashboardControlSrc" "nvarchar"(250) NOT NULL,
+			"DashboardControlLocalResources" "nvarchar"(250) NOT NULL,
+			"ControllerClass" "nvarchar"(250) NULL,
+			"ViewOrder" "int" NOT NULL CONSTRAINT "DF_Dashboard_Controls_ViewOrder"  DEFAULT ((0)),
+		 CONSTRAINT "PK_Dashboard" PRIMARY KEY CLUSTERED ( "DashboardControlID" ASC )
+		)
+	END
+
+GO
+
+/*  Add GetControls  */
+/*********************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"Dashboard_GetControls"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"Dashboard_GetControls"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Dashboard_GetControls" 
+	@IsEnabled boolean
+AS
+	
+	SELECT *
+	  FROM {databaseOwner}"Dashboard_Controls"
+		WHERE (@IsEnabled = 0) OR (IsEnabled = 1)
+		ORDER BY ViewOrder
+
+GO
+
+/*  Add Core Controls  */
+/***********************/
+
+INSERT INTO {databaseOwner}"Dashboard_Controls" ("DashboardControlKey","IsEnabled","DashboardControlSrc","DashboardControlLocalResources","ControllerClass","ViewOrder") VALUES (N'Server', 1, N'DesktopModules/Dashboard/Controls/Server.ascx', N'DesktopModules/Dashboard/App_LocalResources/SharedResources.ascx', N'DotNetNuke.Modules.Dashboard.Components.Server.ServerController', 1);
+INSERT INTO {databaseOwner}"Dashboard_Controls" ("DashboardControlKey","IsEnabled","DashboardControlSrc","DashboardControlLocalResources","ControllerClass","ViewOrder") VALUES (N'Database', 1, N'DesktopModules/Dashboard/Controls/Database.ascx', N'DesktopModules/Dashboard/App_LocalResources/SharedResources.ascx', N'DotNetNuke.Modules.Dashboard.Components.Database.DatabaseController', 2);
+INSERT INTO {databaseOwner}"Dashboard_Controls" ("DashboardControlKey","IsEnabled","DashboardControlSrc","DashboardControlLocalResources","ControllerClass","ViewOrder") VALUES (N'Host', 1, N'DesktopModules/Dashboard/Controls/Host.ascx', N'DesktopModules/Dashboard/App_LocalResources/SharedResources.ascx', N'DotNetNuke.Modules.Dashboard.Components.Host.HostController', 3);
+INSERT INTO {databaseOwner}"Dashboard_Controls" ("DashboardControlKey","IsEnabled","DashboardControlSrc","DashboardControlLocalResources","ControllerClass","ViewOrder") VALUES (N'Portals', 1, N'DesktopModules/Dashboard/Controls/Portals.ascx', N'DesktopModules/Dashboard/App_LocalResources/SharedResources.ascx', N'DotNetNuke.Modules.Dashboard.Components.Portals.PortalsController', 4);
+INSERT INTO {databaseOwner}"Dashboard_Controls" ("DashboardControlKey","IsEnabled","DashboardControlSrc","DashboardControlLocalResources","ControllerClass","ViewOrder") VALUES (N'Modules', 1, N'DesktopModules/Dashboard/Controls/Modules.ascx', N'DesktopModules/Dashboard/App_LocalResources/SharedResources.ascx', N'DotNetNuke.Modules.Dashboard.Components.Modules.ModulesController', 5);
+INSERT INTO {databaseOwner}"Dashboard_Controls" ("DashboardControlKey","IsEnabled","DashboardControlSrc","DashboardControlLocalResources","ControllerClass","ViewOrder") VALUES (N'Skins', 1, N'DesktopModules/Dashboard/Controls/Skins.ascx', N'DesktopModules/Dashboard/App_LocalResources/SharedResources.ascx', N'DotNetNuke.Modules.Dashboard.Components.Skins.SkinsController', 6)
+
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/
+
+
+
+

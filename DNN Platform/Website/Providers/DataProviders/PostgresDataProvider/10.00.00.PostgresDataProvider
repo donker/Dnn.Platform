@@ -1,0 +1,483 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+
+/***********************/
+/* Update AddTabModule SP to Remove "IsWebSlice", "WebSliceTitle", "WebSliceExpiryDate", "WebSliceTTL" Columns*/
+/***********************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddTabModule"') AND 0 = 1)
+BEGIN
+    DROP FUNCTION IF EXISTS {databaseOwner}"AddTabModule"
+END
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddTabModule"
+    @TabId                  int,
+    @ModuleId               int,
+	@ModuleTitle			varchar(256),
+	@Header					text,
+	@Footer					text,
+    @ModuleOrder            int,
+    @PaneName               varchar(50),
+    @CacheTime              int,
+    @CacheMethod			varchar(50),
+    @Alignment              varchar(10),
+    @Color                  varchar(20),
+    @Border                 varchar(1),
+    @IconFile               varchar(100),
+    @Visibility             int,
+    @ContainerSrc           varchar(200),
+    @DisplayTitle           boolean,
+    @DisplayPrint           boolean,
+    @DisplaySyndicate       boolean,
+    @UniqueId				uuid,
+    @VersionGuid			uuid,
+    @DefaultLanguageGuid	uuid,
+    @LocalizedVersionGuid	uuid,
+    @CultureCode			varchar(10),
+    @CreatedByUserID  		int
+
+AS
+    INSERT INTO {databaseOwner}TabModules (
+        TabId,
+        ModuleId,
+        ModuleTitle,
+        Header,
+        Footer,
+		ModuleOrder,
+        PaneName,
+        CacheTime,
+        CacheMethod,
+        Alignment,
+        Color,
+        Border,
+        IconFile,
+        Visibility,
+        ContainerSrc,
+        DisplayTitle,
+        DisplayPrint,
+        DisplaySyndicate,
+        UniqueId,
+        VersionGuid,
+        DefaultLanguageGuid,
+        LocalizedVersionGuid,
+        CultureCode,
+        CreatedByUserID,
+        CreatedOnDate,
+        LastModifiedByUserID,
+        LastModifiedOnDate
+    )
+    VALUES (
+        @TabId,
+        @ModuleId,
+        @ModuleTitle,
+        @Header,
+        @Footer,
+        @ModuleOrder,
+        @PaneName,
+        @CacheTime,
+        @CacheMethod,
+        @Alignment,
+        @Color,
+        @Border,
+        @IconFile,
+        @Visibility,
+        @ContainerSrc,
+        @DisplayTitle,
+        @DisplayPrint,
+        @DisplaySyndicate,
+        @UniqueId,
+        @VersionGuid,
+        @DefaultLanguageGuid,
+        @LocalizedVersionGuid,
+        @CultureCode,
+        @CreatedByUserID,
+        NOW(),
+        @CreatedByUserID,
+        NOW()
+    )
+GO
+
+
+
+/***********************/
+/* Update UpdateTabModule SP to Remove "IsWebSlice", "WebSliceTitle", "WebSliceExpiryDate", "WebSliceTTL" Columns*/
+/***********************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateTabModule"') AND 0 = 1)
+BEGIN
+    DROP FUNCTION IF EXISTS {databaseOwner} "UpdateTabModule"
+END
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateTabModule"
+    @TabModuleId            int,
+    @TabId					int,
+    @ModuleId				int,
+	@ModuleTitle			varchar(256),
+	@Header					text,
+	@Footer					text,
+    @ModuleOrder			int,
+    @PaneName				varchar(50),
+    @CacheTime				int,
+    @CacheMethod			varchar(50),
+    @Alignment				varchar(10),
+    @Color					varchar(20),
+    @Border					varchar(1),
+    @IconFile				varchar(100),
+    @Visibility				int,
+    @ContainerSrc			varchar(200),
+    @DisplayTitle			boolean,
+    @DisplayPrint			boolean,
+    @DisplaySyndicate		boolean,
+    @VersionGuid			uuid,
+    @DefaultLanguageGuid	uuid,
+    @LocalizedVersionGuid	uuid,
+    @CultureCode			varchar(10),
+    @LastModifiedByUserID	int
+
+AS
+    UPDATE {databaseOwner}TabModules
+        SET
+            TabId = @TabId,
+            ModuleId = @ModuleId,
+			ModuleTitle = @ModuleTitle,
+			Header = @Header,
+			Footer = @Footer,
+            ModuleOrder = @ModuleOrder,
+            PaneName = @PaneName,
+            CacheTime = @CacheTime,
+            CacheMethod = @CacheMethod,
+            Alignment = @Alignment,
+            Color = @Color,
+            Border = @Border,
+            IconFile = @IconFile,
+            Visibility = @Visibility,
+            ContainerSrc = @ContainerSrc,
+            DisplayTitle = @DisplayTitle,
+            DisplayPrint = @DisplayPrint,
+            DisplaySyndicate = @DisplaySyndicate,
+            VersionGuid = @VersionGuid,
+            DefaultLanguageGuid = @DefaultLanguageGuid,
+            LocalizedVersionGuid = @LocalizedVersionGuid,
+            CultureCode= @CultureCode,
+            LastModifiedByUserID = @LastModifiedByUserID,
+            LastModifiedOnDate = NOW()
+        WHERE  TabModuleId = @TabModuleId
+GO
+
+/***********************/
+/* Update vw_Modules to Remove "IsWebSlice", "WebSliceTitle", "WebSliceExpiryDate", "WebSliceTTL" Columns*/
+/***********************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"vw_Modules"') AND 0 = 1)
+BEGIN
+    DROP VIEW {databaseOwner}"vw_Modules"
+END
+GO
+
+CREATE VIEW {databaseOwner}"vw_Modules"
+AS
+    SELECT
+        M.PortalID AS "OwnerPortalID",
+        DM.PackageID,
+        T.PortalID,
+        TM.TabID,
+        TM.TabModuleID,
+        M.ModuleID,
+        M.ModuleDefID,
+        TM.ModuleOrder,
+        TM.PaneName,
+        TM.ModuleTitle,
+        TM.CacheTime,
+        TM.CacheMethod,
+        TM.Alignment,
+        TM.Color,
+        TM.Border,
+        CASE WHEN TM.IconFile LIKE 'fileid=%'
+			THEN (SELECT COALESCE(Folder, '') + "FileName" FROM {databaseOwner}"vw_Files"
+				  WHERE FileId = CAST(SUBSTRING(TM.IconFile, 8, 10) AS Int))
+			ELSE Coalesce(TM.IconFile,'')
+		END AS IconFile,
+        TM.Visibility,
+        TM.Header,
+        TM.Footer,
+        TM.ContainerSrc,
+        TM.DisplayTitle,
+        TM.DisplayPrint,
+        TM.DisplaySyndicate,
+        TM.UniqueId,
+        TM.VersionGuid,
+        TM.DefaultLanguageGuid,
+        TM.LocalizedVersionGuid,
+        TM.CultureCode,
+        M.AllTabs,
+        M.StartDate,
+        M.EndDate,
+        T.StartDate AS TabStartDate,
+        T.EndDate AS TabEndDate,
+        M.InheritViewPermissions,
+        M.IsShareable,
+        M.IsShareableViewOnly,
+        M.CreatedByUserID,
+        M.CreatedOnDate,
+        M.LastModifiedByUserID,
+        M.LastModifiedOnDate,
+        M.LastContentModifiedOnDate,
+        MD.DesktopModuleID,
+        MD.DefaultCacheTime,
+        MD.DefinitionName,
+        MC.ModuleControlID,
+        DM.BusinessControllerClass,
+        DM.IsAdmin,
+        DM.SupportedFeatures,
+        CI.ContentItemID,
+        CI.Content,
+        CI.ContentTypeID,
+        CI.ContentKey,
+        CI.Indexed,
+        CI.StateID,
+        TM.IsDeleted AS IsDeleted,
+        M.IsDeleted  AS IsModuleDeleted,
+		T.IsDeleted  AS IsTabDeleted
+    FROM        {databaseOwner}"ModuleDefinitions" AS MD
+     INNER JOIN {databaseOwner}"Modules"           AS M  ON M.ModuleDefID = MD.ModuleDefID
+     INNER JOIN {databaseOwner}"ModuleControls"    AS MC ON MD.ModuleDefID = MC.ModuleDefID
+     INNER JOIN {databaseOwner}"DesktopModules"    AS DM ON MD.DesktopModuleID = DM.DesktopModuleID
+     LEFT  JOIN {databaseOwner}"ContentItems"      AS CI ON M.ContentItemID = CI.ContentItemID
+     LEFT  JOIN {databaseOwner}"TabModules"        AS TM ON M.ModuleID = TM.ModuleID
+     LEFT  JOIN {databaseOwner}"Tabs"              AS T  ON TM.TabID = T.TabID
+    WHERE (MC.ControlKey IS NULL)
+GO
+
+
+/***********************/
+/* Update vw_TabModules to Remove "IsWebSlice", "WebSliceTitle", "WebSliceExpiryDate", "WebSliceTTL" Columns*/
+/***********************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"vw_TabModules"') AND 0 = 1)
+BEGIN
+    DROP VIEW {databaseOwner}"vw_TabModules"
+END
+GO
+
+CREATE VIEW {databaseOwner}"vw_TabModules"
+AS
+    SELECT
+        M.PortalID AS "OwnerPortalID",
+        T.PortalID,
+        TM.TabID,
+        TM.TabModuleID,
+        M.ModuleID,
+        M.ModuleDefID,
+        TM.ModuleOrder,
+        TM.PaneName,
+        TM.ModuleTitle,
+        TM.CacheTime,
+        TM.CacheMethod,
+        TM.Alignment,
+        TM.Color,
+        TM.Border,
+         Case when tm.IconFile LIKE 'fileid=%'
+			then (SELECT COALESCE(Folder, '') + "FileName" FROM {databaseOwner}"vw_Files"
+			 WHERE fileid = CAST(SUBSTRING(tm.IconFile, 8, 10) AS Int))
+			 else Coalesce(tm.IconFile,'')
+			 end as IconFile
+		,M.AllTabs,
+        TM.Visibility,
+        TM.IsDeleted,
+        TM.Header,
+        TM.Footer,
+        M.StartDate,
+        M.EndDate,
+        TM.ContainerSrc,
+        TM.DisplayTitle,
+        TM.DisplayPrint,
+        TM.DisplaySyndicate,
+        M.InheritViewPermissions,
+        M.IsShareable,
+        M.IsShareableViewOnly,
+        MD.DesktopModuleID,
+        MD.DefaultCacheTime,
+        MC.ModuleControlID,
+        DM.BusinessControllerClass,
+        DM.IsAdmin,
+        DM.SupportedFeatures,
+        CI.ContentItemID,
+        CI.Content,
+        CI.ContentTypeID,
+        CI.ContentKey,
+        CI.Indexed,
+        CI.StateID,
+        TM.CreatedByUserID,
+        TM.CreatedOnDate,
+        TM.LastModifiedByUserID,
+        TM.LastModifiedOnDate,
+        M.LastContentModifiedOnDate,
+        TM.UniqueId,
+        TM.VersionGuid,
+        TM.DefaultLanguageGuid,
+        TM.LocalizedVersionGuid,
+        TM.CultureCode
+    FROM {databaseOwner}"ModuleDefinitions"     AS MD
+     INNER JOIN {databaseOwner}"Modules"        AS M  ON MD.ModuleDefID = M.ModuleDefID
+     INNER JOIN {databaseOwner}"ModuleControls" AS MC ON MD.ModuleDefID = MC.ModuleDefID
+     INNER JOIN {databaseOwner}"DesktopModules" AS DM ON MD.DesktopModuleID = DM.DesktopModuleID
+     LEFT  JOIN {databaseOwner}"ContentItems"   AS CI ON M.ContentItemID = CI.ContentItemID
+     LEFT  JOIN {databaseOwner}"TabModules"     AS TM ON M.ModuleID = TM.ModuleID
+     LEFT  JOIN {databaseOwner}"Tabs"           AS T  ON TM.TabID = T.TabID
+    WHERE (MC.ControlKey IS NULL)
+GO
+
+/***********************/
+/* Update TabModules table to Remove Index*/
+/***********************/
+IF EXISTS (SELECT * FROM sys.indexes WHERE name ='IX_TabModules_ModuleID')
+BEGIN
+    DROP INDEX {databaseOwner}"TabModules"."IX_TabModules_ModuleID"
+END
+GO
+
+CREATE NONCLUSTERED INDEX "IX_TabModules_ModuleID" ON {databaseOwner}"TabModules" ("ModuleID", "TabID") INCLUDE ("Alignment", "Border", "CacheMethod", "CacheTime", "Color", "ContainerSrc", "CultureCode", "DefaultLanguageGuid", "DisplayPrint", "DisplaySyndicate", "DisplayTitle", "Footer", "Header", "IconFile", "IsDeleted", "LocalizedVersionGuid", "ModuleOrder", "ModuleTitle", "PaneName", "TabModuleID", "UniqueId", "VersionGuid", "Visibility")
+GO
+
+IF EXISTS (SELECT * FROM sys.indexes WHERE name ='IX_TabModules_ModuleOrder')
+BEGIN
+    DROP INDEX {databaseOwner}"TabModules"."IX_TabModules_ModuleOrder"
+END
+GO
+
+CREATE NONCLUSTERED INDEX "IX_TabModules_ModuleOrder" ON {databaseOwner}"TabModules" ("TabID", "PaneName", "ModuleOrder") INCLUDE ("Alignment", "Border", "CacheMethod", "CacheTime", "Color", "ContainerSrc", "CreatedByUserID", "CreatedOnDate", "CultureCode", "DefaultLanguageGuid", "DisplayPrint", "DisplaySyndicate", "DisplayTitle", "Footer", "Header", "IconFile", "IsDeleted", "LastModifiedByUserID", "LastModifiedOnDate", "LocalizedVersionGuid", "ModuleID", "ModuleTitle", "TabModuleID", "UniqueId", "VersionGuid", "Visibility")
+GO
+
+
+
+/***********************/
+/* Update TabModules table to Remove "IsWebSlice", "WebSliceTitle", "WebSliceExpiryDate", "WebSliceTTL" Columns*/
+/***********************/
+IF to_regclass('{databaseOwner}"DF_abModules_IsWebSlice"', 'D') IS NOT NULL
+    ALTER TABLE {databaseOwner}"TabModules"
+    DROP CONSTRAINT DF_abModules_IsWebSlice
+
+ALTER TABLE {databaseOwner}"TabModules"
+DROP COLUMN "IsWebSlice", "WebSliceTitle", "WebSliceExpiryDate", "WebSliceTTL"
+
+
+/*****************************/
+/* Add schema for API Tokens */
+/*****************************/
+
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}ApiTokens') AND type in (N'U'))
+BEGIN
+CREATE TABLE {databaseOwner}ApiTokens (
+	"ApiTokenId" "int" IDENTITY(1,1) NOT NULL,
+	"TokenName" "nvarchar"(100) NULL,
+	"TokenHash" "varchar"(96) NOT NULL,
+	"ExpiresOn" "timestamp" NOT NULL,
+	"Scope" "int" NOT NULL,
+	"PortalId" "int" NOT NULL,
+	"IsRevoked" "boolean" NOT NULL DEFAULT (0),
+	"IsDeleted" "boolean" NOT NULL DEFAULT (0),
+	"RevokedByUserId" "int" NULL,
+	"RevokedOnDate" "timestamp" NULL,
+	"CreatedByUserId" "int" NOT NULL,
+	"CreatedOnDate" "timestamp" NOT NULL,
+	"LastUsedOnDate" "timestamp" NULL,
+ CONSTRAINT "PK_ApiTokens" PRIMARY KEY CLUSTERED
+(
+	"ApiTokenId" ASC
+) WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON) ON "PRIMARY"
+) ON "PRIMARY"
+END
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}ApiTokenKeys') AND type in (N'U'))
+BEGIN
+CREATE TABLE {databaseOwner}ApiTokenKeys (
+	"ApiTokenId" "int" NOT NULL,
+	"TokenKey" "nvarchar"(200) NOT NULL,
+ CONSTRAINT "PK_ApiTokenKeys" PRIMARY KEY CLUSTERED
+(
+	"ApiTokenId" ASC,
+	"TokenKey" ASC
+) WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON) ON "PRIMARY"
+) ON "PRIMARY"
+END
+GO
+
+IF  EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'FK_ApiTokenKeys_ApiTokens') AND type = 'D')
+BEGIN
+ALTER TABLE {databaseOwner}ApiTokenKeys ADD CONSTRAINT "FK_ApiTokenKeys_ApiTokens" FOREIGN KEY ("ApiTokenId") REFERENCES {databaseOwner}ApiTokens ("ApiTokenId") ON DELETE CASCADE
+END
+GO
+
+DROP VIEW IF EXISTS {databaseOwner}"vw_ApiTokens"
+GO
+
+CREATE VIEW {databaseOwner}"vw_ApiTokens"
+AS
+SELECT
+ a.*,
+ portals.PortalName,
+ uc.DisplayName CreatedByUser,
+ uc.Username CreatedByUsername,
+ ur.DisplayName RevokedByUser,
+ ur.Username RevokedByUsername,
+ (SELECT STUFF((SELECT ',' + atk.TokenKey
+   FROM {databaseOwner}"ApiTokenKeys" atk WHERE atk.ApiTokenId=a.ApiTokenId
+   FOR XML PATH ('')), 1, 1, '')) Keys
+FROM {databaseOwner}"ApiTokens" a
+LEFT JOIN (
+ SELECT pl.PortalID, pl.PortalName
+ FROM {databaseOwner}"Portals" p
+ INNER JOIN {databaseOwner}"PortalLocalization" pl ON p.PortalID=pl.PortalID AND pl.CultureCode=p.DefaultLanguage
+) portals ON portals.PortalID=a.PortalId
+LEFT JOIN {databaseOwner}"Users" uc ON uc.UserID=a.CreatedByUserId
+LEFT JOIN {databaseOwner}"Users" ur ON ur.UserID=a.RevokedByUserId
+GO
+
+
+IF NOT EXISTS (SELECT 1 FROM {databaseOwner}"EventLogTypes" WHERE "LogTypeKey" = N'APITOKEN_AUTHENTICATION_FAILED')
+	INSERT INTO {databaseOwner}"EventLogTypes" ("LogTypeKey", "LogTypeFriendlyName", "LogTypeDescription", "LogTypeOwner", "LogTypeCSSClass")
+	VALUES (N'APITOKEN_AUTHENTICATION_FAILED', N'API Token Authentication Failed', N'', N'DotNetNuke.Logging.EventLogType', N'OperationFailure')
+
+IF NOT EXISTS (SELECT 1 FROM {databaseOwner}"EventLogConfig" WHERE "LogTypeKey" = N'APITOKEN_AUTHENTICATION_FAILED')
+	INSERT INTO {databaseOwner}"EventLogConfig" ("LogTypeKey", "LogTypePortalID", "LoggingIsActive", "KeepMostRecent", "EmailNotificationIsActive", "NotificationThreshold", "NotificationThresholdTime", "NotificationThresholdTimeType", "MailFromAddress", "MailToAddress")
+	VALUES (N'APITOKEN_AUTHENTICATION_FAILED', NULL, 1, 10, 0, 1, 1, 1, N'', N'')
+
+
+IF NOT EXISTS (SELECT 1 FROM {databaseOwner}"EventLogTypes" WHERE "LogTypeKey" = N'APITOKEN_CREATED')
+	INSERT INTO {databaseOwner}"EventLogTypes" ("LogTypeKey", "LogTypeFriendlyName", "LogTypeDescription", "LogTypeOwner", "LogTypeCSSClass")
+	VALUES (N'APITOKEN_CREATED', N'API Token Created', N'', N'DotNetNuke.Logging.EventLogType', N'GeneralAdminOperation')
+
+IF NOT EXISTS (SELECT 1 FROM {databaseOwner}"EventLogConfig" WHERE "LogTypeKey" = N'APITOKEN_CREATED')
+	INSERT INTO {databaseOwner}"EventLogConfig" ("LogTypeKey", "LogTypePortalID", "LoggingIsActive", "KeepMostRecent", "EmailNotificationIsActive", "NotificationThreshold", "NotificationThresholdTime", "NotificationThresholdTimeType", "MailFromAddress", "MailToAddress")
+	VALUES (N'APITOKEN_CREATED', NULL, 1, 10, 0, 1, 1, 1, N'', N'')
+
+
+IF NOT EXISTS (SELECT 1 FROM {databaseOwner}"EventLogTypes" WHERE "LogTypeKey" = N'APITOKEN_DELETED')
+	INSERT INTO {databaseOwner}"EventLogTypes" ("LogTypeKey", "LogTypeFriendlyName", "LogTypeDescription", "LogTypeOwner", "LogTypeCSSClass")
+	VALUES (N'APITOKEN_DELETED', N'API Token Deleted', N'', N'DotNetNuke.Logging.EventLogType', N'GeneralAdminOperation')
+
+IF NOT EXISTS (SELECT 1 FROM {databaseOwner}"EventLogConfig" WHERE "LogTypeKey" = N'APITOKEN_DELETED')
+	INSERT INTO {databaseOwner}"EventLogConfig" ("LogTypeKey", "LogTypePortalID", "LoggingIsActive", "KeepMostRecent", "EmailNotificationIsActive", "NotificationThreshold", "NotificationThresholdTime", "NotificationThresholdTimeType", "MailFromAddress", "MailToAddress")
+	VALUES (N'APITOKEN_DELETED', NULL, 1, 10, 0, 1, 1, 1, N'', N'')
+
+
+IF NOT EXISTS (SELECT 1 FROM {databaseOwner}"EventLogTypes" WHERE "LogTypeKey" = N'APITOKEN_REVOKED')
+	INSERT INTO {databaseOwner}"EventLogTypes" ("LogTypeKey", "LogTypeFriendlyName", "LogTypeDescription", "LogTypeOwner", "LogTypeCSSClass")
+	VALUES (N'APITOKEN_REVOKED', N'API Token Revoked', N'', N'DotNetNuke.Logging.EventLogType', N'GeneralAdminOperation')
+
+IF NOT EXISTS (SELECT 1 FROM {databaseOwner}"EventLogConfig" WHERE "LogTypeKey" = N'APITOKEN_REVOKED')
+	INSERT INTO {databaseOwner}"EventLogConfig" ("LogTypeKey", "LogTypePortalID", "LoggingIsActive", "KeepMostRecent", "EmailNotificationIsActive", "NotificationThreshold", "NotificationThresholdTime", "NotificationThresholdTimeType", "MailFromAddress", "MailToAddress")
+	VALUES (N'APITOKEN_REVOKED', NULL, 1, 10, 0, 1, 1, 1, N'', N'')

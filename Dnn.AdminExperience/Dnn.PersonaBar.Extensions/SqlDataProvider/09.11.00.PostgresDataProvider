@@ -1,0 +1,30 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+IF EXISTS (SELECT * FROM sys.Procedures WHERE object_id = to_regclass(N'{databaseOwner}"PersonaBar_GetPortalStats"'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"PersonaBar_GetPortalStats";
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"PersonaBar_GetPortalStats"
+@PortalId INT
+AS
+SELECT
+ p.PortalID,
+ (SELECT COUNT(*) FROM {databaseOwner}"Tabs" t WHERE t.PortalID=p.PortalID AND t.IsDeleted=0) NumberOfTabs,
+ (SELECT COUNT(*) FROM {databaseOwner}"Tabs" t WHERE t.PortalID=p.PortalID AND t.IsDeleted=0 AND t.HasBeenPublished=1 AND t.IsSecure=1) NumberOfSecureTabs,
+ (SELECT COUNT(*) FROM {databaseOwner}"Tabs" t WHERE t.PortalID=p.PortalID AND t.IsDeleted=0 AND t.HasBeenPublished=1 AND t.IsSecure=0) NumberOfNonSecureTabs
+FROM {databaseOwner}"Portals" p
+WHERE p.PortalID=@PortalId
+GO

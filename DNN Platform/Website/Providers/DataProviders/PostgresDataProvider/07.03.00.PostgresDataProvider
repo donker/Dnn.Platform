@@ -1,0 +1,698 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* CONTENT-2259 Web Server Groups */
+/**********************************/
+
+IF NOT EXISTS( SELECT * FROM INFORMATION_SCHEMA.COLUMNS 
+            WHERE TABLE_NAME = 'WebServers' 
+           AND  COLUMN_NAME = 'ServerGroup')
+   BEGIN
+        ALTER TABLE {databaseOwner}WebServers ADD
+            ServerGroup varchar(200) NULL
+    END 
+GO
+
+/* CONTENT-2485: Add UniqueId column to identity the server when its behind affinity tool. */
+/**********************************/
+
+IF NOT EXISTS( SELECT * FROM INFORMATION_SCHEMA.COLUMNS 
+            WHERE TABLE_NAME = 'WebServers' 
+           AND  COLUMN_NAME = 'UniqueId')
+   BEGIN
+        ALTER TABLE {databaseOwner}WebServers ADD
+            UniqueId varchar(200) NULL
+    END 
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"UpdateServer"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"UpdateServer"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateServer"
+    @ServerID           INT,
+    @URL                varchar(255),
+    @UniqueId           varchar(200),
+    @Enabled            boolean,
+    @Group              varchar(200)
+AS
+    UPDATE {databaseOwner}WebServers
+        SET 
+            URL = @URL,
+            UniqueId = @UniqueId,
+            Enabled = @Enabled,
+            ServerGroup = @Group
+        WHERE  ServerID = @ServerID
+GO
+
+/***** Task DNN-DNN-3371: update sp Journal_Get to can check security setting, also update func Journal_User_Permissions to get correct role info. *****/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"Journal_Get"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}Journal_Get
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Journal_Get"
+    @PortalId int,
+    @CurrentUserId int,
+    @JournalId int,
+    @IncludeAllItems int = 0,
+    @IsDeleted int = 0,
+    @SecurityCheck boolean = 0
+    AS
+    SELECT     j.JournalId, j.JournalTypeId, j.Title, j.Summary, j.UserId, j.DateCreated, j.DateUpdated, j.PortalId,
+                j.ProfileId, j.GroupId, j.ObjectKey, j.AccessKey,
+                "JournalOwner" = '<entity><id>' + CAST(p.UserId as varchar(150)) + '</id><name><!"CDATA[' + p.DisplayName + '"]></name></entity>',
+                "JournalAuthor" = CASE WHEN COALESCE(a.UserId,-1) >0 THEN '<entity><id>' + CAST(a.UserId as varchar(150)) + '</id><name><!"CDATA[' + a.DisplayName + '"]></name></entity>' ELSE '' END,
+                "JournalOwnerId" = COALESCE(j.ProfileId,j.UserId),
+                 jt.Icon, jt.JournalType,
+                "Profile" = CASE WHEN j.ProfileId > 0 THEN '<entity><id>' + CAST(p.UserID as varchar(150)) + '</id><name><!"CDATA[' + p.DisplayName + '"]></name><vanity></vanity></entity>' ELSE '' END,
+                jd.JournalXML, ContentItemId, j.ItemData, j.IsDeleted, j.CommentsDisabled, j.CommentsHidden
+    FROM        {databaseOwner}"Journal" AS j
+                INNER JOIN {databaseOwner}"Journal_Types" as jt ON jt.JournalTypeId = j.JournalTypeId
+                INNER JOIN {databaseOwner}"Journal_Security" AS js ON js.JournalId = j.JournalId
+                INNER JOIN {databaseOwner}"Journal_User_Permissions"(@PortalId,@CurrentUserId ,1) as t ON t.seckey = js.SecurityKey OR @SecurityCheck = 0
+                LEFT OUTER JOIN {databaseOwner}"Journal_Data" as jd on jd.JournalId = j.JournalId 
+                LEFT OUTER JOIN {databaseOwner}"Users" AS p ON j.ProfileId = p.UserID 
+                LEFT OUTER JOIN {databaseOwner}"Users" AS a ON j.UserId = a.UserID
+    WHERE       ((@IncludeAllItems = 0) AND (j.JournalId = @JournalId AND j.IsDeleted = @IsDeleted)) 
+                OR 
+                ((@IncludeAllItems = 1) AND (j.JournalId = @JournalId))
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"Journal_User_Permissions"') AND type in (N'FN', N'IF', N'TF', N'FS', N'FT'))
+DROP FUNCTION {databaseOwner}"Journal_User_Permissions"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Journal_User_Permissions"
+(
+    @PortalId int,
+    @UserId int,
+    @RegisteredRoleId int
+)
+RETURNS 
+@tmp TABLE (seckey varchar(200))
+
+AS
+BEGIN
+IF @UserId > 0
+        BEGIN
+            IF @RegisteredRoleId = 1
+                SELECT @RegisteredRoleId = RegisteredRoleId FROM {databaseOwner}"Portals" WHERE PortalID = @PortalId
+            INSERT INTO @tmp (seckey) VALUES ('U' + Cast(@UserId as varchar(200)))
+            INSERT INTO @tmp (seckey) VALUES ('P' + Cast(@UserId as varchar(200)))
+            INSERT INTO @tmp (seckey) VALUES ('F' + Cast(@UserId as varchar(200)))
+            IF EXISTS(SELECT RoleId FROM {databaseOwner}"UserRoles" WHERE UserID = @UserId AND RoleId = @RegisteredRoleId
+                        AND    (EffectiveDate <= NOW() or EffectiveDate is null)
+                        AND    (ExpiryDate >= NOW() or ExpiryDate is null))
+                    INSERT INTO @tmp (seckey) VALUES ('C')
+            
+        END
+        
+    INSERT INTO @tmp (seckey) VALUES ('E')
+    
+    INSERT INTO @tmp (seckey)
+    SELECT 'R' + CAST(ur.RoleId as varchar(200)) 
+        FROM {databaseOwner}"UserRoles" as ur
+            INNER JOIN {databaseOwner}"Users" as u on ur.UserId = u.UserId
+            INNER JOIN {databaseOwner}"Roles" as r on ur.RoleId = r.RoleId
+        WHERE  u.UserId = @UserId
+            AND    r.PortalId = @PortalId
+            AND    (EffectiveDate <= NOW() or EffectiveDate is null)
+            AND    (ExpiryDate >= NOW() or ExpiryDate is null)
+    INSERT INTO @tmp (seckey)
+        SELECT (SELECT CASE WHEN @UserID = ur.UserId 
+                        THEN 'F' + CAST(RelatedUserID as varchar(200))
+                        ELSE 'F' + CAST(ur.UserId as varchar(200)) END) 
+        FROM {databaseOwner}"UserRelationships" ur
+        INNER JOIN {databaseOwner}"Relationships" r ON ur.RelationshipID = r.RelationshipID AND r.RelationshipTypeID = 1
+        WHERE (ur.UserId = @UserId OR RelatedUserID = @UserId) AND Status = 2
+    RETURN 
+END
+
+GO
+
+/* DNN-5107 Improve Startup Performance - Cache Settings */
+/*********************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetTabSettings"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"GetTabSettings"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabSettings"
+    @PortalId Int
+AS
+	BEGIN
+		SELECT
+			TS.TabID,
+			TS.SettingName,
+			CASE WHEN Lower(TS.SettingValue) LIKE 'fileid=%'
+				 THEN {databaseOwner}FilePath(TS.SettingValue)
+				 ELSE TS.SettingValue END           
+				 AS SettingValue
+		FROM   {databaseOwner}"TabSettings" TS
+			INNER JOIN {databaseOwner}"Tabs" T ON t.TabID = TS.TabID
+		WHERE  (PortalId = @PortalId)
+		ORDER BY TS.TabID
+	END
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetModuleSettingsByTab"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"GetModuleSettingsByTab"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetModuleSettingsByTab"
+    @TabId Int
+AS
+	BEGIN
+		SELECT
+			MS.ModuleID,
+			MS.SettingName,
+			CASE WHEN Lower(MS.SettingValue) LIKE 'fileid=%'
+				 THEN {databaseOwner}FilePath(MS.SettingValue)
+				 ELSE MS.SettingValue END           
+				 AS SettingValue
+		FROM   {databaseOwner}"ModuleSettings" MS
+			INNER JOIN {databaseOwner}"TabModules" TM ON MS.ModuleID = TM.ModuleID
+		WHERE  TM.TabID = @TabId
+		ORDER BY MS.ModuleID
+	END
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetTabModuleSettingsByTab"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"GetTabModuleSettingsByTab"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabModuleSettingsByTab"
+    @TabId Int
+AS
+	BEGIN
+		SELECT
+			TMS.TabModuleID,
+			TMS.SettingName,
+			CASE WHEN Lower(TMS.SettingValue) LIKE 'fileid=%'
+				 THEN {databaseOwner}FilePath(TMS.SettingValue)
+				 ELSE TMS.SettingValue END           
+				 AS SettingValue
+		FROM   {databaseOwner}"TabModuleSettings" TMS
+			INNER JOIN {databaseOwner}"TabModules" TM ON TMS.TabModuleID = TM.TabModuleID
+		WHERE  TM.TabID = @TabId
+		ORDER BY TMS.TabModuleID
+	END
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetTabsByTabModuleID"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"GetTabsByTabModuleID"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTabsByTabModuleID"
+	@TabModuleID Int -- NOT Null
+AS
+	BEGIN
+		SELECT * FROM {databaseOwner}"vw_Tabs" T
+		WHERE IsDeleted = 0
+		  AND TabID IN (SELECT TabID FROM {databaseOwner}"TabModules"
+						WHERE TabModuleID = @TabModuleID AND IsDeleted = 0)
+		ORDER BY PortalId, Level, ParentID, TabOrder -- PortalId added for query optimization
+	END
+GO
+
+/***** Fix bug Content-2390: Add log type WEBSERVER_CREATED, WEBSERVER_UPDATED *****/
+INSERT INTO {databaseOwner}"EventLogTypes" ("LogTypeKey", "LogTypeFriendlyName", "LogTypeDescription", "LogTypeOwner", "LogTypeCSSClass") VALUES (N'WEBSERVER_CREATED', N'Web Server Created', N'', N'DotNetNuke.Logging.EventLogType', N'ItemUpdated');
+INSERT INTO {databaseOwner}"EventLogTypes" ("LogTypeKey", "LogTypeFriendlyName", "LogTypeDescription", "LogTypeOwner", "LogTypeCSSClass") VALUES (N'WEBSERVER_UPDATED', N'Web Server Updated', N'', N'DotNetNuke.Logging.EventLogType', N'ItemUpdated')
+
+INSERT INTO {databaseOwner}"EventLogConfig" ("LogTypeKey", "LogTypePortalID", "LoggingIsActive", "KeepMostRecent", "EmailNotificationIsActive", "NotificationThreshold", "NotificationThresholdTime", "NotificationThresholdTimeType", "MailFromAddress", "MailToAddress") VALUES (N'WEBSERVER_CREATED', NULL, 1, 10, 0, 1, 1, 1, N'', N'');
+INSERT INTO {databaseOwner}"EventLogConfig" ("LogTypeKey", "LogTypePortalID", "LoggingIsActive", "KeepMostRecent", "EmailNotificationIsActive", "NotificationThreshold", "NotificationThresholdTime", "NotificationThresholdTimeType", "MailFromAddress", "MailToAddress") VALUES (N'WEBSERVER_UPDATED', NULL, 1, 10, 0, 1, 1, 1, N'', N'')
+GO
+
+/* DNN-5126 Need AffiliateController.GetAffiliate(int affiliateID) */
+/*******************************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetAffiliate"') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"GetAffiliate"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetAffiliate"
+	@AffiliateId int
+AS
+
+	SELECT	*
+	FROM	{databaseOwner}Affiliates 
+	WHERE	AffiliateId = @AffiliateId
+GO
+
+/* DNN-4993 Scheduled Job Start Date and Time */
+/*********************************************************/
+
+ALTER TABLE {databaseOwner}Schedule
+	ADD ScheduleStartDate timestamp NULL 
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateSchedule"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"UpdateSchedule"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateSchedule
+	@ScheduleID int
+	,@TypeFullName varchar(200)
+	,@TimeLapse int
+	,@TimeLapseMeasurement varchar(2)
+	,@RetryTimeLapse int
+	,@RetryTimeLapseMeasurement varchar(2)
+	,@RetainHistoryNum int
+	,@AttachToEvent varchar(50)
+	,@CatchUpEnabled boolean
+	,@Enabled boolean
+	,@ObjectDependencies varchar(300)
+	,@Servers varchar(150)
+	,@LastModifiedByUserID	int
+	,@FriendlyName varchar(200)
+	,@ScheduleStartDate timestamp
+AS
+UPDATE {databaseOwner}Schedule
+	SET 
+	TypeFullName = @TypeFullName
+	,FriendlyName = @FriendlyName
+	,TimeLapse = @TimeLapse
+	,TimeLapseMeasurement = @TimeLapseMeasurement
+	,RetryTimeLapse = @RetryTimeLapse
+	,RetryTimeLapseMeasurement = @RetryTimeLapseMeasurement
+	,RetainHistoryNum = @RetainHistoryNum
+	,AttachToEvent = @AttachToEvent
+	,CatchUpEnabled = @CatchUpEnabled
+	,Enabled = @Enabled
+	,ObjectDependencies = @ObjectDependencies
+	,Servers = @Servers,
+	"LastModifiedByUserID" = @LastModifiedByUserID,	
+	"LastModifiedOnDate" = NOW(),
+	ScheduleStartDate = @ScheduleStartDate
+	WHERE ScheduleID = @ScheduleID
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddSchedule"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"AddSchedule"
+GO
+CREATE OR REPLACE FUNCTION {databaseOwner}AddSchedule
+
+	@TypeFullName varchar(200)
+	,@TimeLapse int
+	,@TimeLapseMeasurement varchar(2)
+	,@RetryTimeLapse int
+	,@RetryTimeLapseMeasurement varchar(2)
+	,@RetainHistoryNum int
+	,@AttachToEvent varchar(50)
+	,@CatchUpEnabled boolean
+	,@Enabled boolean
+	,@ObjectDependencies varchar(300)
+	,@Servers varchar(150)
+	,@CreatedByUserID	int
+	,@FriendlyName varchar(200)
+	,@ScheduleStartDate timestamp
+AS
+	INSERT INTO {databaseOwner}Schedule
+		(TypeFullName
+		,TimeLapse
+		,TimeLapseMeasurement
+		,RetryTimeLapse
+		,RetryTimeLapseMeasurement
+		,RetainHistoryNum
+		,AttachToEvent
+		,CatchUpEnabled
+		,Enabled
+		,ObjectDependencies
+		,Servers
+		,FriendlyName
+		,"CreatedByUserID"
+		,"CreatedOnDate"
+		,"LastModifiedByUserID"
+		,"LastModifiedOnDate"
+		,ScheduleStartDate
+		)
+	VALUES
+		(@TypeFullName
+		,@TimeLapse
+		,@TimeLapseMeasurement
+		,@RetryTimeLapse
+		,@RetryTimeLapseMeasurement
+		,@RetainHistoryNum
+		,@AttachToEvent
+		,@CatchUpEnabled
+		,@Enabled
+		,@ObjectDependencies
+		,@Servers
+		,@FriendlyName
+		,@CreatedByUserID
+		,NOW()
+		,@CreatedByUserID
+		,NOW()
+		,@ScheduleStartDate
+		)
+GO
+
+/* DNN-4991 Scheduler main view */
+/********************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetSchedule"') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetSchedule
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSchedule
+ @Server varchar(150)
+AS
+BEGIN
+SELECT
+  S.*
+  , (SELECT max(S1.NextStart)
+   FROM {databaseOwner}ScheduleHistory S1
+   WHERE S1.ScheduleID = S.ScheduleID) as NextStart
+ FROM {databaseOwner}Schedule S
+ WHERE
+  (@Server IS NULL OR S.Servers LIKE '%,' + @Server + ',%' OR S.Servers IS NULL)
+  ORDER BY FriendlyName ASC
+END
+GO
+
+/* CONTENT-2389:  add column PingFailureCount in WebServers table, and event log type WEBSERVER_DISABLED, WEBSERVER_ENABLED, WEBSERVER_PINGFAILED. */
+INSERT INTO {databaseOwner}"EventLogTypes" ("LogTypeKey", "LogTypeFriendlyName", "LogTypeDescription", "LogTypeOwner", "LogTypeCSSClass") VALUES (N'WEBSERVER_DISABLED', N'Web Server Disabled', N'', N'DotNetNuke.Logging.EventLogType', N'GeneralAdminOperation');
+INSERT INTO {databaseOwner}"EventLogTypes" ("LogTypeKey", "LogTypeFriendlyName", "LogTypeDescription", "LogTypeOwner", "LogTypeCSSClass") VALUES (N'WEBSERVER_ENABLED', N'Web Server Enabled', N'', N'DotNetNuke.Logging.EventLogType', N'GeneralAdminOperation');
+INSERT INTO {databaseOwner}"EventLogTypes" ("LogTypeKey", "LogTypeFriendlyName", "LogTypeDescription", "LogTypeOwner", "LogTypeCSSClass") VALUES (N'WEBSERVER_PINGFAILED', N'Web Server Ping Failed', N'', N'DotNetNuke.Logging.EventLogType', N'OperationFailure')
+
+INSERT INTO {databaseOwner}"EventLogConfig" ("LogTypeKey", "LogTypePortalID", "LoggingIsActive", "KeepMostRecent", "EmailNotificationIsActive", "NotificationThreshold", "NotificationThresholdTime", "NotificationThresholdTimeType", "MailFromAddress", "MailToAddress") VALUES (N'WEBSERVER_DISABLED', NULL, 1, 10, 0, 1, 1, 1, N'', N'');
+INSERT INTO {databaseOwner}"EventLogConfig" ("LogTypeKey", "LogTypePortalID", "LoggingIsActive", "KeepMostRecent", "EmailNotificationIsActive", "NotificationThreshold", "NotificationThresholdTime", "NotificationThresholdTimeType", "MailFromAddress", "MailToAddress") VALUES (N'WEBSERVER_ENABLED', NULL, 1, 10, 0, 1, 1, 1, N'', N'');
+INSERT INTO {databaseOwner}"EventLogConfig" ("LogTypeKey", "LogTypePortalID", "LoggingIsActive", "KeepMostRecent", "EmailNotificationIsActive", "NotificationThreshold", "NotificationThresholdTime", "NotificationThresholdTimeType", "MailFromAddress", "MailToAddress") VALUES (N'WEBSERVER_PINGFAILED', NULL, 1, 10, 0, 1, 1, 1, N'', N'')
+GO
+
+IF NOT EXISTS( SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'WebServers' AND  COLUMN_NAME = 'PingFailureCount')
+   BEGIN
+        ALTER TABLE {databaseOwner}WebServers ADD
+            PingFailureCount INT NOT NULL DEFAULT(0)
+    END 
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateServerActivity"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}UpdateServerActivity
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateServerActivity
+    @ServerName			varchar(50),
+    @IISAppName			varchar(200),
+    @CreatedDate		timestamp,
+    @LastActivityDate	timestamp,
+    @PingFailureCount   INT
+AS
+
+	DECLARE @ServerID int
+	SET @ServerID = (SELECT ServerID FROM {databaseOwner}WebServers WHERE ServerName = @ServerName AND IISAppName = @IISAppName)
+
+	IF @ServerID IS NULL
+		BEGIN
+			-- Insert
+			INSERT INTO {databaseOwner}WebServers (
+				ServerName,
+				IISAppName,
+				CreatedDate,
+				LastActivityDate,
+                PingFailureCount,
+				"Enabled"
+			)
+			VALUES (
+				@ServerName,
+				@IISAppName,
+				@CreatedDate,
+				@LastActivityDate,
+                @PingFailureCount,
+				0
+			)
+
+            SELECT @ServerID = lastval()
+		END
+	ELSE
+		BEGIN
+			-- Update
+			UPDATE {databaseOwner}WebServers 
+				SET 
+					LastActivityDate = @LastActivityDate, PingFailureCount = @PingFailureCount
+				WHERE  ServerName = @ServerName AND IISAppName = @IISAppName
+		END
+
+    SELECT @ServerID
+GO
+
+/* DNN-5192 Improve Edit Page Performance - Unneccessary DB Calls */
+/******************************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPermissionsByTab"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPermissionsByTab
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPermissionsByPortalDesktopModule"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPermissionsByPortalDesktopModule
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPermissionsByFolder"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPermissionsByFolder
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPermissionsByModuleID"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPermissionsByModuleID
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPermissionsByModuleDefID"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPermissionsByModuleDefID
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPermissionByCodeAndKey"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPermissionByCodeAndKey
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPermission"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPermission
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPermissions"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPermissions
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPermissions
+AS
+	SELECT * FROM {databaseOwner}Permission
+	ORDER BY ViewOrder
+GO
+
+/* API Cleanup */
+/***************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPortalAlias"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPortalAlias
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPortalAliasByPortalAliasID"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPortalAliasByPortalAliasID
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPortalAliasByPortalID"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPortalAliasByPortalID
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPortalAliases"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPortalAliases
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPortalAliases
+AS
+	SELECT * FROM {databaseOwner}PortalAlias
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetRecycleModules"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetRecycleModules
+GO
+
+
+/* DNN-5249 SI: Page Header Tags are truncated in site template - import / export */
+/**********************************************************************************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddTabToEnd"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}AddTabToEnd
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddTabToEnd
+	@ContentItemID			int,
+    @PortalID				int,
+    @UniqueId				uuid,
+    @VersionGuid			uuid,
+    @DefaultLanguageGuid	uuid,
+    @LocalizedVersionGuid	uuid,
+    @TabName				varchar(200),
+    @IsVisible				boolean,
+    @DisableLink			boolean,
+    @ParentId				int,
+    @IconFile				varchar(100),
+    @IconFileLarge			varchar(100),
+    @Title					varchar(200),
+    @Description			varchar(500),
+    @KeyWords				varchar(500),
+    @Url					varchar(255),
+    @SkinSrc				varchar(200),
+    @ContainerSrc			varchar(200),
+    @StartDate				timestamp,
+    @EndDate				timestamp,
+    @RefreshInterval		int,
+    @PageHeadText			text,
+    @IsSecure				boolean,
+    @PermanentRedirect		boolean,
+    @SiteMapPriority		double precision,
+    @CreatedByUserID		int,
+    @CultureCode			varchar(50)
+
+AS
+
+	BEGIN
+		DECLARE @TabId int
+		DECLARE @TabOrder int 
+		SET @TabOrder = (SELECT MAX(TabOrder) FROM {databaseOwner}Tabs WHERE (ParentId = @ParentId OR (ParentId IS NULL AND @ParentID IS NULL)))
+		IF @TabOrder IS NULL
+			SET @TabOrder = 1
+		ELSE
+			SET @TabOrder = @TabOrder + 2
+
+		-- Create Tab
+		EXECUTE @TabId = {databaseOwner}AddTab 
+							@ContentItemID,
+							@PortalID,
+							@TabOrder,
+							@UniqueId,
+							@VersionGuid,
+							@DefaultLanguageGuid,
+							@LocalizedVersionGuid,
+							@TabName,
+							@IsVisible,
+							@DisableLink,
+							@ParentId,
+							@IconFile,
+							@IconFileLarge,
+							@Title,
+							@Description,
+							@KeyWords,
+							@Url,
+							@SkinSrc,
+							@ContainerSrc,
+							@StartDate,
+							@EndDate,
+							@RefreshInterval,
+							@PageHeadText,
+							@IsSecure,
+							@PermanentRedirect,
+							@SiteMapPriority,
+							@CreatedByUserID,
+							@CultureCode;
+		
+		-- Update Content Item
+		UPDATE {databaseOwner}ContentItems
+			SET TabID = @TabId
+			WHERE ContentItemID = @ContentItemID
+
+		SELECT @TabId
+	END
+GO
+
+/********************************************************
+ * INDEX: Analytics_PageTime_TabId - issu #: DNN-5263
+ ********************************************************/
+IF NOT EXISTS (SELECT 1 FROM sys.indexes
+				WHERE object_id = to_regclass(N'{databaseOwner}"Journal"')
+				AND name = N'IX_Journal_ContentItemId')
+    CREATE NONCLUSTERED INDEX "IX_Journal_ContentItemId"
+		ON {databaseOwner}"Journal" ("ContentItemId")
+		INCLUDE ("GroupId")
+GO
+
+/***** Fix bug Content-2481: add workflow source table to store the workflow caller. *****/
+IF NOT EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}ContentWorkflowSources') AND 0 = 1)
+	BEGIN
+		CREATE TABLE {databaseOwner}ContentWorkflowSources
+			(
+				"SourceID" INT NOT NULL IDENTITY (1, 1),
+				"WorkflowID" INT NOT NULL,
+				"SourceName" varchar(20) NOT NULL,
+				"SourceType" varchar(250) NOT NULL
+				CONSTRAINT "PK_ContentWorkflowSources" PRIMARY KEY CLUSTERED (SourceID),
+				CONSTRAINT "IX_ContentWorkflowSources" UNIQUE NONCLUSTERED  (WorkflowID ASC, SourceName ASC),
+				CONSTRAINT "FK_ContentWorkflowSources_ContentWorkflows" FOREIGN KEY (WorkflowID) 
+					REFERENCES {databaseOwner}ContentWorkflows (WorkflowID) ON DELETE  CASCADE
+			) 
+	END
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetContentWorkflowSource"') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetContentWorkflowSource"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetContentWorkflowSource"
+	@WorkflowID INT,
+    @SourceName varchar(20)
+AS
+    SELECT 
+		"SourceID",
+		"WorkflowID",
+		"SourceName",
+		"SourceType"
+	FROM {databaseOwner}ContentWorkflowSources
+    WHERE WorkflowID = @WorkflowID AND SourceName = @SourceName
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddContentWorkflowSource"') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddContentWorkflowSource"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddContentWorkflowSource"
+	@WorkflowID INT,
+    @SourceName varchar(20),
+    @SourceType varchar(250)
+AS
+    INSERT INTO  {databaseOwner}ContentWorkflowSources(
+		"WorkflowID",
+		"SourceName",
+		"SourceType")
+    VALUES(
+        @WorkflowID,
+        @SourceName,
+        @SourceType
+    )
+
+    SELECT lastval()
+GO
+
+/***** Fix bug Content-2390: Add log type WEBSERVER_CREATED, WEBSERVER_UPDATED *****/
+INSERT INTO {databaseOwner}"EventLogTypes" ("LogTypeKey", "LogTypeFriendlyName", "LogTypeDescription", "LogTypeOwner", "LogTypeCSSClass") VALUES (N'FOLDER_MOVED', N'Folder Moved', N'', N'DotNetNuke.Logging.EventLogType', N'ItemUpdated')
+
+INSERT INTO {databaseOwner}"EventLogConfig" ("LogTypeKey", "LogTypePortalID", "LoggingIsActive", "KeepMostRecent", "EmailNotificationIsActive", "NotificationThreshold", "NotificationThresholdTime", "NotificationThresholdTimeType", "MailFromAddress", "MailToAddress") VALUES (N'FOLDER_MOVED', NULL, 1, 10, 0, 1, 1, 1, N'', N'')
+
+/***** Fix bug Content-2547: add sp UpdateFileHashCode. *****/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"UpdateFileHashCode"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"UpdateFileHashCode"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateFileHashCode"
+	@FileId				  Int, 		-- Not Null
+	@HashCode VARCHAR(40)  -- Not NULL
+AS
+BEGIN
+    UPDATE {databaseOwner}"Files"
+    SET    SHA1Hash = @HashCode
+    WHERE  FileId = @FileId
+END
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

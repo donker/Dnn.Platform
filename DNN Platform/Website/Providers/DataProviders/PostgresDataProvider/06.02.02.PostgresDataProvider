@@ -1,0 +1,242 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/**************** Fix bug DNN-21747 ***************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"BuildTabLevelAndPath"') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"BuildTabLevelAndPath"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"BuildTabLevelAndPath"(@TabId INT, @IncludeChild boolean = 0)
+	AS
+	BEGIN
+		DECLARE @ParentId INT, @Level INT, @TabPath varchar(255), @TabName varchar(50)
+		SELECT @ParentId = ParentId, @TabName = TabName FROM {databaseOwner}"Tabs" WHERE TabID = @TabId
+		IF @ParentId > 0
+		BEGIN
+			SELECT 
+				@Level = "Level" + 1,
+				@TabPath = TabPath + '//' + {databaseOwner}"RemoveStringCharacters"(@TabName, '&? ./''-#:')
+			 FROM {databaseOwner}"Tabs" WHERE TabID = @ParentId
+		END
+		ELSE
+		BEGIN
+			SELECT @Level = 0, @TabPath = '//' + {databaseOwner}"RemoveStringCharacters"(@TabName, '&? ./''-#:')
+		END
+		
+		UPDATE {databaseOwner}"Tabs" SET "Level" = @Level, TabPath = @TabPath WHERE TabID = @TabId
+		
+		IF @IncludeChild = 1
+		BEGIN
+			DECLARE @ChildTabs TABLE(TabID INT)
+			DECLARE @ChildID INT
+			INSERT INTO @ChildTabs SELECT TabID FROM {databaseOwner}"Tabs" WHERE ParentId =  @TabId
+			WHILE EXISTS (SELECT /* TOP 1 -> add LIMIT */ TabID FROM @ChildTabs)
+				BEGIN
+					SET @ChildID = (SELECT /* TOP 1 -> add LIMIT */ TabID FROM @ChildTabs)
+					EXEC {databaseOwner}"BuildTabLevelAndPath" @ChildID, @IncludeChild
+					DELETE FROM @ChildTabs WHERE TabID = @ChildID
+				END
+		END
+	END
+
+GO
+
+
+
+/**************** Fix bug DNN-20539 ***************/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetScheduleByTypeFullName"') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetScheduleByTypeFullName"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetScheduleByTypeFullName"
+	@TypeFullName	varchar(200),
+	@Server			varchar(150)
+AS
+    SELECT S.*
+	FROM {databaseOwner}"Schedule" S
+	WHERE S.TypeFullName = @TypeFullName 
+		AND (@Server IS NULL OR COALESCE(s.Servers, '') = '' OR ',' + s.Servers + ',' LIKE '%,' + @Server + ',%')
+GO
+
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetScheduleByEvent"') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetScheduleByEvent"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetScheduleByEvent"
+	@EventName	varchar(50),
+	@Server		varchar(150)
+AS
+    SELECT S.*
+	FROM {databaseOwner}"Schedule" S
+	WHERE S.AttachToEvent = @EventName
+		AND (@Server IS NULL OR COALESCE(s.Servers, '') = '' OR ',' + s.Servers + ',' LIKE '%,' + @Server + ',%')
+GO
+
+/**************** Fix Bug 21784 **********************/
+/* Add GetUsersByPropertyName Function */
+/***************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetUsersByPropertyName"') AND type in (N'FN', N'TF', N'IF'))
+	DROP FUNCTION {databaseOwner}"GetUsersByPropertyName"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUsersByPropertyName"
+(
+	@PropertyName varchar(100),
+	@PropertyValue text,
+	@PortalID int
+)
+RETURNS TABLE
+AS
+	RETURN
+		SELECT *
+			FROM {databaseOwner}"vw_Profile"
+			WHERE PropertyName = @PropertyName 
+				AND PropertyValue LIKE @PropertyValue
+				AND PortalID = @PortalID
+
+GO
+
+/**************** Fix Bug 18658: Set AddTab to return the tab id **********************/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"AddTab"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}"AddTab"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddTab" 
+    @ContentItemID			int,
+    @PortalID				int,
+    @TabOrder				int,
+    @UniqueId				uuid,
+    @VersionGuid			uuid,
+    @DefaultLanguageGuid	uuid,
+    @LocalizedVersionGuid	uuid,
+    @TabName				varchar(50),
+    @IsVisible				boolean,
+    @DisableLink			boolean,
+    @ParentId				int,
+    @IconFile				varchar(100),
+    @IconFileLarge			varchar(100),
+    @Title					varchar(200),
+    @Description			varchar(500),
+    @KeyWords				varchar(500),
+    @Url					varchar(255),
+    @SkinSrc				varchar(200),
+    @ContainerSrc			varchar(200),
+    @StartDate				timestamp,
+    @EndDate				timestamp,
+    @RefreshInterval		int,
+    @PageHeadText			text,
+    @IsSecure				boolean,
+    @PermanentRedirect		boolean,
+    @SiteMapPriority		double precision,
+    @CreatedByUserID		int,
+    @CultureCode			varchar(50)
+
+AS
+    INSERT INTO {databaseOwner}Tabs (
+        ContentItemID,
+        PortalID,
+        TabOrder,
+        UniqueId,
+        VersionGuid,
+        DefaultLanguageGuid,
+        LocalizedVersionGuid,
+        TabName,
+        IsVisible,
+        DisableLink,
+        ParentId,
+        IconFile,
+        IconFileLarge,
+        Title,
+        Description,
+        KeyWords,
+        IsDeleted,
+        Url,
+        SkinSrc,
+        ContainerSrc,
+        StartDate,
+        EndDate,
+        RefreshInterval,
+        PageHeadText,
+        IsSecure,
+        PermanentRedirect,
+        SiteMapPriority,
+        CreatedByUserID,
+        CreatedOnDate,
+        LastModifiedByUserID,
+        LastModifiedOnDate,
+        CultureCode
+    )
+    VALUES (
+        @ContentItemID,
+        @PortalID,
+        @TabOrder,
+        @UniqueId,
+        @VersionGuid,
+        @DefaultLanguageGuid,
+        @LocalizedVersionGuid,
+        @TabName,
+        @IsVisible,
+        @DisableLink,
+        @ParentId,
+        @IconFile,
+        @IconFileLarge,
+        @Title,
+        @Description,
+        @KeyWords,
+        0,
+        @Url,
+        @SkinSrc,
+        @ContainerSrc,
+        @StartDate,
+        @EndDate,
+        @RefreshInterval,
+        @PageHeadText,
+        @IsSecure,
+        @PermanentRedirect,
+        @SiteMapPriority,
+        @CreatedByUserID,
+        NOW(),
+        @CreatedByUserID,
+        NOW(),
+        @CultureCode
+    )
+	DECLARE @TabId INT
+    SELECT @TabId = lastval()
+    EXEC {databaseOwner}BuildTabLevelAndPath @TabId
+	SELECT @TabId
+    RETURN @TabId
+GO
+
+
+/*****************  Fix bug 21989 **********************/
+IF  EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = to_regclass(N'"FK_UserRelationships_Users_OnRelatedUser"') AND parent_object_id = to_regclass(N'{databaseOwner}"UserRelationships"'))
+ALTER TABLE {databaseOwner}"UserRelationships" DROP CONSTRAINT "FK_UserRelationships_Users_OnRelatedUser"
+GO
+ 
+ 
+ALTER TABLE {databaseOwner}"UserRelationships"
+WITH CHECK ADD CONSTRAINT "FK_UserRelationships_Users_OnRelatedUser" FOREIGN KEY("RelatedUserID")
+REFERENCES {databaseOwner}"Users" ("UserID")
+GO
+
+ALTER TABLE {databaseOwner}"UserRelationships" CHECK CONSTRAINT "FK_UserRelationships_Users_OnRelatedUser"
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

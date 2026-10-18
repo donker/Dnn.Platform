@@ -1,0 +1,216 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* Fix to Add Property Definition */
+/**********************************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}AddPropertyDefinition') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}AddPropertyDefinition
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddPropertyDefinition
+	@PortalId int,
+	@ModuleDefId int,
+	@DataType int,
+	@DefaultValue varchar(50),
+	@PropertyCategory varchar(50),
+	@PropertyName varchar(50),
+	@Required boolean,
+	@ValidationExpression varchar(100),
+	@ViewOrder int,
+	@Visible boolean,
+    @Length int
+
+AS
+
+DECLARE @PropertyDefinitionId int
+
+SELECT @PropertyDefinitionId = PropertyDefinitionId
+	FROM   {databaseOwner}ProfilePropertyDefinition
+	WHERE  PortalId = @PortalId
+		AND PropertyName = @PropertyName
+
+IF @PropertyDefinitionId is null
+	BEGIN
+		INSERT INTO {databaseOwner}ProfilePropertyDefinition	(
+				PortalId,
+				ModuleDefId,
+				Deleted,
+				DataType,
+				DefaultValue,
+				PropertyCategory,
+				PropertyName,
+				Required,
+				ValidationExpression,
+				ViewOrder,
+				Visible,
+				Length
+			)
+			VALUES	(
+				@PortalId,
+				@ModuleDefId,
+				0,
+				@DataType,
+				@DefaultValue,
+				@PropertyCategory,
+				@PropertyName,
+				@Required,
+				@ValidationExpression,
+				@ViewOrder,
+				@Visible,
+				@Length
+			)
+
+		SELECT @PropertyDefinitionId = lastval()
+	END
+ELSE
+	BEGIN
+		UPDATE {databaseOwner}ProfilePropertyDefinition 
+			SET DataType = @DataType,
+				ModuleDefId = @ModuleDefId,
+				DefaultValue = @DefaultValue,
+				PropertyCategory = @PropertyCategory,
+				Required = @Required,
+				ValidationExpression = @ValidationExpression,
+				ViewOrder = @ViewOrder,
+				Deleted = 0,
+				Visible = @Visible,
+				Length = @Length
+			WHERE PropertyDefinitionId = @PropertyDefinitionId
+	END
+	
+SELECT @PropertyDefinitionId
+
+GO
+
+/* Add GetPropertyDefinitionByName */
+/***********************************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}GetPropertyDefinitionByName') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}GetPropertyDefinitionByName
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPropertyDefinitionByName
+
+	@PortalID	int,
+	@Name		varchar(50)
+
+AS
+SELECT	*
+FROM	{databaseOwner}ProfilePropertyDefinition
+WHERE PortalID = @PortalID
+	AND PropertyName = @Name
+ORDER BY ViewOrder
+
+GO
+
+/* Add GetPropertyDefinitionsByCategory */
+/***********************************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}GetPropertyDefinitionsByCategory') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}GetPropertyDefinitionsByCategory
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPropertyDefinitionsByCategory
+
+	@PortalID	int,
+	@Category	varchar(50)
+
+AS
+SELECT	*
+FROM	{databaseOwner}ProfilePropertyDefinition
+WHERE PortalID = @PortalID
+	AND PropertyCategory = @Category
+ORDER BY ViewOrder
+GO
+
+
+/* Add Index on UserId to UserProfile */
+/**************************************/
+
+IF NOT EXISTS ( SELECT * FROM sysindexes WHERE name = N'IX_UserProfile')
+	CREATE NONCLUSTERED INDEX IX_UserProfile ON {databaseOwner}UserProfile (UserID) ON "PRIMARY"
+GO
+
+
+/* Fix to GetUserRolesByUsername */
+/*********************************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}GetUserRolesByUsername') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}GetUserRolesByUsername
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetUserRolesByUsername
+
+@PortalId int, 
+@Username varchar(100), 
+@Rolename varchar(50)
+
+AS
+
+IF @UserName Is Null
+	BEGIN
+		SELECT	R.*,        
+				U.DisplayName As FullName,
+				UR.UserRoleID,
+				UR.UserID,
+				UR.EffectiveDate,
+				UR.ExpiryDate,
+				UR.IsTrialUsed
+			FROM	{databaseOwner}UserRoles UR
+				INNER JOIN {databaseOwner}Users U ON UR.UserID = U.UserID
+				INNER JOIN {databaseOwner}Roles R ON R.RoleID = UR.RoleID
+			WHERE  R.PortalId = @PortalId
+				AND    (R.Rolename = @Rolename or @RoleName is NULL)
+	END
+ELSE
+	BEGIN
+		IF @RoleName Is NULL
+			BEGIN
+				SELECT	R.*,        
+						U.DisplayName As FullName,
+						UR.UserRoleID,
+						UR.UserID,
+						UR.EffectiveDate,
+						UR.ExpiryDate,
+						UR.IsTrialUsed
+					FROM	{databaseOwner}UserRoles UR
+						INNER JOIN {databaseOwner}Users U ON UR.UserID = U.UserID
+						INNER JOIN {databaseOwner}Roles R ON R.RoleID = UR.RoleID
+					WHERE  R.PortalId = @PortalId
+						AND    (U.Username = @Username or @Username is NULL)
+			END
+		ELSE
+			BEGIN
+				SELECT	R.*,        
+						U.DisplayName As FullName,
+						UR.UserRoleID,
+						UR.UserID,
+						UR.EffectiveDate,
+						UR.ExpiryDate,
+						UR.IsTrialUsed
+					FROM	{databaseOwner}UserRoles UR
+						INNER JOIN {databaseOwner}Users U ON UR.UserID = U.UserID
+						INNER JOIN {databaseOwner}Roles R ON R.RoleID = UR.RoleID
+					WHERE  R.PortalId = @PortalId
+						AND    (R.Rolename = @Rolename or @RoleName is NULL)
+						AND    (U.Username = @Username or @Username is NULL)
+			END
+	END
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

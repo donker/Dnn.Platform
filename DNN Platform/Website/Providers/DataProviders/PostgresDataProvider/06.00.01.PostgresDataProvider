@@ -1,0 +1,161 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* DNN-13590 - Adjust GetFileContent for performance */
+/*****************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetFileContent"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetFileContent"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFileContent"
+	@FileId int
+AS
+BEGIN
+	SELECT Content
+	FROM {databaseOwner}"Files"
+	WHERE FileId = @FileId
+END
+GO
+
+/* DNN-13592 - Adjust GetFolderPermissionsByPortal for performance */
+/*******************************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetFolderPermissionsByPortal"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetFolderPermissionsByPortal"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetFolderPermissionsByPortal"
+	@PortalId int
+AS
+BEGIN
+	IF @PortalId IS NOT NULL BEGIN
+		SELECT *
+		FROM {databaseOwner}vw_FolderPermissions
+		WHERE PortalID = @PortalID
+	END
+	ELSE BEGIN
+		SELECT *
+		FROM {databaseOwner}vw_FolderPermissions
+		WHERE PortalID IS NULL
+	END
+END
+GO
+
+/* DNN-13815 - Adjust Dashboard_GetControls for performance */
+/************************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"Dashboard_GetControls"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"Dashboard_GetControls"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Dashboard_GetControls" 
+	@IsEnabled boolean
+AS
+BEGIN
+	IF @IsEnabled = 0 BEGIN
+		SELECT *
+		FROM {databaseOwner}"Dashboard_Controls"
+		ORDER BY ViewOrder
+	END
+	ELSE BEGIN
+		SELECT *
+		FROM {databaseOwner}"Dashboard_Controls"
+		WHERE IsEnabled = 1
+		ORDER BY ViewOrder
+	END
+END
+GO
+
+/* DNN-13813 - Adjust AddScheduleItemSetting for performance */
+/*************************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"AddScheduleItemSetting"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddScheduleItemSetting"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddScheduleItemSetting"
+	@ScheduleID int,
+	@Name varchar(50),
+	@Value varchar(256)
+AS
+BEGIN
+	UPDATE {databaseOwner}"ScheduleItemSettings"
+	SET SettingValue = @Value
+	WHERE ScheduleID = @ScheduleID
+	AND SettingName = @Name
+
+	IF @@ROWCOUNT = 0 BEGIN
+		INSERT INTO {databaseOwner}"ScheduleItemSettings" (ScheduleID, SettingName, Settingvalue)
+		VALUES (@ScheduleID, @Name, @Value)
+	END
+END
+GO
+
+/* DNNPRO-17057 - Folder Provider - Folder icon changes to standard after removal of provider */
+/**********************************************************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"DeleteFolderMapping"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"DeleteFolderMapping"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"DeleteFolderMapping"
+	@FolderMappingID int
+AS
+BEGIN
+	DELETE
+	FROM {databaseOwner}"FolderMappings"
+	WHERE FolderMappingID = @FolderMappingID
+END
+GO
+
+/* DNN-17298 - Reduce deadlock risk during execution of stored procedure DeleteSiteLog */
+/**************************************************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"DeleteSiteLog"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"DeleteSiteLog"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"DeleteSiteLog"
+	@timestamp                      timestamp, 
+	@PortalID                      int
+
+AS
+	DELETE FROM {databaseOwner}SiteLog WITH(READPAST)
+	WHERE  PortalId = @PortalID
+		AND    timestamp < @timestamp
+GO
+
+/* DNN-17243 - Sorting in the schedule history grid should be ordered (last started at the top) */
+/**************************************************************************************/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetScheduleHistory"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetScheduleHistory"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetScheduleHistory @ScheduleID INT
+AS 
+    SELECT  S.* ,
+            SH.*
+    FROM    {databaseOwner}Schedule S
+            INNER JOIN {databaseOwner}ScheduleHistory SH ON S.ScheduleID = SH.ScheduleID
+    WHERE   S.ScheduleID = @ScheduleID
+            OR @ScheduleID = -1
+    ORDER BY SH.StartDate DESC
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

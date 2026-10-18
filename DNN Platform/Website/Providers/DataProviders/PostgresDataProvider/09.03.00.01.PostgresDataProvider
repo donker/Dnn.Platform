@@ -1,0 +1,297 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* Implement new default pages */
+/*******************************************/
+
+ALTER TABLE {databaseOwner}PortalLocalization
+ADD TermsTabId "int" NULL, PrivacyTabId "int" NULL
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}UpdatePortalInfo') AND type in (N'P', N'PC'))
+DROP FUNCTION IF EXISTS {databaseOwner}UpdatePortalInfo
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdatePortalInfo
+	@PortalID				INT,
+	@PortalGroupID			INT,
+	@PortalName				varchar(128),
+	@LogoFile				varchar(50),
+	@FooterText				varchar(100),
+	@ExpiryDate				timestamp,
+	@UserRegistration		INT,
+	@BannerAdvertising		INT,
+	@Currency				CHAR(3),
+	@AdministratorId		INT,
+	@HostFee				numeric(19,4),
+	@HostSpace				INT,
+	@PageQuota				INT,
+	@UserQuota				INT,
+	@PaymentProcessor		varchar(50),
+	@ProcessorUserId		varchar(50),
+	@ProcessorPassword		varchar(50),
+	@Description			varchar(500),
+	@KeyWords				varchar(500),
+	@BackgroundFile			varchar(50),
+	@SiteLogHistory			INT,
+	@SplashTabId			INT,
+	@HomeTabId				INT,
+	@LoginTabId				INT,
+	@RegisterTabId			INT,
+	@UserTabId				INT,
+	@SearchTabId			INT,
+    @Custom404TabId			INT,
+    @Custom500TabId			INT,
+    @TermsTabId				INT,
+    @PrivacyTabId			INT,
+	@DefaultLanguage		varchar(10),
+	@HomeDirectory			VARCHAR(100),
+	@LastModifiedByUserID	INT,
+	@CultureCode			varchar(50)
+
+AS
+
+	UPDATE {databaseOwner}Portals
+		SET    
+		   PortalGroupID		= @PortalGroupID,
+		   ExpiryDate			= @ExpiryDate,
+		   UserRegistration		= @UserRegistration,
+		   BannerAdvertising	= @BannerAdvertising,
+		   Currency				= @Currency,
+		   AdministratorId		= @AdministratorId,
+		   HostFee				= @HostFee,
+		   HostSpace			= @HostSpace,
+		   PageQuota			= @PageQuota,
+		   UserQuota			= @UserQuota,
+		   PaymentProcessor		= @PaymentProcessor,
+		   ProcessorUserId		= @ProcessorUserId,
+		   ProcessorPassword	= @ProcessorPassword,
+		   SiteLogHistory		= @SiteLogHistory,
+		   DefaultLanguage		= @DefaultLanguage,
+		   HomeDirectory		= @HomeDirectory,
+		   LastModifiedByUserID = @LastModifiedByUserID,
+		   LastModifiedOnDate	= NOW()
+	WHERE  PortalId = @PortalID
+
+    IF EXISTS (SELECT * FROM {databaseOwner}PortalLocalization WHERE PortalId = @PortalID AND CultureCode = @CultureCode)
+	BEGIN 
+		UPDATE {databaseOwner}PortalLocalization
+			SET
+				PortalName				= @PortalName,
+				LogoFile				= @LogoFile,
+				FooterText				= @FooterText,
+				Description				= @Description,
+				KeyWords				= @KeyWords,
+				BackgroundFile			= @BackgroundFile,
+				HomeTabId				= @HomeTabId,
+				LoginTabId				= @LoginTabId,
+				RegisterTabId			= @RegisterTabId,
+				UserTabId				= @UserTabId,
+				SplashTabId				= @SplashTabId,
+				SearchTabId				= @SearchTabId,
+                Custom404TabId			= @Custom404TabId,
+                Custom500TabId			= @Custom500TabId,
+				TermsTabId				= @TermsTabId,
+				PrivacyTabId			= @PrivacyTabId,
+				LastModifiedByUserID	= @LastModifiedByUserID,
+				LastModifiedOnDate		= NOW()
+		WHERE	PortalId = @PortalID 
+			AND CultureCode = @CultureCode
+	END 
+ELSE
+	BEGIN 
+		DECLARE @AdminTabId int
+		SET @AdminTabId = (SELECT AdminTabId 
+								FROM {databaseOwner}PortalLocalization 
+								WHERE PortalID = @PortalID AND CultureCode='en-US')
+
+		INSERT INTO {databaseOwner}PortalLocalization (
+			"PortalID",
+			"CultureCode",
+			"PortalName",
+			"LogoFile",
+			"FooterText",
+			"Description",
+			"KeyWords",
+			"BackgroundFile",
+			"HomeTabId",
+			"LoginTabId",
+			"UserTabId",
+			"AdminTabId",
+			"SplashTabId",
+			"SearchTabId",
+            "Custom404TabId",
+            "Custom500TabId",
+			"TermsTabId",
+			"PrivacyTabId",
+			"CreatedByUserID",
+			"CreatedOnDate",
+			"LastModifiedByUserID",
+			"LastModifiedOnDate"
+		)
+		VALUES (
+			@PortalID,
+			@CultureCode,
+			@PortalName,
+			@LogoFile, 
+			@FooterText,
+			@Description,
+			@KeyWords,
+			@BackgroundFile,
+			@HomeTabId ,
+			@LoginTabId ,
+			@UserTabId,
+			@AdminTabid,
+			@SplashTabId,
+			@SearchTabId,
+            @Custom404TabId,
+            @Custom500TabId,
+			@TermsTabId,
+			@PrivacyTabId,
+			-1,
+			NOW(),
+			-1,
+			NOW()
+		)
+	END
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}UpdatePortalSetup') AND type in (N'P', N'PC'))
+DROP FUNCTION IF EXISTS {databaseOwner}UpdatePortalSetup
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdatePortalSetup
+	@PortalId				INT,
+	@AdministratorId		INT,
+	@AdministratorRoleId	INT,
+	@RegisteredRoleId		INT,
+	@SplashTabId			INT,
+	@HomeTabId				INT,
+	@LoginTabId				INT,
+	@RegisterTabId			INT,
+	@UserTabId				INT,
+	@SearchTabId            INT,
+    @Custom404TabId         INT,
+    @Custom500TabId         INT,
+    @TermsTabId             INT,
+    @PrivacyTabId           INT,
+	@AdminTabId				INT,
+	@CultureCode			varchar(50)
+
+AS
+	UPDATE {databaseOwner}Portals
+		SET    
+			AdministratorId = @AdministratorId, 
+			AdministratorRoleId = @AdministratorRoleId, 
+			RegisteredRoleId = @RegisteredRoleId
+	WHERE  PortalId = @PortalId
+
+	UPDATE {databaseOwner}PortalLocalization
+		SET 
+			HomeTabId = @HomeTabId,
+			LoginTabId = @LoginTabId,
+			UserTabId = @UserTabId,
+			RegisterTabId = @RegisterTabId,
+			AdminTabId = @AdminTabId,
+			SplashTabId = @SplashTabId,
+			SearchTabId = @SearchTabId,
+            Custom404TabId = @Custom404TabId,
+            Custom500TabId = @Custom500TabId,
+            TermsTabId = @TermsTabId,
+            PrivacyTabId = @PrivacyTabId
+      WHERE portalID = @PortalID
+GO
+
+IF to_regclass(N'{databaseOwner}"vw_Portals"', N'V') IS NOT NULL
+	DROP VIEW {databaseOwner}"vw_Portals"
+GO
+
+CREATE VIEW {databaseOwner}"vw_Portals"
+AS
+    SELECT
+        P.PortalID,
+        P.PortalGroupID,
+        PL.PortalName,
+		 Case when PL.LogoFile LIKE 'fileid=%' 
+			then (SELECT COALESCE(Folder, '') + "FileName" FROM {databaseOwner}"vw_Files"
+			 WHERE fileid = CAST(SUBSTRING(PL.LogoFile, 8, 10) AS Int))
+			 else Coalesce(PL.LogoFile,'')
+			 end as LogoFile,
+        PL.FooterText,
+        P.ExpiryDate,
+        P.UserRegistration,
+        P.BannerAdvertising,
+        P.AdministratorId,
+        P.Currency,
+        P.HostFee,
+        P.HostSpace,
+        P.PageQuota,
+        P.UserQuota,
+        P.AdministratorRoleId,
+        P.RegisteredRoleId,
+        PL.Description,
+        PL.KeyWords,
+         Case when PL.BackgroundFile LIKE 'fileid=%' 
+			then (SELECT COALESCE(Folder, '') + "FileName" FROM {databaseOwner}"vw_Files"
+			 WHERE fileid = CAST(SUBSTRING(PL.BackgroundFile, 8, 10) AS Int))
+			 else Coalesce(PL.BackgroundFile,'')
+			 end as BackgroundFile
+		,
+        P.GUID,
+        P.PaymentProcessor,
+        P.ProcessorUserId,
+        P.ProcessorPassword,
+        P.SiteLogHistory,
+        U.Email,
+        P.DefaultLanguage,
+        P.TimezoneOffset,
+        PL.AdminTabId,
+        P.HomeDirectory,
+        PL.SplashTabId,
+       PL.HomeTabId,
+        PL.LoginTabId,
+        PL.RegisterTabId,
+        PL.UserTabId,
+        PL.SearchTabId,
+        PL.Custom404TabId,
+        PL.Custom500TabId,
+        PL.TermsTabId,
+        PL.PrivacyTabId,
+        {databaseOwner}SuperUserTabID() AS SuperTabId,
+        P.CreatedByUserID,
+        P.CreatedOnDate,
+        P.LastModifiedByUserID,
+        P.LastModifiedOnDate,
+        PL.CultureCode
+    FROM       {databaseOwner}"Portals"            AS P
+    INNER JOIN {databaseOwner}"PortalLocalization" AS PL ON P.PortalID = PL.PortalID
+    LEFT  JOIN {databaseOwner}"Users"              AS U  ON P.AdministratorId = U.UserID
+GO
+
+IF to_regclass(N'{databaseOwner}"vw_PortalsDefaultLanguage"', N'V') IS NOT NULL
+	DROP VIEW {databaseOwner}"vw_PortalsDefaultLanguage"
+GO
+
+CREATE VIEW {databaseOwner}"vw_PortalsDefaultLanguage"
+AS
+SELECT
+	*
+FROM {databaseOwner}"vw_Portals"
+WHERE CultureCode = DefaultLanguage
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

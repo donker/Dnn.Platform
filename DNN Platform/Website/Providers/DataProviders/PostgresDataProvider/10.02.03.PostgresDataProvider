@@ -1,0 +1,23 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+UPDATE {databaseOwner}"PortalSettings"
+SET SettingName='CrmOverrideDefaultSettings'
+WHERE SettingName='CrmUseApplicationSettings'
+GO
+
+DELETE FROM {databaseOwner}"PortalSettings"
+WHERE SettingName IN('CrmEnableCompositeFiles', 'CrmMinifyCss', 'CrmMinifyJs', 'ClientResourcesManagementMode')
+GO

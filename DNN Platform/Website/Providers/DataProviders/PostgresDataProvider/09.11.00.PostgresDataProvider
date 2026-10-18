@@ -1,0 +1,272 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+UPDATE {databaseOwner}"PortalSettings"
+SET SettingName = 'SSLSetup'
+WHERE SettingName = 'SSLEnabled'
+GO
+
+UPDATE {databaseOwner}"PortalSettings"
+SET SettingValue = '0'
+WHERE SettingName = 'SSLSetup' AND SettingValue = 'False'
+GO
+
+UPDATE {databaseOwner}"PortalSettings"
+SET SettingValue = '2'
+WHERE SettingName = 'SSLSetup'
+ AND SettingValue = 'True'
+GO
+
+
+/*    Add scheduled task to delete expired auth cookies       */
+/************************************************************/
+
+IF NOT EXISTS(SELECT ScheduleID FROM {databaseOwner}"Schedule" WHERE TypeFullName = 'DotNetNuke.Security.Cookies.PurgeAuthCookiesTask, DOTNETNUKE')
+BEGIN
+	INSERT INTO {databaseOwner}"Schedule" ("TypeFullName", "TimeLapse", "TimeLapseMeasurement", "RetryTimeLapse", "RetryTimeLapseMeasurement", "RetainHistoryNum", "AttachToEvent", "CatchUpEnabled", "Enabled", "ObjectDependencies", "Servers", "CreatedByUserID", "CreatedOnDate", "LastModifiedByUserID", "LastModifiedOnDate", "FriendlyName") 
+	VALUES ('DotNetNuke.Security.Cookies.PurgeAuthCookiesTask, DOTNETNUKE', 1, 'h', 30, 'm', 10, '', 0, 1, '', NULL, NULL, NOW(), NULL, NOW(), N'Purge Expired Authentication Cookies')
+END
+GO
+
+IF to_regclass(N'{databaseOwner}"AuthCookies_DeleteOld"', 'P') IS NOT NULL
+    DROP FUNCTION IF EXISTS {databaseOwner}"AuthCookies_DeleteOld"
+GO
+
+/*    Ensure that the AuthCookies doesn't time out          */
+/************************************************************/
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AuthCookies_DeleteOld"
+	@CutoffDate   timestamp -- in UTC
+AS
+BEGIN
+	DELETE TOP(10000) FROM {databaseOwner}"AuthCookies"
+	WHERE ExpiresOn < @CutoffDate
+END
+GO
+
+/*    Set IsSecure to true for all tabs of a portal         */
+/************************************************************/
+
+IF EXISTS (SELECT * FROM sys.Procedures WHERE object_id = to_regclass(N'{databaseOwner}"SetAllPortalTabsSecure"'))
+    DROP FUNCTION IF EXISTS {databaseOwner}"SetAllPortalTabsSecure";
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"SetAllPortalTabsSecure"
+@PortalId INT,
+@Secure boolean
+AS
+UPDATE {databaseOwner}"Tabs"
+SET IsSecure=@Secure
+WHERE PortalId=@PortalId
+GO
+
+/*    Add PortalPermissions table and procedures            */
+/************************************************************/
+
+IF NOT EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}PortalPermission') AND 0 = 1)
+BEGIN
+    CREATE TABLE {databaseOwner}"PortalPermission"(
+	    	"PortalPermissionId" "INT" IDENTITY(1,1) NOT NULL,
+			"PortalId" "INT" NULL,
+	        "PermissionId" "INT" NOT NULL,
+            "AllowAccess" "boolean" NOT NULL,
+            "RoleID" "INT" NULL,
+            "UserID" "INT" NULL,
+	        "CreatedByUserID" "INT" NULL,
+	        "CreatedOnDate" "timestamp" NULL,
+	        "LastModifiedByUserID" "INT" NULL,
+	        "LastModifiedOnDate" "timestamp" NULL,
+        CONSTRAINT "PK_PortalPermission" PRIMARY KEY CLUSTERED ("PortalPermissionId" ASC),
+        CONSTRAINT "FK_PortalPermission_PortalId" FOREIGN KEY("PortalId") REFERENCES {databaseOwner}"Portals" ("PortalId"),
+        CONSTRAINT "FK_PortalPermission_PermissionId" FOREIGN KEY("PermissionId") REFERENCES {databaseOwner}"Permission" ("PermissionId"),
+        CONSTRAINT "FK_PortalPermission_RoleId" FOREIGN KEY("RoleId") REFERENCES {databaseOwner}"Roles" ("RoleId"),
+        CONSTRAINT "FK_PortalPermission_UserId" FOREIGN KEY("UserId") REFERENCES {databaseOwner}"Users" ("UserId")
+    )
+END
+GO
+
+CREATE UNIQUE NONCLUSTERED INDEX "IX_PortalPermission_Roles" ON {databaseOwner}"PortalPermission" ("RoleID" ASC,"PortalID" ASC,"PermissionID" ASC) INCLUDE("AllowAccess") WHERE ("RoleID" IS NOT NULL)
+CREATE UNIQUE NONCLUSTERED INDEX "IX_PortalPermission_Users" ON {databaseOwner}"PortalPermission" ("UserID" ASC,"PortalID" ASC,"PermissionID" ASC) INCLUDE("AllowAccess") WHERE ("UserID" IS NOT NULL)
+CREATE UNIQUE NONCLUSTERED INDEX "IX_PortalPermission_Portals" ON {databaseOwner}"PortalPermission" ("PortalID" ASC,"PermissionID" ASC, "RoleID" ASC, "UserID" ASC) INCLUDE("AllowAccess")
+CREATE NONCLUSTERED INDEX "IX_PortalPermission_Permission" ON {databaseOwner}"PortalPermission" ("PermissionID" ASC)
+
+GO
+
+CREATE VIEW {databaseOwner}"vw_PortalPermissions"
+AS
+SELECT  PP.PortalPermissionID,
+        PP.PortalId,
+        P.PermissionID,
+        PP.RoleID,
+        R.RoleName,
+        PP.AllowAccess,
+        PP.UserID,
+        U.Username,
+        U.DisplayName,
+        P.PermissionCode,
+        P.ModuleDefID,
+        P.PermissionKey,
+        P.PermissionName,
+        PP.CreatedByUserID,
+        PP.CreatedOnDate,
+        PP.LastModifiedByUserID,
+        PP.LastModifiedOnDate
+FROM        {databaseOwner}"PortalPermission" AS PP
+ INNER JOIN {databaseOwner}"Permission"       AS P  ON PP.PermissionID = P.PermissionID
+ LEFT  JOIN {databaseOwner}"Roles"            AS R  ON PP.RoleID       = R.RoleID
+ LEFT  JOIN {databaseOwner}"Users"            AS U  ON PP.UserID       = U.UserID
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}GetPortalPermission') and 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetPortalPermission
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPortalPermission"
+
+	@PortalPermissionId INT
+
+AS
+SELECT *
+FROM {databaseOwner}vw_PortalPermissions
+WHERE PortalPermissionId = @PortalPermissionId
+
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetPortalPermissionsByPortal"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetPortalPermissionsByPortal
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetPortalPermissionsByPortal
+	
+	@PortalID int
+
+AS
+
+	IF @PortalID is not null
+		BEGIN 
+			SELECT *
+				FROM {databaseOwner}vw_PortalPermissions
+				WHERE PortalID = @PortalID
+		END
+	ELSE
+		BEGIN
+			SELECT *
+				FROM {databaseOwner}vw_PortalPermissions
+				WHERE PortalID IS NULL 
+		END
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}SavePortalPermission') and 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}SavePortalPermission
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}SavePortalPermission
+	@PortalId		    INT,
+	@PermissionKey		VARCHAR(50),
+    @RoleId             INT,
+    @UserId             INT,
+    @AllowAccess        boolean,
+	@CurrentUserId	    INT
+AS
+    DECLARE @PortalPermissionId INT;
+    SELECT @PortalPermissionId = PortalPermissionId FROM {databaseOwner}"vw_PortalPermissions"
+        WHERE ((@PortalId IS NULL AND PortalId IS NULL) OR PortalId = @PortalId) AND PermissionKey = @PermissionKey AND ((@RoleId IS NULL AND RoleId IS NULL) OR RoleId = @RoleId) AND ((@UserId IS NULL AND UserId IS NULL) OR UserId = @UserId)
+    IF (@PortalPermissionId IS NOT NULL)
+    BEGIN
+        UPDATE {databaseOwner}"PortalPermission" SET
+	        "AllowAccess" = @AllowAccess,
+	        "LastModifiedByUserID" = @CurrentUserId,
+	        "LastModifiedOnDate" = NOW()
+        WHERE ((@PortalId IS NULL AND PortalId IS NULL) OR PortalId = @PortalId) AND PortalPermissionId = @PortalPermissionId AND ((@RoleId IS NULL AND RoleId IS NULL) OR RoleId = @RoleId) AND ((@UserId IS NULL AND UserId IS NULL) OR UserId = @UserId)
+
+        SELECT PortalPermissionId FROM {databaseOwner}"PortalPermission"
+            WHERE ((@PortalId IS NULL AND PortalId IS NULL) OR PortalId = @PortalId) AND PortalPermissionId = @PortalPermissionId AND ((@RoleId IS NULL AND RoleId IS NULL) OR RoleId = @RoleId) AND ((@UserId IS NULL AND UserId IS NULL) OR UserId = @UserId)
+    END
+    ELSE
+    BEGIN
+        DECLARE @PermissionId INT;
+        SELECT @PermissionId = PermissionId FROM {databaseOwner}"Permission"
+            WHERE PermissionKey = @PermissionKey
+        IF (@PermissionId IS NOT NULL)
+        BEGIN
+	        INSERT INTO {databaseOwner}"PortalPermission" (
+		        "PortalId",
+	            "PermissionId",
+	            "AllowAccess",
+                "RoleId",
+                "UserId",
+		        "CreatedByUserID",
+		        "CreatedOnDate",
+		        "LastModifiedByUserID",
+		        "LastModifiedOnDate"
+	        ) VALUES (
+		        @PortalId,
+	            @PermissionId,
+	            @AllowAccess,
+                @RoleId,
+                @UserId,
+		        @CurrentUserId,
+		        NOW(),
+		        @CurrentUserId,
+		        NOW()
+	        )
+
+	        SELECT lastval()
+	    END
+    END
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}DeletePortalPermission') and 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}DeletePortalPermission
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"DeletePortalPermission"
+    @PortalPermissionId           INT
+AS
+    DELETE FROM {databaseOwner}"PortalPermission" 
+        WHERE PortalPermissionId = @PortalPermissionId 
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}DeletePortalPermissionsByPortalID') and 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}DeletePortalPermissionsByPortalID
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"DeletePortalPermissionsByPortalID"
+    @PortalId           INT
+AS
+    DELETE FROM {databaseOwner}"PortalPermission" 
+        WHERE PortalId = @PortalId
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}DeletePortalPermissionsByUserID') and 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}DeletePortalPermissionsByUserID
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"DeletePortalPermissionsByUserID"
+    @PortalId           INT,
+    @UserId             INT
+AS
+    DELETE FROM {databaseOwner}"PortalPermission" 
+        WHERE PortalId = @PortalId AND UserId = @UserId
+GO
+
+INSERT INTO {databaseOwner}"Permission" ("PermissionCode", "ModuleDefID", "PermissionKey", "PermissionName", "ViewOrder", "CreatedByUserID", "CreatedOnDate", "LastModifiedByUserID", "LastModifiedOnDate") VALUES ('SYSTEM_PORTAL', -1, 'ADDTOPLEVELPAGE', 'Add Top Level Page', 9999, -1, NOW(), -1, NOW());
+INSERT INTO {databaseOwner}"Permission" ("PermissionCode", "ModuleDefID", "PermissionKey", "PermissionName", "ViewOrder", "CreatedByUserID", "CreatedOnDate", "LastModifiedByUserID", "LastModifiedOnDate") VALUES ('SYSTEM_PORTAL', -1, 'PAGEADMIN', 'Page Admin', 9999, -1, NOW(), -1, NOW())
+
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

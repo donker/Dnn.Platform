@@ -1,0 +1,221 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****            SqlDataProvider - 05.01.01            *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/** Drop Stored Procedures **/
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}GetWorkflows') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetWorkflows
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}GetWorkflowStates') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetWorkflowStates
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}AddHtmlText') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}AddHtmlText
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}UpdateHtmlText') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateHtmlText
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}DeleteHtmlText') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}DeleteHtmlText
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}GetHtmlText') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetHtmlText
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}GetTopHtmlText') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetTopHtmlText
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}GetAllHtmlText') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetAllHtmlText
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}AddHtmlTextLog') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}AddHtmlTextLog
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}GetHtmlTextUser') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetHtmlTextUser
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}AddHtmlTextUser') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}AddHtmlTextUser
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}DeleteHtmlTextUsers') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}DeleteHtmlTextUsers
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}GetHtmlTextLog') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetHtmlTextLog
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}AddWorkflow') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}AddWorkflow
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}UpdateWorkflow') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateWorkflow
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}GetWorkflow') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetWorkflow
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}AddWorkflowState') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}AddWorkflowState
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}UpdateWorkflowState') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateWorkflowState
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}GetWorkflowState') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetWorkflowState
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}DeleteWorkflowState') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}DeleteWorkflowState
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}GetPermissionsByStateID') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetPermissionsByStateID
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}GetWorkflowStatePermission') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetWorkflowStatePermission
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}GetWorkflowStatePermissions') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetWorkflowStatePermissions
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}GetWorkflowStatePermissionsByStateID') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}GetWorkflowStatePermissionsByStateID
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}DeleteWorkflowStatePermission') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}DeleteWorkflowStatePermission
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}DeleteWorkflowStatePermissionsByStateID') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}DeleteWorkflowStatePermissionsByStateID
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}DeleteWorkflowStatePermissionsByUserID') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}DeleteWorkflowStatePermissionsByUserID
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}AddWorkflowStatePermission') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}AddWorkflowStatePermission
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}UpdateWorkflowStatePermission') AND 0 = 1)
+    DROP FUNCTION IF EXISTS {databaseOwner}UpdateWorkflowStatePermission
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}CreateMissingContentWorkflows') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}CreateMissingContentWorkflows;
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}MigrateHtmlWorkflows') AND type in (N'P', N'PC'))
+    DROP FUNCTION IF EXISTS {databaseOwner}MigrateHtmlWorkflows;
+GO
+
+/** Drop Schema **/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"vw_WorkflowStatePermissions"') AND 0 = 1)
+    DROP VIEW {databaseOwner}"vw_WorkflowStatePermissions"
+GO
+
+IF  EXISTS (SELECT * FROM sys.views WHERE object_id = to_regclass(N'{databaseOwner}"vw_WorkflowStatePermissions"'))
+    DROP VIEW {databaseOwner}"vw_WorkflowStatePermissions"
+GO
+
+IF  EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = to_regclass(N'{databaseOwner}"FK_WorkflowStatePermission_Permission"') AND parent_object_id = to_regclass(N'{databaseOwner}"WorkflowStatePermission"'))
+    ALTER TABLE {databaseOwner}"WorkflowStatePermission" DROP CONSTRAINT "FK_WorkflowStatePermission_Permission"
+GO
+
+IF  EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = to_regclass(N'{databaseOwner}"FK_WorkflowStatePermission_WorkflowStates"') AND parent_object_id = to_regclass(N'{databaseOwner}"WorkflowStatePermission"'))
+    ALTER TABLE {databaseOwner}"WorkflowStatePermission" DROP CONSTRAINT "FK_WorkflowStatePermission_WorkflowStates"
+GO
+
+IF  EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = to_regclass(N'{databaseOwner}"FK_WorkflowStatePermissionUsers"') AND parent_object_id = to_regclass(N'{databaseOwner}"WorkflowStatePermission"'))
+    ALTER TABLE {databaseOwner}"WorkflowStatePermission" DROP CONSTRAINT "FK_WorkflowStatePermissionUsers"
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"WorkflowStatePermission"') AND type in (N'U'))
+    DROP TABLE {databaseOwner}"WorkflowStatePermission"
+GO
+
+IF  EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = to_regclass(N'{databaseOwner}"FK_WorkflowStates_Workflow"') AND parent_object_id = to_regclass(N'{databaseOwner}"WorkflowStates"'))
+    ALTER TABLE {databaseOwner}"WorkflowStates" DROP CONSTRAINT "FK_WorkflowStates_Workflow"
+GO
+
+IF  EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = to_regclass(N'{databaseOwner}"FK_HtmlText_WorkflowStates"') AND parent_object_id = to_regclass(N'{databaseOwner}"HtmlText"'))
+    ALTER TABLE {databaseOwner}"HtmlText" DROP CONSTRAINT "FK_HtmlText_WorkflowStates"
+GO
+
+IF  EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = to_regclass(N'{databaseOwner}"FK_HtmlTextLog_WorkflowStates"') AND parent_object_id = to_regclass(N'{databaseOwner}"HtmlTextLog"'))
+    ALTER TABLE {databaseOwner}"HtmlTextLog" DROP CONSTRAINT "FK_HtmlTextLog_WorkflowStates"
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"WorkflowStates"') AND type in (N'U'))
+    DROP TABLE {databaseOwner}"WorkflowStates"
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"Workflow"') AND type in (N'U'))
+    DROP TABLE {databaseOwner}"Workflow"
+GO
+
+IF  EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = to_regclass(N'{databaseOwner}"FK_HtmlTextLog_HtmlText"') AND parent_object_id = to_regclass(N'{databaseOwner}"HtmlTextLog"'))
+    ALTER TABLE {databaseOwner}"HtmlTextLog" DROP CONSTRAINT "FK_HtmlTextLog_HtmlText"
+GO
+
+IF  EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = to_regclass(N'{databaseOwner}"FK_HtmlTextLog_WorkflowStates"') AND parent_object_id = to_regclass(N'{databaseOwner}"HtmlTextLog"'))
+    ALTER TABLE {databaseOwner}"HtmlTextLog" DROP CONSTRAINT "FK_HtmlTextLog_WorkflowStates"
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"HtmlTextLog"') AND type in (N'U'))
+    DROP TABLE {databaseOwner}"HtmlTextLog"
+GO
+
+IF  EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = to_regclass(N'{databaseOwner}"FK_HtmlTextUsers_HtmlText"') AND parent_object_id = to_regclass(N'{databaseOwner}"HtmlTextLog"'))
+    ALTER TABLE {databaseOwner}"HtmlTextUsers" DROP CONSTRAINT "FK_HtmlTextUsers_HtmlText"
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"HtmlTextUsers"') AND type in (N'U'))
+    DROP TABLE {databaseOwner}"HtmlTextUsers"
+GO
+
+IF  EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = to_regclass(N'{databaseOwner}"FK_HtmlText_Modules"') AND parent_object_id = to_regclass(N'{databaseOwner}"HtmlText"'))
+    ALTER TABLE {databaseOwner}"HtmlText" DROP CONSTRAINT "FK_HtmlText_Modules"
+GO
+
+IF  EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = to_regclass(N'{databaseOwner}"FK_HtmlText_WorkflowStates"') AND parent_object_id = to_regclass(N'{databaseOwner}"HtmlText"'))
+    ALTER TABLE {databaseOwner}"HtmlText" DROP CONSTRAINT "FK_HtmlText_WorkflowStates"
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"HtmlText"') AND type in (N'U'))
+    DROP TABLE {databaseOwner}"HtmlText"
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

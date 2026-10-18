@@ -1,0 +1,75 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and 	*****/
+/*****                                                  *****/
+/************************************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"CheckUpgrade"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"CheckUpgrade"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"CheckUpgrade"
+
+AS
+
+	-- Declare a local table variable to hold the duplicate users we are going to transfer
+	DECLARE @DuplicateUsers TABLE (
+		UserName varchar(200) NULL,
+		Duplicates int
+	)
+
+	INSERT INTO @DuplicateUsers
+		SELECT username, 'Duplicates' = count(*)  
+		FROM aspnet_Users
+		GROUP BY username
+		HAVING count(*)   > 1
+		ORDER BY Duplicates DESC
+
+	SELECT 
+		U.UserID,
+		U.Username,
+		U.FirstName,
+		U.LastName,
+		U.Email,
+		D.Duplicates
+	FROM {databaseOwner}Users U
+		INNER JOIN @DuplicateUsers D ON U.UserName = D.UserName
+	WHERE U.IsSuperUser = 1
+
+	SELECT 
+		U.UserID,
+		U.Username,
+		U.FirstName,
+		U.LastName,
+		U.Email,
+		D.Duplicates
+	FROM {databaseOwner}Users U
+		INNER JOIN @DuplicateUsers D ON U.UserName = D.UserName
+	WHERE U.IsSuperUser = 0
+
+GO
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetUserCount"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetUserCount"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUserCount"
+
+AS
+
+	SELECT COUNT(*) FROM {databaseOwner}Users
+
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

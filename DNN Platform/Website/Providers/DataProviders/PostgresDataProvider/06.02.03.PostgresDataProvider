@@ -1,0 +1,653 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/***** Fix bug 21806: Correct func Journal_User_Permissions to get correct relationships *****/
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"Journal_User_Permissions"') AND type in (N'FN', N'IF', N'TF', N'FS', N'FT'))
+DROP FUNCTION {databaseOwner}"Journal_User_Permissions"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Journal_User_Permissions"
+(
+	@PortalId int,
+	@UserId int,
+	@RegisteredRoleId int
+)
+RETURNS 
+@tmp TABLE (seckey varchar(200))
+
+AS
+BEGIN
+IF @UserId > 0
+		BEGIN
+			INSERT INTO @tmp (seckey) VALUES ('U' + Cast(@UserId as varchar(200)))
+			INSERT INTO @tmp (seckey) VALUES ('P' + Cast(@UserId as varchar(200)))
+			INSERT INTO @tmp (seckey) VALUES ('F' + Cast(@UserId as varchar(200)))
+			IF EXISTS(SELECT RoleId FROM {databaseOwner}"UserRoles" WHERE UserID = @UserId AND RoleId = @RegisteredRoleId
+						AND    (EffectiveDate <= NOW() or EffectiveDate is null)
+						AND    (ExpiryDate >= NOW() or ExpiryDate is null))
+					INSERT INTO @tmp (seckey) VALUES ('C')
+			
+		END
+		
+	INSERT INTO @tmp (seckey) VALUES ('E')
+	
+	INSERT INTO @tmp (seckey)
+	SELECT 'R' + CAST(ur.RoleId as varchar(200)) 
+		FROM {databaseOwner}"UserRoles" as ur
+			INNER JOIN {databaseOwner}"Users" as u on ur.UserId = u.UserId
+			INNER JOIN {databaseOwner}"Roles" as r on ur.RoleId = r.RoleId
+		WHERE  u.UserId = @UserId
+			AND    r.PortalId = @PortalId
+			AND    (EffectiveDate <= NOW() or EffectiveDate is null)
+			AND    (ExpiryDate >= NOW() or ExpiryDate is null)
+	INSERT INTO @tmp (seckey)
+		SELECT (SELECT CASE WHEN @UserID = UserId 
+						THEN 'F' + CAST(RelatedUserID as varchar(200))
+						ELSE 'F' + CAST(UserId as varchar(200)) END) 
+		FROM {databaseOwner}"UserRelationships" WHERE (UserId = @UserId OR RelatedUserID = @UserId) AND Status = 2
+	RETURN 
+END
+
+GO
+
+
+/* GetTerm */
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetTerm"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetTerm
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTerm" 
+	@TermId			int
+AS
+	SELECT TT.*,
+		(SELECT    COUNT(CI.ContentItemID)
+			  FROM      {databaseOwner}"ContentItems_Tags" T
+			  INNER JOIN {databaseOwner}"ContentItems" CI ON CI.ContentItemID = T.ContentItemID
+			  WHERE     T.TermID = TT.TermID
+			) AS TotalTermUsage ,
+		(SELECT    COUNT(CI.ContentItemID)
+			  FROM      {databaseOwner}"ContentItems_Tags" T
+			  INNER JOIN {databaseOwner}"ContentItems" CI ON CI.ContentItemID = T.ContentItemID
+			  WHERE     T.TermID = TT.TermID
+			  AND	    CI.CreatedOnDate > DATEADD(day, -30, NOW())
+		) AS MonthTermUsage ,
+		(SELECT    COUNT(CI.ContentItemID)
+			  FROM      {databaseOwner}"ContentItems_Tags" T
+			  INNER JOIN {databaseOwner}"ContentItems" CI ON CI.ContentItemID = T.ContentItemID
+			  WHERE     T.TermID = TT.TermID
+			  AND	    CI.CreatedOnDate > DATEADD(day, -7, NOW())
+		) AS WeekTermUsage ,
+		(SELECT    COUNT(CI.ContentItemID)
+			  FROM      {databaseOwner}"ContentItems_Tags" T
+			  INNER JOIN {databaseOwner}"ContentItems" CI ON CI.ContentItemID = T.ContentItemID
+			  WHERE     T.TermID = TT.TermID
+			  AND	    CI.CreatedOnDate > DATEADD(day, -1, NOW())
+		) AS DayTermUsage
+	FROM {databaseOwner}Taxonomy_Terms TT
+	WHERE TT.TermId = @TermId
+GO
+
+/* GetTermsByContent */
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetTermsByContent"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetTermsByContent
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTermsByContent" 
+	@ContentItemID			int
+AS
+	SELECT TT.*,
+		(SELECT    COUNT(CI.ContentItemID)
+			  FROM      {databaseOwner}"ContentItems_Tags" T
+			  INNER JOIN {databaseOwner}"ContentItems" CI ON CI.ContentItemID = T.ContentItemID
+			  WHERE     T.TermID = TT.TermID
+			) AS TotalTermUsage ,
+		(SELECT    COUNT(CI.ContentItemID)
+			  FROM      {databaseOwner}"ContentItems_Tags" T
+			  INNER JOIN {databaseOwner}"ContentItems" CI ON CI.ContentItemID = T.ContentItemID
+			  WHERE     T.TermID = TT.TermID
+			  AND	    CI.CreatedOnDate > DATEADD(day, -30, NOW())
+		) AS MonthTermUsage ,
+		(SELECT    COUNT(CI.ContentItemID)
+			  FROM      {databaseOwner}"ContentItems_Tags" T
+			  INNER JOIN {databaseOwner}"ContentItems" CI ON CI.ContentItemID = T.ContentItemID
+			  WHERE     T.TermID = TT.TermID
+			  AND	    CI.CreatedOnDate > DATEADD(day, -7, NOW())
+		) AS WeekTermUsage ,
+		(SELECT    COUNT(CI.ContentItemID)
+			  FROM      {databaseOwner}"ContentItems_Tags" T
+			  INNER JOIN {databaseOwner}"ContentItems" CI ON CI.ContentItemID = T.ContentItemID
+			  WHERE     T.TermID = TT.TermID
+			  AND	    CI.CreatedOnDate > DATEADD(day, -1, NOW())
+		) AS DayTermUsage
+	FROM {databaseOwner}ContentItems_Tags TG
+		INNER JOIN {databaseOwner}Taxonomy_Terms TT ON TG.TermID = TT.TermID
+	WHERE TG.ContentItemID = @ContentItemID
+GO
+
+/* GetTermsByVocabulary */
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetTermsByVocabulary"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetTermsByVocabulary
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTermsByVocabulary" 
+	@VocabularyID			int
+AS
+	SELECT TT.*,
+		(SELECT    COUNT(CI.ContentItemID)
+			  FROM      {databaseOwner}"ContentItems_Tags" T
+			  INNER JOIN {databaseOwner}"ContentItems" CI ON CI.ContentItemID = T.ContentItemID
+			  WHERE     T.TermID = TT.TermID
+			) AS TotalTermUsage ,
+		(SELECT    COUNT(CI.ContentItemID)
+			  FROM      {databaseOwner}"ContentItems_Tags" T
+			  INNER JOIN {databaseOwner}"ContentItems" CI ON CI.ContentItemID = T.ContentItemID
+			  WHERE     T.TermID = TT.TermID
+			  AND	    CI.CreatedOnDate > DATEADD(day, -30, NOW())
+		) AS MonthTermUsage ,
+		(SELECT    COUNT(CI.ContentItemID)
+			  FROM      {databaseOwner}"ContentItems_Tags" T
+			  INNER JOIN {databaseOwner}"ContentItems" CI ON CI.ContentItemID = T.ContentItemID
+			  WHERE     T.TermID = TT.TermID
+			  AND	    CI.CreatedOnDate > DATEADD(day, -7, NOW())
+		) AS WeekTermUsage ,
+		(SELECT    COUNT(CI.ContentItemID)
+			  FROM      {databaseOwner}"ContentItems_Tags" T
+			  INNER JOIN {databaseOwner}"ContentItems" CI ON CI.ContentItemID = T.ContentItemID
+			  WHERE     T.TermID = TT.TermID
+			  AND	    CI.CreatedOnDate > DATEADD(day, -1, NOW())
+		) AS DayTermUsage
+	FROM {databaseOwner}Taxonomy_Terms TT
+	WHERE VocabularyID = @VocabularyID
+	ORDER BY TT.TermLeft Asc, TT.Weight Asc, TT.Name Asc
+GO
+
+/***** Fix bug 22143: Remove space of PasswordExpiryReminder in host settings *****/
+UPDATE {databaseOwner}"HostSettings" SET SettingName = 'PasswordExpiryReminder' WHERE SettingName = 'PasswordExpiryReminder '
+GO
+
+/***** Fix bug 21970: Use CDATA to wrap the name value in xml, so that it can contains special characters *****/
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"Journal_ListForGroup"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}Journal_ListForGroup
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Journal_ListForGroup"
+@PortalId int,
+@ModuleId int,
+@CurrentUserId int,
+@GroupId int,
+@RowIndex int,
+@MaxRows int
+AS
+DECLARE @EndRow int
+SET @EndRow = @RowIndex + @MaxRows;
+
+DECLARE @j TABLE(id int IDENTITY, journalid int, datecreated timestamp)
+IF EXISTS(SELECT * from {databaseOwner}"Journal_TypeFilters" WHERE ModuleId = @ModuleId);
+INSERT INTO @j 
+	SELECT j.journalid, jt.datecreated from (
+		SELECT DISTINCT js.JournalId from {databaseOwner}"Journal" as j
+				INNER JOIN {databaseOwner}"Journal_Security" as js ON js.JournalId = j.JournalId
+			INNER JOIN {databaseOwner}"Journal_User_Permissions"(@PortalId,@CurrentUserId ,1) as t 
+				ON t.seckey = js.SecurityKey AND (js.SecurityKey = 'R' + CAST(@GroupId as varchar(100)) OR js.SecurityKey = 'E')
+				WHERE j.PortalId = @PortalId
+		) as j INNER JOIN {databaseOwner}"Journal" jt ON jt.JournalId = j.JournalId AND jt.PortalId = @PortalId AND jt.GroupId = @GroupId
+		INNER JOIN {databaseOwner}"Journal_TypeFilters" as jf ON jf.JournalTypeId = jt.JournalTypeId AND jf.ModuleId = @ModuleId
+		ORDER BY jt.DateCreated DESC, jt.JournalId DESC;
+ELSE
+INSERT INTO @j 
+	SELECT j.journalid, jt.datecreated from (
+		SELECT DISTINCT js.JournalId from {databaseOwner}"Journal" as j
+			INNER JOIN {databaseOwner}"Journal_Security" as js ON js.JournalId = j.JournalId
+			INNER JOIN {databaseOwner}"Journal_User_Permissions"(@PortalId,@CurrentUserId ,1) as t 
+				ON t.seckey = js.SecurityKey AND (js.SecurityKey = 'R' + CAST(@GroupId as varchar(100)) OR js.SecurityKey = 'E')
+				WHERE j.PortalId = @PortalId
+		) as j INNER JOIN {databaseOwner}"Journal" jt ON jt.JournalId = j.JournalId AND jt.PortalId = @PortalId AND jt.GroupId = @GroupId
+		ORDER BY jt.DateCreated DESC, jt.JournalId DESC;
+
+
+WITH journalItems  AS
+(
+	SELECT	j.JournalId,
+			ROW_NUMBER() OVER (ORDER BY j.JournalId DESC) AS RowNumber
+	FROM	{databaseOwner}"Journal" as j INNER JOIN @j as jtmp ON jtmp.JournalId = j.JournalId
+	WHERE j.PortalId = @PortalId
+)
+SELECT	j.JournalId, j.JournalTypeId, j.Title, j.Summary, j.UserId, j.DateCreated, j.DateUpdated, j.PortalId,
+			j.ProfileId, j.GroupId, j.ObjectKey, j.AccessKey,
+			"JournalOwner" = '<entity><id>' + CAST(r.RoleId as varchar(150)) + '</id><name><!"CDATA[' + r.RoleName + '"]></name></entity>',
+			"JournalAuthor" = CASE WHEN COALESCE(a.UserId,-1) >0 THEN '<entity><id>' + CAST(a.UserId as varchar(150)) + '</id><name><!"CDATA[' + a.DisplayName + '"]></name></entity>' ELSE '' END,
+			"JournalOwnerId" = COALESCE(j.ProfileId,j.UserId),
+			 jt.Icon, jt.JournalType,
+			"Profile" = CASE WHEN j.ProfileId > 0 THEN '<entity><id>' + CAST(p.UserID as varchar(150)) + '</id><name><!"CDATA[' + p.DisplayName + '"]></name><vanity></vanity></entity>' ELSE '' END,
+			jd.JournalXML, j.ContentItemId, j.ItemData, RowNumber
+FROM	journalItems as ji INNER JOIN 
+	{databaseOwner}"Journal" as j ON j.JournalId = ji.JournalId INNER JOIN
+	{databaseOwner}"Journal_Types" as jt ON jt.JournalTypeId = j.JournalTypeId INNER JOIN
+	{databaseOwner}"Roles" as r ON j.GroupId = r.RoleId LEFT OUTER JOIN
+			{databaseOwner}"Journal_Data" as jd on jd.JournalId = j.JournalId LEFT OUTER JOIN
+            {databaseOwner}"Users" AS p ON j.ProfileId = p.UserID LEFT OUTER JOIN
+            {databaseOwner}"Users" AS a ON j.UserId = a.UserID
+WHERE	RowNumber BETWEEN @RowIndex AND @EndRow
+ORDER BY RowNumber ASC;
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"Journal_ListForSummary"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}Journal_ListForSummary
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Journal_ListForSummary"
+@PortalId int,
+@ModuleId int,
+@CurrentUserId int,
+@RowIndex int,
+@MaxRows int
+AS
+DECLARE @EndRow int
+SET @EndRow = @RowIndex + @MaxRows;
+
+DECLARE @j TABLE(id int IDENTITY, journalid int, datecreated timestamp)
+IF EXISTS(SELECT * from {databaseOwner}"Journal_TypeFilters" WHERE ModuleId = @ModuleId);
+INSERT INTO @j 
+	SELECT j.journalid, jt.datecreated from (
+		SELECT DISTINCT js.JournalId from {databaseOwner}"Journal" as j
+			INNER JOIN {databaseOwner}"Journal_Security" as js ON js.JournalId = j.JournalId
+			INNER JOIN {databaseOwner}"Journal_User_Permissions"(@PortalId,@CurrentUserId ,1) as t ON t.seckey = js.SecurityKey
+			WHERE j.PortalId = @PortalId
+		) as j INNER JOIN {databaseOwner}"Journal" jt ON jt.JournalId = j.JournalId AND jt.PortalId = @PortalId
+		INNER JOIN {databaseOwner}"Journal_TypeFilters" as jf ON jf.JournalTypeId = jt.JournalTypeId AND jf.ModuleId = @ModuleId
+		ORDER BY jt.DateCreated DESC, jt.JournalId DESC;
+
+ELSE
+INSERT INTO @j 
+	SELECT j.journalid, jt.datecreated from (
+		SELECT DISTINCT js.JournalId from {databaseOwner}"Journal" as j
+			INNER JOIN {databaseOwner}"Journal_Security" as js ON js.JournalId = j.JournalId
+			INNER JOIN {databaseOwner}"Journal_User_Permissions"(@PortalId,@CurrentUserId ,1) as t ON t.seckey = js.SecurityKey
+			WHERE j.PortalId = @PortalId
+		) as j INNER JOIN {databaseOwner}"Journal" jt ON jt.JournalId = j.JournalId AND jt.PortalId = @PortalId
+		ORDER BY jt.DateCreated DESC, jt.JournalId DESC;
+
+
+WITH journalItems  AS
+(
+	SELECT	j.JournalId,
+			ROW_NUMBER() OVER (ORDER BY j.JournalId DESC) AS RowNumber
+	FROM	{databaseOwner}"Journal" as j INNER JOIN @j as jtmp ON jtmp.JournalId = j.JournalId
+	WHERE j.PortalId = @PortalId
+)
+SELECT	j.JournalId, j.JournalTypeId, j.Title, j.Summary, j.UserId, j.DateCreated, j.DateUpdated, j.PortalId,
+			j.ProfileId, j.GroupId, j.ObjectKey, j.AccessKey,
+			"JournalOwner" = '<entity><id>' + CAST(p.UserId as varchar(150)) + '</id><name><!"CDATA[' + p.DisplayName + '"]></name></entity>',
+			"JournalAuthor" = CASE WHEN COALESCE(a.UserId,-1) >0 THEN '<entity><id>' + CAST(a.UserId as varchar(150)) + '</id><name><!"CDATA[' + a.DisplayName + '"]></name></entity>' ELSE '' END,
+			"JournalOwnerId" = COALESCE(j.ProfileId,j.UserId),
+			 jt.Icon, jt.JournalType,
+			"Profile" = CASE WHEN j.ProfileId > 0 THEN '<entity><id>' + CAST(p.UserID as varchar(150)) + '</id><name><!"CDATA[' + p.DisplayName + '"]></name><vanity></vanity></entity>' ELSE '' END,
+			jd.JournalXML, j.ContentItemId, j.ItemData, RowNumber
+FROM	journalItems as ji INNER JOIN 
+	{databaseOwner}"Journal" as j ON j.JournalId = ji.JournalId INNER JOIN
+{databaseOwner}"Journal_Types" as jt ON jt.JournalTypeId = j.JournalTypeId LEFT OUTER JOIN
+			{databaseOwner}"Journal_Data" as jd on jd.JournalId = j.JournalId LEFT OUTER JOIN
+            {databaseOwner}"Users" AS p ON j.ProfileId = p.UserID LEFT OUTER JOIN
+            {databaseOwner}"Users" AS a ON j.UserId = a.UserID
+WHERE	RowNumber BETWEEN @RowIndex AND @EndRow
+ORDER BY RowNumber ASC;
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"Journal_ListForProfile"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}Journal_ListForProfile
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Journal_ListForProfile"
+@PortalId int,
+@ModuleId int,
+@CurrentUserId int,
+@ProfileId int,
+@RowIndex int,
+@MaxRows int
+AS
+DECLARE @EndRow int
+SET @EndRow = @RowIndex + @MaxRows;
+
+DECLARE @j TABLE(id int IDENTITY, journalid int, datecreated timestamp)
+IF EXISTS(SELECT * from {databaseOwner}"Journal_TypeFilters" WHERE ModuleId = @ModuleId);
+INSERT INTO @j 
+	SELECT j.journalid, jt.datecreated from (
+		SELECT DISTINCT js.JournalId from {databaseOwner}"Journal" as j
+			INNER JOIN {databaseOwner}"Journal_Security" as js ON js.JournalId = j.JournalId
+			INNER JOIN {databaseOwner}"Journal_User_Permissions"(@PortalId,@CurrentUserId ,1) as t ON t.seckey = js.SecurityKey
+			WHERE j.ProfileId = @ProfileId AND j.PortalId = @PortalId
+		) as j INNER JOIN {databaseOwner}"Journal" jt ON jt.JournalId = j.JournalId AND jt.PortalId = @PortalId
+		INNER JOIN {databaseOwner}"Journal_TypeFilters" as jf ON jf.JournalTypeId = jt.JournalTypeId AND jf.ModuleId = @ModuleId
+		ORDER BY jt.DateCreated DESC, jt.JournalId DESC;
+
+ELSE
+INSERT INTO @j 
+	SELECT j.journalid, jt.datecreated from (
+		SELECT DISTINCT js.JournalId from {databaseOwner}"Journal" as j
+			INNER JOIN {databaseOwner}"Journal_Security" as js ON js.JournalId = j.JournalId
+			INNER JOIN {databaseOwner}"Journal_User_Permissions"(@PortalId,@CurrentUserId ,1) as t ON t.seckey = js.SecurityKey
+			WHERE j.ProfileId = @ProfileId AND j.PortalId = @PortalId
+		) as j INNER JOIN {databaseOwner}"Journal" jt ON jt.JournalId = j.JournalId AND jt.PortalId = @PortalId
+		ORDER BY jt.DateCreated DESC, jt.JournalId DESC;
+
+
+WITH journalItems  AS
+(
+	SELECT	j.JournalId,
+			ROW_NUMBER() OVER (ORDER BY j.JournalId DESC) AS RowNumber
+	FROM	{databaseOwner}"Journal" as j INNER JOIN @j as jtmp ON jtmp.JournalId = j.JournalId
+	WHERE j.PortalId = @PortalId AND j.ProfileId = @ProfileId
+)
+SELECT	j.JournalId, j.JournalTypeId, j.Title, j.Summary, j.UserId, j.DateCreated, j.DateUpdated, j.PortalId,
+			j.ProfileId, j.GroupId, j.ObjectKey, j.AccessKey,
+			"JournalOwner" = '<entity><id>' + CAST(p.UserId as varchar(150)) + '</id><name><!"CDATA[' + p.DisplayName + '"]></name></entity>',
+			"JournalAuthor" = CASE WHEN COALESCE(a.UserId,-1) >0 THEN '<entity><id>' + CAST(a.UserId as varchar(150)) + '</id><name><!"CDATA[' + a.DisplayName + '"]></name></entity>' ELSE '' END,
+			"JournalOwnerId" = COALESCE(j.ProfileId,j.UserId),
+			 jt.Icon, jt.JournalType,
+			"Profile" = CASE WHEN j.ProfileId > 0 THEN '<entity><id>' + CAST(p.UserID as varchar(150)) + '</id><name><!"CDATA[' + p.DisplayName + '"]></name><vanity></vanity></entity>' ELSE '' END,
+			jd.JournalXML, j.ContentItemId, j.ItemData, RowNumber
+FROM	journalItems as ji INNER JOIN 
+	{databaseOwner}"Journal" as j ON j.JournalId = ji.JournalId INNER JOIN
+{databaseOwner}"Journal_Types" as jt ON jt.JournalTypeId = j.JournalTypeId LEFT OUTER JOIN
+			{databaseOwner}"Journal_Data" as jd on jd.JournalId = j.JournalId LEFT OUTER JOIN
+            {databaseOwner}"Users" AS p ON j.ProfileId = p.UserID LEFT OUTER JOIN
+            {databaseOwner}"Users" AS a ON j.UserId = a.UserID
+WHERE	RowNumber BETWEEN @RowIndex AND @EndRow
+ORDER BY RowNumber ASC;
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"Journal_Get"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}Journal_Get
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Journal_Get"
+@PortalId int,
+@CurrentUserId int,
+@JournalId int
+AS
+SELECT     j.JournalId, j.JournalTypeId, j.Title, j.Summary, j.UserId, j.DateCreated, j.DateUpdated, j.PortalId,
+			j.ProfileId, j.GroupId, j.ObjectKey, j.AccessKey,
+			"JournalOwner" = '<entity><id>' + CAST(p.UserId as varchar(150)) + '</id><name><!"CDATA[' + p.DisplayName + '"]></name></entity>',
+			"JournalAuthor" = CASE WHEN COALESCE(a.UserId,-1) >0 THEN '<entity><id>' + CAST(a.UserId as varchar(150)) + '</id><name><!"CDATA[' + a.DisplayName + '"]></name></entity>' ELSE '' END,
+			"JournalOwnerId" = COALESCE(j.ProfileId,j.UserId),
+			 jt.Icon, jt.JournalType,
+			"Profile" = CASE WHEN j.ProfileId > 0 THEN '<entity><id>' + CAST(p.UserID as varchar(150)) + '</id><name><!"CDATA[' + p.DisplayName + '"]></name><vanity></vanity></entity>' ELSE '' END,
+			jd.JournalXML, ContentItemId, j.ItemData			
+FROM       	{databaseOwner}"Journal" AS j INNER JOIN
+			{databaseOwner}"Journal_Types" as jt ON jt.JournalTypeId = j.JournalTypeId LEFT OUTER JOIN
+			{databaseOwner}"Journal_Data" as jd on jd.JournalId = j.JournalId LEFT OUTER JOIN
+            {databaseOwner}"Users" AS p ON j.ProfileId = p.UserID LEFT OUTER JOIN
+            {databaseOwner}"Users" AS a ON j.UserId = a.UserID
+WHERE j.JournalId = @JournalId
+GO
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"Journal_GetByKey"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}Journal_GetByKey
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"Journal_GetByKey"
+@PortalId int,
+@ObjectKey varchar(255)
+AS
+SELECT     j.JournalId, j.JournalTypeId, j.Title, j.Summary, j.UserId, j.DateCreated, j.DateUpdated, j.PortalId,
+			j.ProfileId, j.GroupId, j.ObjectKey, j.AccessKey,
+			"JournalOwner" = '<entity><id>' + CAST(p.UserId as varchar(150)) + '</id><name><!"CDATA[' + p.DisplayName + '"]></name></entity>',
+			"JournalAuthor" = CASE WHEN COALESCE(a.UserId,-1) >0 THEN '<entity><id>' + CAST(a.UserId as varchar(150)) + '</id><name><!"CDATA[' + a.DisplayName + '"]></name></entity>' ELSE '' END,
+			"JournalOwnerId" = COALESCE(j.ProfileId,j.UserId),
+			 jt.Icon, jt.JournalType,
+			"Profile" = CASE WHEN j.ProfileId > 0 THEN '<entity><id>' + CAST(p.UserID as varchar(150)) + '</id><name><!"CDATA[' + p.DisplayName + '"]></name><vanity></vanity></entity>' ELSE '' END,
+			jd.JournalXML, ContentItemId, j.ItemData			
+FROM       	{databaseOwner}"Journal" AS j INNER JOIN
+			{databaseOwner}"Journal_Types" as jt ON jt.JournalTypeId = j.JournalTypeId LEFT OUTER JOIN
+			{databaseOwner}"Journal_Data" as jd on jd.JournalId = j.JournalId LEFT OUTER JOIN
+            {databaseOwner}"Users" AS p ON j.ProfileId = p.UserID LEFT OUTER JOIN
+            {databaseOwner}"Users" AS a ON j.UserId = a.UserID
+WHERE j.ObjectKey = @ObjectKey AND j.ObjectKey IS NOT NULL AND @ObjectKey <> ''
+GO
+
+
+/***** Fix bug 22181: update parameter SecurityMode from boolean to int *****/
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"AddRole"') AND type in (N'P', N'PC'))
+DROP FUNCTION IF EXISTS {databaseOwner}"AddRole"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddRole" 
+	@PortalID         int,
+	@RoleGroupId      int,
+	@RoleName         varchar(50),
+	@Description      varchar(1000),
+	@ServiceFee       numeric(19,4),
+	@BillingPeriod    int,
+	@BillingFrequency char(1),
+	@TrialFee         numeric(19,4),
+	@TrialPeriod      int,
+	@TrialFrequency   char(1),
+	@IsPublic         boolean,
+	@AutoAssignment   boolean,
+	@RSVPCode         varchar(50),
+	@IconFile         varchar(100),
+	@CreatedByUserID  int,
+	@Status			  int,
+	@SecurityMode   int
+AS
+
+	INSERT INTO {databaseOwner}Roles (
+	  PortalId,
+	  RoleGroupId,
+	  RoleName,
+	  Description,
+	  ServiceFee,
+	  BillingPeriod,
+	  BillingFrequency,
+	  TrialFee,
+	  TrialPeriod,
+	  TrialFrequency,
+	  IsPublic,
+	  AutoAssignment,
+	  RSVPCode,
+	  IconFile,
+	  CreatedByUserID,
+	  CreatedOnDate,
+	  LastModifiedByUserID,
+	  LastModifiedOnDate,
+	  Status,
+	  SecurityMode
+	)
+
+	VALUES (
+	  @PortalID,
+	  @RoleGroupId,
+	  @RoleName,
+	  @Description,
+	  @ServiceFee,
+	  @BillingPeriod,
+	  @BillingFrequency,
+	  @TrialFee,
+	  @TrialPeriod,
+	  @TrialFrequency,
+	  @IsPublic,
+	  @AutoAssignment,
+	  @RSVPCode,
+	  @IconFile,
+	  @CreatedByUserID,
+	  NOW(),
+	  @CreatedByUserID,
+	  NOW(),
+	  @Status,
+	  @SecurityMode
+	)
+
+	SELECT lastval()
+
+GO
+
+/***** Fix bug 21595: Set Constraint as Delete cascade on NotificationTypes/NotificationTypeActions/CoreMessaging_Messages table. *****/
+
+IF  EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = to_regclass(N'"FK_CoreMessaging_NotificationTypes_DesktopModules"') AND parent_object_id = to_regclass(N'{databaseOwner}"CoreMessaging_NotificationTypes"'))
+	ALTER TABLE {databaseOwner}"CoreMessaging_NotificationTypes" DROP CONSTRAINT "FK_CoreMessaging_NotificationTypes_DesktopModules"
+GO
+
+ALTER TABLE {databaseOwner}"CoreMessaging_NotificationTypes"
+	ADD CONSTRAINT "FK_CoreMessaging_NotificationTypes_DesktopModules"
+	FOREIGN KEY("DesktopModuleID")
+	REFERENCES {databaseOwner}"DesktopModules" ("DesktopModuleID") ON DELETE CASCADE	
+GO
+
+IF  EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = to_regclass(N'"FK_CoreMessaging_NotificationTypeActions_CoreMessaging_NotificationTypes"') AND parent_object_id = to_regclass(N'{databaseOwner}"CoreMessaging_NotificationTypeActions"'))
+	ALTER TABLE {databaseOwner}"CoreMessaging_NotificationTypeActions" DROP CONSTRAINT "FK_CoreMessaging_NotificationTypeActions_CoreMessaging_NotificationTypes"
+GO
+
+ALTER TABLE {databaseOwner}"CoreMessaging_NotificationTypeActions"
+	ADD CONSTRAINT "FK_CoreMessaging_NotificationTypeActions_CoreMessaging_NotificationTypes"
+	FOREIGN KEY("NotificationTypeID")
+	REFERENCES {databaseOwner}"CoreMessaging_NotificationTypes" ("NotificationTypeID") ON DELETE CASCADE	
+
+IF  EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = to_regclass(N'"FK_CoreMessaging_Messages_CoreMessaging_NotificationTypes"') AND parent_object_id = to_regclass(N'{databaseOwner}"CoreMessaging_Messages"'))
+	ALTER TABLE {databaseOwner}"CoreMessaging_Messages" DROP CONSTRAINT "FK_CoreMessaging_Messages_CoreMessaging_NotificationTypes"
+GO
+
+ALTER TABLE {databaseOwner}"CoreMessaging_Messages"
+	ADD CONSTRAINT "FK_CoreMessaging_Messages_CoreMessaging_NotificationTypes"
+	FOREIGN KEY("NotificationTypeID")
+	REFERENCES {databaseOwner}"CoreMessaging_NotificationTypes" ("NotificationTypeID") ON DELETE CASCADE	
+GO
+
+/*
+ * Content Items
+ */
+
+/* GetTermsByContent */
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetTermsByContent"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetTermsByContent
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTermsByContent" 
+	@ContentItemID			int
+AS
+	SELECT TT.*
+	FROM {databaseOwner}ContentItems_Tags TG
+		INNER JOIN {databaseOwner}Taxonomy_Terms TT ON TG.TermID = TT.TermID
+	WHERE TG.ContentItemID = @ContentItemID
+GO
+
+/* GetTermsByVocabulary */
+
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetTermsByVocabulary"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetTermsByVocabulary
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTermsByVocabulary" 
+	@VocabularyID			int
+AS
+	SELECT TT.*
+	FROM {databaseOwner}Taxonomy_Terms TT
+	WHERE VocabularyID = @VocabularyID
+	ORDER BY TT.TermLeft Asc, TT.Weight Asc, TT.Name Asc
+GO
+
+/* GetTermUsage */
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetTermUsage"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetTermUsage
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetTermUsage" 
+	@TermId int
+AS
+	SELECT
+		(SELECT    COUNT(CI.ContentItemID)
+			  FROM      {databaseOwner}"ContentItems_Tags" T
+			  INNER JOIN {databaseOwner}"ContentItems" CI ON CI.ContentItemID = T.ContentItemID
+			  WHERE     T.TermID = @TermId
+			) AS TotalTermUsage ,
+		(SELECT    COUNT(CI.ContentItemID)
+			  FROM      {databaseOwner}"ContentItems_Tags" T
+			  INNER JOIN {databaseOwner}"ContentItems" CI ON CI.ContentItemID = T.ContentItemID
+			  WHERE     T.TermID = @TermId
+			  AND	    CI.CreatedOnDate > DATEADD(day, -30, NOW())
+		) AS MonthTermUsage ,
+		(SELECT    COUNT(CI.ContentItemID)
+			  FROM      {databaseOwner}"ContentItems_Tags" T
+			  INNER JOIN {databaseOwner}"ContentItems" CI ON CI.ContentItemID = T.ContentItemID
+			  WHERE     T.TermID = @TermId
+			  AND	    CI.CreatedOnDate > DATEADD(day, -7, NOW())
+		) AS WeekTermUsage ,
+		(SELECT    COUNT(CI.ContentItemID)
+			  FROM      {databaseOwner}"ContentItems_Tags" T
+			  INNER JOIN {databaseOwner}"ContentItems" CI ON CI.ContentItemID = T.ContentItemID
+			  WHERE     T.TermID = @TermId
+			  AND	    CI.CreatedOnDate > DATEADD(day, -1, NOW())
+		) AS DayTermUsage
+	FROM {databaseOwner}Taxonomy_Terms TT
+	WHERE TermID = @TermId
+GO
+
+/* GetContentItemsByContentType procedure */
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetContentItemsByContentType"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetContentItemsByContentType
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetContentItemsByContentType" 
+	@ContentTypeId int
+AS
+	SELECT * FROM {databaseOwner}ContentItems WHERE ContentTypeID = @ContentTypeId
+GO
+
+/* GetContentItemsByModuleId procedure */
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetContentItemsByModuleId"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetContentItemsByModuleId
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetContentItemsByModuleId" 
+	@ModuleId int
+AS
+	SELECT * FROM {databaseOwner}ContentItems WHERE ModuleID = @ModuleId
+GO
+
+/* GetContentItemsByTabId */
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetContentItemsByTabId"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetContentItemsByTabId
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetContentItemsByTabId" 
+	@TabId int
+AS
+	SELECT * FROM {databaseOwner}ContentItems WHERE TabID = @TabId
+GO
+
+/* GetContentItemsByVocabularyId procedure */
+IF EXISTS (SELECT * FROM pg_catalog.pg_class WHERE id = to_regclass(N'{databaseOwner}"GetContentItemsByVocabularyId"') AND 0 = 1)
+  DROP FUNCTION IF EXISTS {databaseOwner}GetContentItemsByVocabularyId
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetContentItemsByVocabularyId" 
+	@VocabularyID int
+AS
+BEGIN
+	SELECT c.*
+	FROM {databaseOwner}ContentItems As c
+		INNER JOIN {databaseOwner}ContentItems_Tags ct ON ct.ContentItemID = c.ContentItemID
+		INNER JOIN {databaseOwner}Taxonomy_Terms t ON t.TermID = ct.TermID
+	WHERE t.VocabularyID = @VocabularyID
+END
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

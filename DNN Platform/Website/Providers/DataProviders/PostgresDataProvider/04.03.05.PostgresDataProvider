@@ -1,0 +1,590 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/* Update ProfilePropertyDefinition */
+/************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"ProfilePropertyDefinition"') and 0 = 1)
+	BEGIN
+		ALTER TABLE {databaseOwner}"ProfilePropertyDefinition"
+			ALTER COLUMN ValidationExpression varchar(2000) 
+	END
+GO
+
+
+/* Add GetPermissionsByModuleDefID */
+/***********************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"GetPermissionsByModuleDefID"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetPermissionsByModuleDefID"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetPermissionsByModuleDefID"
+	@ModuleDefID int
+AS
+SELECT
+	P."PermissionID",
+	P."PermissionCode",
+	P."ModuleDefID",
+	P."PermissionKey",
+	P."PermissionName"
+FROM
+	{databaseOwner}Permission P
+WHERE
+	P.ModuleDefID = @ModuleDefID
+GO
+
+/* Update Add Portal Procedure */
+/*******************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"AddPortalInfo"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddPortalInfo"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddPortalInfo"
+	@PortalName         varchar(128),
+	@Currency           char(3),
+	@ExpiryDate         timestamp,
+	@HostFee            numeric(19,4),
+	@HostSpace          int,
+	@SiteLogHistory     int,
+	@HomeDirectory		varchar(100)
+
+as
+DECLARE @PortalID int
+
+insert into {databaseOwner}Portals (
+  PortalName,
+  ExpiryDate,
+  UserRegistration,
+  BannerAdvertising,
+  Currency,
+  HostFee,
+  HostSpace,
+  Description,
+  KeyWords,
+  SiteLogHistory,
+  HomeDirectory
+)
+values (
+  @PortalName,
+  @ExpiryDate,
+  0,
+  0,
+  @Currency,
+  @HostFee,
+  @HostSpace,
+  @PortalName,
+  @PortalName,
+  @SiteLogHistory,
+  @HomeDirectory
+)
+
+SET @PortalID = lastval()
+
+IF @HomeDirectory = ''
+BEGIN
+	UPDATE {databaseOwner}Portals SET HomeDirectory = 'Portals/' + convert(varchar(10), @PortalID) WHERE PortalID = @PortalID
+END
+
+SELECT @PortalID
+GO
+
+/* Add LastUpdated Column to Folders */
+/*************************************/
+
+IF (SELECT ColumnProperty(to_regclass(N'{databaseOwner}"Folders"'), 'LastUpdated', 'AllowsNull')) IS NULL
+	BEGIN
+		ALTER TABLE {databaseOwner}Folders ADD
+			LastUpdated timestamp NOT NULL CONSTRAINT DF_Folders_LastUpdated DEFAULT timezone('utc', now())
+	END
+GO
+
+/* Update AddFolder */
+/********************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}AddFolder') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}AddFolder
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddFolder
+	@PortalID int,
+	@FolderPath varchar(300),
+	@StorageLocation int,
+	@IsProtected boolean,
+    @IsCached boolean
+AS
+IF NOT EXISTS (SELECT 1 FROM {databaseOwner}Folders WHERE PortalID = @PortalID and FolderPath = @FolderPath)
+	BEGIN
+		INSERT INTO {databaseOwner}Folders
+		(PortalID, FolderPath, StorageLocation, IsProtected, IsCached, LastUpdated)
+		VALUES
+		(@PortalID, @FolderPath, @StorageLocation, @IsProtected, @IsCached, timezone('utc', now()))
+		
+		SELECT lastval()
+	END
+GO
+
+/* Update AddFile */
+/******************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}AddFile') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}AddFile
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}AddFile
+	@PortalId    int,
+	@FileName    varchar(100),
+	@Extension   varchar(100),
+	@Size        int,
+	@WIdth       int,
+	@Height      int,
+	@ContentType varchar(200),
+	@Folder      varchar(200),
+	@FolderID    int
+
+AS
+
+DECLARE @FileID int
+SET @FileID = (SELECT FileId FROM {databaseOwner}Files WHERE FolderID = @FolderID and FileName = @FileName)
+
+IF @FileID IS NULL
+	BEGIN
+		INSERT INTO {databaseOwner}Files ( 
+		  PortalId,
+		  FileName,
+		  Extension,
+		  Size,
+		  Width,
+		  Height,
+		  ContentType,
+		  Folder,
+		  FolderID
+		)
+		VALUES (
+		  @PortalId,
+		  @FileName,
+		  @Extension,
+		  @Size,
+		  @Width,
+		  @Height,
+		  @ContentType,
+		  @Folder,
+		  @FolderID
+		)
+	END
+ELSE
+	BEGIN
+		UPDATE {databaseOwner}Files
+			SET	FileName = @FileName,
+				Extension = @Extension,
+				Size = @Size,
+				Width = @Width,
+				Height = @Height,
+				ContentType = @ContentType,
+				Folder = @Folder,
+				FolderID = @FolderID
+			WHERE  FileId = @FileID
+	END
+
+
+
+UPDATE {databaseOwner}Folders
+	SET LastUpdated = timezone('utc', now())
+	WHERE FolderID = @FolderID
+
+SELECT lastval()
+GO
+/* Update DeleteFile */
+/*********************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}DeleteFile') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}DeleteFile
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}DeleteFile
+	@PortalId int,
+	@FileName varchar(100),
+	@FolderID int
+
+AS
+DELETE 
+	FROM {databaseOwner}Files
+	WHERE  FileName = @FileName
+		AND    FolderID = @FolderID
+		AND    ((PortalId = @PortalId) OR (@PortalId is null and PortalId is null))
+
+UPDATE {databaseOwner}Folders
+	SET LastUpdated = timezone('utc', now())
+	WHERE FolderID = @FolderID
+GO
+
+/* Update UpdateFile */
+/*********************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}UpdateFile') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}UpdateFile
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateFile
+	@FileId      int,
+	@FileName    varchar(100),
+	@Extension   varchar(100),
+	@Size        int,
+	@Width       int,
+	@Height      int,
+	@ContentType varchar(200),
+	@Folder      varchar(200),
+	@FolderID    int
+
+AS
+UPDATE {databaseOwner}Files
+	SET	FileName = @FileName,
+		Extension = @Extension,
+		Size = @Size,
+		Width = @Width,
+		Height = @Height,
+		ContentType = @ContentType,
+		Folder = @Folder,
+		FolderID = @FolderID
+	WHERE  FileId = @FileId
+
+UPDATE {databaseOwner}Folders
+	SET LastUpdated = timezone('utc', now())
+	WHERE FolderID = @FolderID
+GO
+
+/* Update UpdateFolder */
+/***********************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}UpdateFolder') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}UpdateFolder
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateFolder
+	@PortalID int,
+	@FolderID int,
+	@FolderPath varchar(300),
+	@StorageLocation int,
+	@IsProtected boolean,
+    @IsCached boolean
+AS
+UPDATE {databaseOwner}Folders
+	SET FolderPath = @FolderPath,
+		StorageLocation = @StorageLocation,
+	    IsProtected = @IsProtected,
+        IsCached = @IsCached,
+		LastUpdated = timezone('utc', now())
+	WHERE ((PortalID = @PortalID) or (PortalID is null and @PortalID is null))
+	AND FolderID = @FolderID
+GO
+
+/* DefaultLanguage */
+ALTER TABLE {databaseOwner}Portals ALTER COLUMN
+	DefaultLanguage varchar(10) NOT NULL
+GO
+
+/* Update UpdatePortalInfo */
+/***************************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}UpdatePortalInfo') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}UpdatePortalInfo
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdatePortalInfo
+
+@PortalId           int,
+@PortalName         varchar(128),
+@LogoFile           varchar(50),
+@FooterText         varchar(100),
+@ExpiryDate         timestamp,
+@UserRegistration   int,
+@BannerAdvertising  int,
+@Currency           char(3),
+@AdministratorId    int,
+@HostFee            numeric(19,4),
+@HostSpace          int,
+@PaymentProcessor   varchar(50),
+@ProcessorUserId    varchar(50),
+@ProcessorPassword  varchar(50),
+@Description        varchar(500),
+@KeyWords           varchar(500),
+@BackgroundFile     varchar(50),
+@SiteLogHistory     int,
+@SplashTabId          int,
+@HomeTabId          int,
+@LoginTabId         int,
+@UserTabId          int,
+@DefaultLanguage    varchar(10),
+@TimeZoneOffset	    int,
+@HomeDirectory varchar(100)
+
+as
+
+update {databaseOwner}Portals
+set    PortalName = @PortalName,
+       LogoFile = @LogoFile,
+       FooterText = @FooterText,
+       ExpiryDate = @ExpiryDate,
+       UserRegistration = @UserRegistration,
+       BannerAdvertising = @BannerAdvertising,
+       Currency = @Currency,
+       AdministratorId = @AdministratorId,
+       HostFee = @HostFee,
+       HostSpace = @HostSpace,
+       PaymentProcessor = @PaymentProcessor,
+       ProcessorUserId = @ProcessorUserId,
+       ProcessorPassword = @ProcessorPassword,
+       Description = @Description,
+       KeyWords = @KeyWords,
+       BackgroundFile = @BackgroundFile,
+       SiteLogHistory = @SiteLogHistory,
+       SplashTabId = @SplashTabId,
+       HomeTabId = @HomeTabId,
+       LoginTabId = @LoginTabId,
+       UserTabId = @UserTabId,
+       DefaultLanguage = @DefaultLanguage,
+       TimeZoneOffset = @TimeZoneOffset,
+       HomeDirectory = @HomeDirectory
+where  PortalId = @PortalId
+
+GO
+
+/* Update GetSearchResults */
+/***************************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}GetSearchResults') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}GetSearchResults
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSearchResults
+	@PortalID int,
+	@Word varchar(100)
+AS
+SELECT si.SearchItemID,
+	sw.Word,
+	siw.Occurrences,
+	siw.Occurrences + 1000 as Relevance,
+	m.ModuleID,
+	tm.TabID,
+	si.Title,
+	si.Description,
+	si.Author,
+	si.PubDate,
+	si.SearchKey,
+	si.Guid,
+	si.ImageFileId,
+	u.FirstName + ' ' + u.LastName As AuthorName,
+	m.PortalId
+FROM    {databaseOwner}SearchWord sw
+	INNER JOIN {databaseOwner}SearchItemWord siw ON sw.SearchWordsID = siw.SearchWordsID
+	INNER JOIN {databaseOwner}SearchItem si ON siw.SearchItemID = si.SearchItemID
+	INNER JOIN {databaseOwner}Modules m ON si.ModuleId = m.ModuleID
+	LEFT OUTER JOIN {databaseOwner}TabModules tm ON si.ModuleId = tm.ModuleID
+	INNER JOIN {databaseOwner}Tabs t ON tm.TabID = t.TabID
+	LEFT OUTER JOIN {databaseOwner}Users u ON si.Author = u.UserID
+WHERE   (((m.StartDate Is Null) OR (NOW() > m.StartDate)) AND ((m.EndDate Is Null) OR (NOW() < m.EndDate)))
+	AND (((t.StartDate Is Null) OR (NOW() > t.StartDate)) AND ((t.EndDate Is Null) OR (NOW() < t.EndDate)))
+	AND (sw.Word = @Word) 
+	AND (t.IsDeleted = 0) 
+	AND (m.IsDeleted = 0) 
+	AND (t.PortalID = @PortalID)
+ORDER BY Relevance DESC
+GO
+
+/* Update GetSearchResults */
+/***************************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}GetFoldersByUser') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}GetFoldersByUser
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetFoldersByUser
+	@PortalID int,
+	@UserID int,
+	@IncludeSecure boolean,
+	@IncludeDatabase boolean,
+	@AllowAccess boolean,
+	@PermissionKeys varchar(200)
+
+AS
+SELECT DISTINCT
+	F.FolderID,
+	F.PortalID,
+	F.FolderPath,
+	F.StorageLocation,
+	F.IsProtected,
+	F.IsCached,
+	F.LastUpdated
+FROM {databaseOwner}Roles R
+	INNER JOIN {databaseOwner}UserRoles UR ON R.RoleID = UR.RoleID 
+	RIGHT OUTER JOIN {databaseOwner}Folders F
+		INNER JOIN {databaseOwner}FolderPermission FP ON F.FolderID = FP.FolderID 
+		INNER JOIN {databaseOwner}Permission P ON FP.PermissionID = P.PermissionID 
+	ON R.RoleID = FP.RoleID
+WHERE (	UR.UserID = @UserID
+			OR (FP.RoleID = - 1 AND @UserID Is Not NULL)
+			OR (FP.RoleID = - 3)
+			)
+		AND strpos(P.PermissionKey, @PermissionKeys) > 0
+		AND FP.AllowAccess = @AllowAccess
+	AND F.PortalID = @PortalID
+	AND (F.StorageLocation = 0 
+		OR (F.StorageLocation = 1 AND @IncludeSecure = 1) 
+		OR (F.StorageLocation = 2 AND @IncludeDatabase = 1)
+	)
+GO
+
+/* Add GetFolderByFolderID */
+/***************************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}GetFolderByFolderID') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}GetFolderByFolderID
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetFolderByFolderID
+	@PortalID int,
+	@FolderID int
+AS
+SELECT *
+	FROM {databaseOwner}Folders
+	WHERE ((PortalID = @PortalID) or (PortalID is null and @PortalID is null))
+		AND (FolderID = @FolderID)
+GO
+
+/* Add GetFolderByFolderPath */
+/*****************************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}GetFolderByFolderPath') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}GetFolderByFolderPath
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetFolderByFolderPath
+	@PortalID int,
+	@FolderPath varchar(300)
+AS
+SELECT *
+	FROM {databaseOwner}Folders
+	WHERE ((PortalID = @PortalID) or (PortalID is null and @PortalID is null))
+		AND (FolderPath = @FolderPath)
+	ORDER BY FolderPath
+GO
+
+/* Update GetSearchModules */
+/***************************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}GetSearchModules') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}GetSearchModules
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}GetSearchModules
+
+@PortalID int
+
+AS
+
+SELECT M.ModuleID,
+       M.ModuleDefID,
+       M.ModuleTitle,
+       M.AllTabs,
+       M.IsDeleted,
+       M.InheritViewPermissions,
+       M.Header,
+       M.Footer,
+       M.StartDate,
+       M.EndDate,
+       M.PortalID,
+       TM.TabModuleId,
+       TM.TabId,
+       TM.PaneName,
+       TM.ModuleOrder,
+       TM.CacheTime,
+       TM.Alignment,
+       TM.Color,
+       TM.Border,
+       TM.Visibility,
+       TM.ContainerSrc,
+       TM.DisplayTitle,
+       TM.DisplayPrint,
+       TM.DisplaySyndicate,
+       'IconFile' = case when F.FileName is null then TM.IconFile else F.Folder + F.FileName end,
+       DM.*,
+       MC.ModuleControlId,
+       MC.ControlSrc,
+       MC.ControlType,
+       MC.ControlTitle,
+       MC.HelpURL
+FROM {databaseOwner}Modules M
+	INNER JOIN {databaseOwner}TabModules TM ON M.ModuleId = TM.ModuleId
+	INNER JOIN {databaseOwner}Tabs T ON TM.TabId = T.TabId
+	INNER JOIN {databaseOwner}ModuleDefinitions MD ON M.ModuleDefId = MD.ModuleDefId
+	INNER JOIN {databaseOwner}DesktopModules DM ON MD.DesktopModuleId = DM.DesktopModuleId
+	INNER JOIN {databaseOwner}ModuleControls MC ON MD.ModuleDefId = MC.ModuleDefId
+	LEFT OUTER JOIN {databaseOwner}Files F ON TM.IconFile = 'fileid=' + convert(varchar,F.FileID)
+WHERE  M.IsDeleted = 0  
+	AND T.IsDeleted = 0  
+	AND ControlKey is null 
+	AND DM.IsAdmin = 0
+	AND (DM.SupportedFeatures & 2 = 2)
+	AND (T.EndDate > NOW() or T.EndDate IS NULL) 
+	AND (T.StartDate <= NOW() or T.StartDate IS NULL) 
+	AND (M.StartDate <= NOW() or M.StartDate IS NULL) 
+	AND (M.EndDate > NOW() or M.EndDate IS NULL) 
+	AND (NOT (DM.BusinessControllerClass IS NULL))
+	AND (T.PortalID = @PortalID OR (T.PortalID IS NULL AND @PortalID Is NULL))
+ORDER BY TM.ModuleOrder
+
+GO
+
+/* Update UpdateSearchItem */
+/***************************/
+
+IF EXISTS ( SELECT * FROM sysobjects WHERE id = to_regclass(N'{databaseOwner}UpdateSearchItem') AND 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}UpdateSearchItem
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}UpdateSearchItem
+	@SearchItemID int, 
+	@Title varchar(200), 
+	@Description varchar(2000), 
+	@Author int, 
+	@PubDate timestamp, 
+	@ModuleId int, 
+	@SearchKey varchar(100), 
+	@Guid varchar(200), 
+	@HitCount int, 
+	@ImageFileId int
+AS
+
+UPDATE {databaseOwner}SearchItem 
+SET	"Title" = @Title,
+	"Description" = @Description,
+	"Author" = @Author,
+	"PubDate" = @PubDate,
+	"ModuleId" = @ModuleId,
+	"SearchKey" = @SearchKey,
+	"Guid" = @Guid,
+	"HitCount" = @HitCount,
+	ImageFileId = 	@ImageFileId
+WHERE   "SearchItemID" = @SearchItemID
+
+GO
+
+
+
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

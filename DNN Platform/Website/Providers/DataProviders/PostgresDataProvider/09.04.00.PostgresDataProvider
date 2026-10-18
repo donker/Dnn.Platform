@@ -1,0 +1,287 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+/************************************************************/
+/*****          Data Consent Changes                    *****/
+/************************************************************/
+
+ALTER TABLE {databaseOwner}UserPortals ADD
+  HasAgreedToTerms boolean NOT NULL DEFAULT(0),
+  HasAgreedToTermsOn timestamp NULL,
+  RequestsRemoval boolean NOT NULL DEFAULT(0)
+GO
+
+IF EXISTS (SELECT * FROM Sys.Views WHERE (name = N'vw_Users'))
+	DROP VIEW {databaseOwner}"vw_Users"
+GO
+
+CREATE VIEW {databaseOwner}"vw_Users"
+AS
+	SELECT  U.UserId,
+        UP.PortalId,
+        U.Username,
+        U.FirstName,
+        U.LastName,
+        U.DisplayName,
+        U.IsSuperUser,
+        U.Email,
+        UP.VanityUrl,
+        U.AffiliateId,
+        COALESCE(UP.IsDeleted, U.IsDeleted) AS IsDeleted,
+        UP.RefreshRoles,
+        U.LastIPAddress,
+        U.UpdatePassword,
+        U.PasswordResetToken,
+        U.PasswordResetExpiration,
+        UP.Authorised,
+        UP.HasAgreedToTerms,
+        UP.HasAgreedToTermsOn,
+        UP.RequestsRemoval,
+        U.CreatedByUserId,
+        U.CreatedOnDate,
+        U.LastModifiedByUserId,
+        U.LastModifiedOnDate
+	FROM       {databaseOwner}"Users"       AS U
+		LEFT JOIN {databaseOwner}"UserPortals" AS UP 
+			ON CASE WHEN U.IsSuperuser = 1 THEN 0 ELSE U.UserId END = UP.UserId
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"GetUsersByRolename"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"GetUsersByRolename"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"GetUsersByRolename"
+	@PortalID	INT,
+	@Rolename	varchar(50)
+AS
+	DECLARE @UserPortalId INT
+	DECLARE @PortalGroupId INT
+	SELECT @PortalGroupId = PortalGroupId FROM {databaseOwner}"Portals" WHERE PortalID = @PortalID
+	IF EXISTS(SELECT PortalGroupID FROM {databaseOwner}"PortalGroups" WHERE PortalGroupID = @PortalGroupId)
+	BEGIN
+		SELECT @UserPortalId = MasterPortalID FROM {databaseOwner}"PortalGroups" WHERE PortalGroupID = @PortalGroupId
+	END
+	ELSE
+	BEGIN
+		SELECT @UserPortalId = @PortalID
+	END
+	SELECT     
+		U.*, 
+		UP.PortalId, 
+		UP.Authorised, 
+    UP.HasAgreedToTerms,
+    UP.HasAgreedToTermsOn,
+    UP.RequestsRemoval,
+		UP.IsDeleted,
+		UP.RefreshRoles,
+		UP.VanityUrl
+	FROM {databaseOwner}UserPortals AS UP 
+			RIGHT OUTER JOIN {databaseOwner}UserRoles  UR 
+			INNER JOIN {databaseOwner}Roles R ON UR.RoleID = R.RoleID 
+			RIGHT OUTER JOIN {databaseOwner}Users AS U ON UR.UserID = U.UserID 
+		ON UP.UserId = U.UserID	
+	WHERE ( UP.PortalId = @UserPortalId OR @UserPortalId IS Null )
+		AND (UP.IsDeleted = 0 OR UP.IsDeleted Is NULL)
+		AND (R.RoleName = @Rolename)
+		AND (R.PortalId = @PortalID OR @PortalID IS Null )
+	ORDER BY U.FirstName + ' ' + U.LastName
+
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"UserAgreedToTerms"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"UserAgreedToTerms"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UserAgreedToTerms"
+	@PortalId	INT,
+	@UserId		INT
+AS
+	UPDATE {databaseOwner}UserPortals
+	SET HasAgreedToTerms = 1, HasAgreedToTermsOn = NOW()
+	WHERE PortalId = @PortalId AND UserId = @UserId
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"ResetTermsAgreement"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"ResetTermsAgreement"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"ResetTermsAgreement"
+	@PortalId	INT
+AS
+	UPDATE {databaseOwner}UserPortals
+	SET HasAgreedToTerms = 0
+	WHERE PortalId = @PortalId
+GO
+
+IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"UserRequestsRemoval"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"UserRequestsRemoval"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UserRequestsRemoval"
+	@PortalId	INT,
+	@UserId		INT,
+	@Remove		boolean
+AS
+	UPDATE {databaseOwner}UserPortals
+	SET RequestsRemoval = @Remove
+	WHERE PortalId = @PortalId AND UserId = @UserId
+GO
+
+/*    Add scheduled task to delete soft deleted users       */
+/************************************************************/
+
+IF NOT EXISTS(SELECT ScheduleID FROM {databaseOwner}"Schedule" WHERE TypeFullName = 'DotNetNuke.Services.Users.PurgeDeletedUsers, DOTNETNUKE')
+BEGIN
+	INSERT INTO {databaseOwner}"Schedule" ("TypeFullName", "TimeLapse", "TimeLapseMeasurement", "RetryTimeLapse", "RetryTimeLapseMeasurement", "RetainHistoryNum", "AttachToEvent", "CatchUpEnabled", "Enabled", "ObjectDependencies", "Servers", "CreatedByUserID", "CreatedOnDate", "LastModifiedByUserID", "LastModifiedOnDate", "FriendlyName") 
+	VALUES ('DotNetNuke.Services.Users.PurgeDeletedUsers, DOTNETNUKE', 1, 'h', 30, 'm', 10, '', 0, 1, '', NULL, NULL, NOW(), NULL, NOW(), N'Purge Deleted Users')
+END
+GO
+
+
+/*  Increase Version column in DesktopModules table to support revision number  */
+/********************************************************************************/
+
+ALTER Table {databaseOwner}"DesktopModules" 
+	ALTER Column "Version" varchar(50) NOT NULL
+GO
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"AddDesktopModule"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"AddDesktopModule"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"AddDesktopModule"
+	@PackageID		int,
+	@ModuleName		varchar(128),
+	@FolderName		varchar(128),
+	@FriendlyName		varchar(128),
+	@Description		varchar(2000),
+	@Version		varchar(50),
+	@IsPremium		boolean,
+	@IsAdmin		boolean,
+	@BusinessController	varchar(200),
+	@SupportedFeatures	int,
+	@Shareable		int,
+	@CompatibleVersions	varchar(500),
+	@Dependencies		varchar(400),
+	@Permissions		varchar(400),
+	@ContentItemId		int,
+	@CreatedByUserID	int,
+	@AdminPage		varchar(128),
+	@HostPage		varchar(128)
+
+AS
+	INSERT INTO {databaseOwner}DesktopModules (
+		PackageID,
+		ModuleName,
+		FolderName,
+		FriendlyName,
+		Description,
+		Version,
+		IsPremium,
+		IsAdmin,
+		BusinessControllerClass,
+		SupportedFeatures,
+		Shareable,
+		CompatibleVersions,
+		Dependencies,
+		Permissions,
+		CreatedByUserID,
+		CreatedOnDate,
+		LastModifiedByUserID,
+		LastModifiedOnDate,
+		ContentItemId,
+		AdminPage,
+		HostPage
+	)
+	VALUES (
+		@PackageID,
+		@ModuleName,
+		@FolderName,
+		@FriendlyName,
+		@Description,
+		@Version,
+		@IsPremium,
+		@IsAdmin,
+		@BusinessController,
+		@SupportedFeatures,
+		@Shareable,
+		@CompatibleVersions,
+		@Dependencies,
+		@Permissions,
+		@CreatedByUserID,
+		NOW(),
+		@CreatedByUserID,
+		NOW(),
+		@ContentItemId,
+		@AdminPage,
+		@HostPage
+	)
+
+	SELECT lastval()
+GO
+
+IF EXISTS (SELECT * FROM sys.objects WHERE object_id = to_regclass(N'{databaseOwner}"UpdateDesktopModule"') AND type in (N'P', N'PC'))
+	DROP FUNCTION IF EXISTS {databaseOwner}"UpdateDesktopModule"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}"UpdateDesktopModule"
+	@DesktopModuleId		int,
+	@PackageID			int,
+	@ModuleName			varchar(128),
+	@FolderName			varchar(128),
+	@FriendlyName			varchar(128),
+	@Description			varchar(2000),
+	@Version			varchar(50),
+	@IsPremium			boolean,
+	@IsAdmin			boolean,
+	@BusinessController		varchar(200),
+	@SupportedFeatures		int,
+	@Shareable			int,
+	@CompatibleVersions		varchar(500),
+	@Dependencies			varchar(400),
+	@Permissions			varchar(400),
+	@ContentItemId			int,
+	@LastModifiedByUserID		int,
+	@AdminPage		varchar(128),
+	@HostPage		varchar(128)
+
+AS
+    UPDATE {databaseOwner}DesktopModules
+    SET	
+        PackageID = @PackageID,
+        ModuleName = @ModuleName,
+        FolderName = @FolderName,
+        FriendlyName = @FriendlyName,
+        Description = @Description,
+        Version = @Version,
+        IsPremium = @IsPremium,
+        IsAdmin = @IsAdmin,
+        BusinessControllerClass = @BusinessController,
+        SupportedFeatures = @SupportedFeatures,
+        Shareable = @Shareable,
+        CompatibleVersions = @CompatibleVersions,
+        Dependencies = @Dependencies,
+        Permissions = @Permissions,
+        ContentItemId = @ContentItemId,
+        LastModifiedByUserID = @LastModifiedByUserID,
+        LastModifiedOnDate = NOW(),
+        AdminPage=@AdminPage,
+        HostPage=@HostPage
+    WHERE  DesktopModuleId = @DesktopModuleId
+
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/

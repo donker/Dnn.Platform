@@ -1,0 +1,59 @@
+/************************************************************/
+/*****     Auto-transpiled PostgresDataProvider         *****/
+/*****  Review CHARINDEX/TOP/MERGE/TVP/temp tables      *****/
+/*****  {objectQualifier} intentionally removed         *****/
+/************************************************************/
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/*****                                                  *****/
+/*****                                                  *****/
+/***** Note: To manually execute this script you must   *****/
+/*****       perform a search and replace operation     *****/
+/*****       for {databaseOwner} and   *****/
+/*****                                                  *****/
+/************************************************************/
+
+if exists (select * from pg_catalog.pg_class where id = to_regclass(N'{databaseOwner}"FindBanners"') and 0 = 1)
+	DROP FUNCTION IF EXISTS {databaseOwner}"FindBanners"
+GO
+
+CREATE OR REPLACE FUNCTION {databaseOwner}FindBanners
+
+@PortalId     int,
+@BannerTypeId int,
+@GroupName    varchar(100)
+
+AS
+
+SELECT  BannerId,
+        Banners.VendorId,
+        BannerName,
+        URL,
+        'ImageFile' = case when Files.FileName is null then Banners.ImageFile else Files.Folder +Files.FileName end,
+        Impressions,
+        CPM,
+        Banners.Views,
+        Banners.ClickThroughs,
+        StartDate,
+        EndDate,
+        BannerTypeId,
+        Description,
+        GroupName,
+        Criteria,
+        Banners.Width,
+        Banners.Height
+FROM    Banners
+INNER JOIN Vendors ON Banners.VendorId = Vendors.VendorId
+LEFT OUTER JOIN Files ON Banners.ImageFile = 'fileid=' + convert(varchar,Files.FileID)
+WHERE   (Banners.BannerTypeId = @BannerTypeId or @BannerTypeId is null)
+AND     (Banners.GroupName = @GroupName or @GroupName is null)
+AND     ((Vendors.PortalId = @PortalId) or (@PortalId is null and Vendors.PortalId is null))
+AND     Vendors.Authorized = 1 
+ORDER BY BannerId
+
+GO
+
+/************************************************************/
+/*****              SqlDataProvider                     *****/
+/************************************************************/
+
