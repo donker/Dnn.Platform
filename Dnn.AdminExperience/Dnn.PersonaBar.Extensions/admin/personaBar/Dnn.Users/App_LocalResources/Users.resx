@@ -1334,4 +1334,18 @@
   <data name="CouldNotRemoveAll.Text" xml:space="preserve">
     <value>Could not remove all users</value>
   </data>
+  <data name="ProfileLoading.Text" xml:space="preserve"><value>Loading profile...</value></data>
+  <data name="ProfileSettingsError.Text" xml:space="preserve"><value>Could not load or update the profile.</value></data>
+  <data name="ProfileLegacyUnavailable.Text" xml:space="preserve"><value>This profile requires the legacy editor, but it is unavailable.</value></data>
+  <data name="ProfileNotSpecified.Text" xml:space="preserve"><value>Not specified</value></data>
+  <data name="ProfileUploadImage.Text" xml:space="preserve"><value>Upload profile image</value></data>
+  <data name="ProfileImageUploadError.Text" xml:space="preserve"><value>Could not upload the profile image.</value></data>
+  <data name="ProfileSave.Text" xml:space="preserve"><value>Save</value></data>
+  <data name="ProfileSaved.Text" xml:space="preserve"><value>Profile saved.</value></data>
+  <data name="ProfileTrue.Text" xml:space="preserve"><value>True</value></data>
+  <data name="ProfileFalse.Text" xml:space="preserve"><value>False</value></data>
+  <data name="ProfileInvalidValues.Text" xml:space="preserve"><value>One or more profile values are invalid.</value></data>
+  <data name="ProfileInvalidImage.Text" xml:space="preserve"><value>The selected profile image is invalid or unavailable.</value></data>
+  <data name="ProfileChanged.Text" xml:space="preserve"><value>The profile configuration changed. Reopen the profile to continue.</value></data>
+  <data name="ProfileDisplayNameNotUnique.Text" xml:space="preserve"><value>The display name is already in use.</value></data>
 </root>
