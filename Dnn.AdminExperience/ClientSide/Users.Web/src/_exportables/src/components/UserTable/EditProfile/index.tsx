@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Localization from "localization";
 import utilities from "utils";
 import { Button } from "@dnnsoftware/dnn-react-common";
@@ -63,6 +63,7 @@ export default function EditProfile({ userId, collapse }: { userId: number; coll
     const [saving, setSaving] = useState(false);
     const [uploading, setUploading] = useState(false);
     const generation = useRef(0);
+    const formRef = useRef<HTMLFormElement>(null);
 
     useEffect(() => {
         const request = ++generation.current;
@@ -83,6 +84,16 @@ export default function EditProfile({ userId, collapse }: { userId: number; coll
         });
         return () => { generation.current++; };
     }, [userId]);
+
+    useLayoutEffect(() => {
+        if (!formRef.current || saving || uploading) return;
+        const controls = formRef.current.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("[data-profile-field-id]");
+        const next: Record<number, boolean> = {};
+        controls.forEach(control => {
+            next[Number(control.dataset.profileFieldId)] = !control.validity.valid;
+        });
+        setInvalid(next);
+    }, [profile, values, saving, uploading]);
 
     const change = (field: Field, value: string, valid: boolean) => {
         setInvalid(previous => ({ ...previous, [field.id]: !valid }));
@@ -159,6 +170,7 @@ export default function EditProfile({ userId, collapse }: { userId: number; coll
         const common = {
             id,
             className: "dnn-ui-common-single-line-input",
+            "data-profile-field-id": field.id,
             disabled: saving || uploading,
             required: field.Required,
             "aria-invalid": !!invalid[field.id],
@@ -219,7 +231,7 @@ export default function EditProfile({ userId, collapse }: { userId: number; coll
     };
 
     const categories = Array.from(new Set(profile.fields.map(field => field.categoryKey)));
-    return <form className="profile-editor" onSubmit={save}>
+    return <form ref={formRef} className="profile-editor" onSubmit={save}>
         {error && <div className="profile-error" role="alert">{error}</div>}
         {profile.fields.some(field => field.Required) && <div className="profile-required-help">{Localization.get("ProfileRequiredFields")}</div>}
         {categories.map(category => {

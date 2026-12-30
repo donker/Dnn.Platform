@@ -79,6 +79,35 @@ test("marks required fields and reflects invalid and corrected input", () => {
     expect(tree.root.findByProps({ id: "profile-1-1" }).props["aria-invalid"]).toBe(true);
 });
 
+test("shows all existing invalid fields immediately and updates them as values change", () => {
+    const data = nativeProfile("");
+    const field = data.fields[0];
+    data.fields = [
+        { ...field, id: 1, Required: true },
+        { ...field, id: 2, Required: false },
+        { ...field, id: 3, type: "integer", value: "2147483648" }
+    ];
+    const controls = [
+        { dataset: { profileFieldId: "1" }, validity: { valid: false } },
+        { dataset: { profileFieldId: "2" }, validity: { valid: true } },
+        { dataset: { profileFieldId: "3" }, validity: { valid: false } }
+    ];
+    let tree;
+    act(() => {
+        tree = create(React.createElement(EditProfile, { userId: 1, collapse: jest.fn() }), {
+            createNodeMock: element => element.type === "form" ? { querySelectorAll: () => controls } : null
+        });
+    });
+    act(() => { CommonUsersService.getUserProfile.mock.calls[0][1](data); });
+    expect(tree.root.findByProps({ id: "profile-1-1" }).props["aria-invalid"]).toBe(true);
+    expect(tree.root.findByProps({ id: "profile-1-2" }).props["aria-invalid"]).toBe(false);
+    expect(tree.root.findByProps({ id: "profile-1-3" }).props["aria-invalid"]).toBe(true);
+    controls[0].validity.valid = true;
+    act(() => { tree.root.findByProps({ id: "profile-1-1" }).props.onChange(changeEvent("Valid")); });
+    expect(tree.root.findByProps({ id: "profile-1-1" }).props["aria-invalid"]).toBe(false);
+    expect(tree.root.findByProps({ id: "profile-1-3" }).props["aria-invalid"]).toBe(true);
+});
+
 test("validates blur after the event's current target has been cleared", () => {
     let tree;
     act(() => { tree = create(React.createElement(EditProfile, { userId: 1, collapse: jest.fn() })); });
@@ -156,15 +185,23 @@ test("clears the dependent region when its country changes", () => {
     const field = data.fields[0];
     data.fields = [
         { ...field, id: 2, name: "Country", categoryKey: "Address", type: "country", value: "1" },
-        { ...field, id: 3, name: "Region", categoryKey: "Address", type: "region", value: "10" }
+        { ...field, id: 3, name: "Region", categoryKey: "Address", type: "region", value: "10", Required: true }
     ];
     data.countries = [{ value: "1", label: "One" }, { value: "2", label: "Two" }];
     data.regions = [{ country: "1", value: "10", label: "First" }, { country: "2", value: "20", label: "Second" }];
+    const region = { dataset: { profileFieldId: "3" }, validity: { valid: true } };
     let tree;
-    act(() => { tree = create(React.createElement(EditProfile, { userId: 1 })); });
+    act(() => {
+        tree = create(React.createElement(EditProfile, { userId: 1 }), {
+            createNodeMock: element => element.type === "form" ? { querySelectorAll: () => [region] } : null
+        });
+    });
     act(() => { CommonUsersService.getUserProfile.mock.calls[0][1](data); });
+    expect(tree.root.findByProps({ id: "profile-1-3" }).props["aria-invalid"]).toBe(false);
+    region.validity.valid = false;
     act(() => { tree.root.findByProps({ id: "profile-1-2" }).props.onChange(changeEvent("Two")); });
     expect(tree.root.findByProps({ id: "profile-1-3" }).props.value).toBe("");
+    expect(tree.root.findByProps({ id: "profile-1-3" }).props["aria-invalid"]).toBe(true);
     act(() => { tree.root.findByType("form").props.onSubmit({ preventDefault() {} }); });
     expect(CommonUsersService.updateUserProfile.mock.calls[0][0].values).toEqual({ 2: "2", 3: "" });
 });
