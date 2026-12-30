@@ -163,8 +163,10 @@ export default function EditProfile({ userId, collapse }: { userId: number; coll
             required: field.Required,
             "aria-invalid": !!invalid[field.id],
             value,
-            onBlur: (event: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
-                setInvalid(previous => ({ ...previous, [field.id]: !event.currentTarget.validity.valid })),
+            onBlur: (event: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+                const isInvalid = !event.currentTarget.validity.valid;
+                setInvalid(previous => ({ ...previous, [field.id]: isInvalid }));
+            },
             onInvalid: () => setInvalid(previous => ({ ...previous, [field.id]: true })),
             onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
                 change(field, event.target.value, event.currentTarget.validity.valid)

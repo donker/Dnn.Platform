@@ -79,6 +79,20 @@ test("marks required fields and reflects invalid and corrected input", () => {
     expect(tree.root.findByProps({ id: "profile-1-1" }).props["aria-invalid"]).toBe(true);
 });
 
+test("validates blur after the event's current target has been cleared", () => {
+    let tree;
+    act(() => { tree = create(React.createElement(EditProfile, { userId: 1, collapse: jest.fn() })); });
+    act(() => { CommonUsersService.getUserProfile.mock.calls[0][1](nativeProfile()); });
+    const event = changeEvent("", false);
+    act(() => {
+        const input = tree.root.findByProps({ id: "profile-1-1" });
+        input.props.onChange(changeEvent(""));
+        input.props.onBlur(event);
+        event.currentTarget = {};
+    });
+    expect(tree.root.findByProps({ id: "profile-1-1" }).props["aria-invalid"]).toBe(true);
+});
+
 test("uses the iframe only when the server explicitly requests fallback", () => {
     let tree;
     act(() => { tree = create(React.createElement(EditProfile, { userId: 1 })); });
