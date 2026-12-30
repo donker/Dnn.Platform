@@ -2,9 +2,10 @@ const React = require("react");
 const { create, act } = require("react-test-renderer");
 
 jest.mock("localization", () => ({ get: key => key }), { virtual: true });
+jest.mock("utils", () => ({ notify: jest.fn() }), { virtual: true });
 jest.mock("./style.less", () => ({}));
 jest.mock("@dnnsoftware/dnn-react-common", () => ({
-    Button: ({ children, disabled }) => React.createElement("button", { disabled }, children)
+    Button: ({ children, disabled, onClick, type }) => React.createElement("button", { disabled, onClick, role: type }, children)
 }), { virtual: true });
 jest.mock("../../../services", () => ({
     CommonUsersService: {
@@ -15,7 +16,12 @@ jest.mock("../../../services", () => ({
 }));
 
 const { CommonUsersService } = require("../../../services");
+const utilities = require("utils");
 const EditProfile = require("./index").default;
+
+function changeEvent(value, valid = true) {
+    return { target: { value }, currentTarget: { validity: { valid } } };
+}
 
 function nativeProfile(value = "Original") {
     return {
@@ -31,15 +37,46 @@ function nativeProfile(value = "Original") {
 
 beforeEach(() => jest.clearAllMocks());
 
-test("saves only changed values and reports success", () => {
+test("saves only changed values, shows a toast, and closes the panel", () => {
     let tree;
-    act(() => { tree = create(React.createElement(EditProfile, { userId: 1 })); });
+    const collapse = jest.fn();
+    act(() => { tree = create(React.createElement(EditProfile, { userId: 1, collapse })); });
     act(() => { CommonUsersService.getUserProfile.mock.calls[0][1](nativeProfile()); });
-    act(() => { tree.root.findByProps({ id: "profile-1-1" }).props.onChange({ target: { value: "Changed" } }); });
+    act(() => { tree.root.findByProps({ id: "profile-1-1" }).props.onChange(changeEvent("Changed")); });
     act(() => { tree.root.findByType("form").props.onSubmit({ preventDefault() {} }); });
     expect(CommonUsersService.updateUserProfile.mock.calls[0][0]).toEqual({ userId: 1, values: { 1: "Changed" } });
     act(() => { CommonUsersService.updateUserProfile.mock.calls[0][1](); });
-    expect(tree.root.findByProps({ role: "status" }).children).toContain("ProfileSaved");
+    expect(utilities.notify).toHaveBeenCalledWith("ProfileSaved", 3000);
+    expect(collapse).toHaveBeenCalledTimes(1);
+});
+
+test("cancel closes the panel without saving", () => {
+    let tree;
+    const collapse = jest.fn();
+    const preventDefault = jest.fn();
+    act(() => { tree = create(React.createElement(EditProfile, { userId: 1, collapse })); });
+    act(() => { CommonUsersService.getUserProfile.mock.calls[0][1](nativeProfile()); });
+    act(() => { tree.root.findByProps({ role: "neutral" }).props.onClick({ preventDefault }); });
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+    expect(collapse).toHaveBeenCalledTimes(1);
+    expect(CommonUsersService.updateUserProfile).not.toHaveBeenCalled();
+});
+
+test("marks required fields and reflects invalid and corrected input", () => {
+    const data = nativeProfile("");
+    data.fields[0].Required = true;
+    let tree;
+    act(() => { tree = create(React.createElement(EditProfile, { userId: 1, collapse: jest.fn() })); });
+    act(() => { CommonUsersService.getUserProfile.mock.calls[0][1](data); });
+    expect(tree.root.findByProps({ className: "profile-required-help" }).children).toContain("ProfileRequiredFields");
+    expect(tree.root.findByProps({ className: "profile-required" }).children).toContain(" *");
+    expect(tree.root.findByProps({ id: "profile-1-1" }).props.required).toBe(true);
+    act(() => { tree.root.findByProps({ id: "profile-1-1" }).props.onInvalid(); });
+    expect(tree.root.findByProps({ id: "profile-1-1" }).props["aria-invalid"]).toBe(true);
+    act(() => { tree.root.findByProps({ id: "profile-1-1" }).props.onChange(changeEvent("Valid")); });
+    expect(tree.root.findByProps({ id: "profile-1-1" }).props["aria-invalid"]).toBe(false);
+    act(() => { tree.root.findByProps({ id: "profile-1-1" }).props.onBlur(changeEvent("", false)); });
+    expect(tree.root.findByProps({ id: "profile-1-1" }).props["aria-invalid"]).toBe(true);
 });
 
 test("uses the iframe only when the server explicitly requests fallback", () => {
@@ -112,7 +149,7 @@ test("clears the dependent region when its country changes", () => {
     let tree;
     act(() => { tree = create(React.createElement(EditProfile, { userId: 1 })); });
     act(() => { CommonUsersService.getUserProfile.mock.calls[0][1](data); });
-    act(() => { tree.root.findByProps({ id: "profile-1-2" }).props.onChange({ target: { value: "Two" } }); });
+    act(() => { tree.root.findByProps({ id: "profile-1-2" }).props.onChange(changeEvent("Two")); });
     expect(tree.root.findByProps({ id: "profile-1-3" }).props.value).toBe("");
     act(() => { tree.root.findByType("form").props.onSubmit({ preventDefault() {} }); });
     expect(CommonUsersService.updateUserProfile.mock.calls[0][0].values).toEqual({ 2: "2", 3: "" });
@@ -120,11 +157,14 @@ test("clears the dependent region when its country changes", () => {
 
 test("keeps edits and shows an error when saving fails", () => {
     let tree;
-    act(() => { tree = create(React.createElement(EditProfile, { userId: 1 })); });
+    const collapse = jest.fn();
+    act(() => { tree = create(React.createElement(EditProfile, { userId: 1, collapse })); });
     act(() => { CommonUsersService.getUserProfile.mock.calls[0][1](nativeProfile()); });
-    act(() => { tree.root.findByProps({ id: "profile-1-1" }).props.onChange({ target: { value: "Changed" } }); });
+    act(() => { tree.root.findByProps({ id: "profile-1-1" }).props.onChange(changeEvent("Changed")); });
     act(() => { tree.root.findByType("form").props.onSubmit({ preventDefault() {} }); });
     act(() => { CommonUsersService.updateUserProfile.mock.calls[0][2]({ responseJSON: { Message: "Save failed" } }); });
     expect(tree.root.findByProps({ role: "alert" }).children).toContain("Save failed");
     expect(tree.root.findByProps({ id: "profile-1-1" }).props.value).toBe("Changed");
+    expect(collapse).not.toHaveBeenCalled();
+    expect(utilities.notify).not.toHaveBeenCalled();
 });

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import Localization from "localization";
+import utilities from "utils";
 import { Button } from "@dnnsoftware/dnn-react-common";
 import { CommonUsersService } from "../../../services";
 import "./style.less";
@@ -54,11 +55,11 @@ function uploadResult(result: unknown): { FileId: string; FilePath: string } | n
     return { FileId: data.FileId, FilePath: data.FilePath };
 }
 
-export default function EditProfile({ userId }: { userId: number }) {
+export default function EditProfile({ userId, collapse }: { userId: number; collapse: () => void }) {
     const [profile, setProfile] = useState<Profile | null>(null);
     const [values, setValues] = useState<Record<number, string>>({});
     const [error, setError] = useState("");
-    const [saved, setSaved] = useState(false);
+    const [invalid, setInvalid] = useState<Record<number, boolean>>({});
     const [saving, setSaving] = useState(false);
     const [uploading, setUploading] = useState(false);
     const generation = useRef(0);
@@ -68,7 +69,7 @@ export default function EditProfile({ userId }: { userId: number }) {
         setProfile(null);
         setValues({});
         setError("");
-        setSaved(false);
+        setInvalid({});
         setSaving(false);
         setUploading(false);
         CommonUsersService.getUserProfile(userId, (data: Profile) => {
@@ -83,8 +84,8 @@ export default function EditProfile({ userId }: { userId: number }) {
         return () => { generation.current++; };
     }, [userId]);
 
-    const change = (field: Field, value: string) => {
-        setSaved(false);
+    const change = (field: Field, value: string, valid: boolean) => {
+        setInvalid(previous => ({ ...previous, [field.id]: !valid }));
         setValues(previous => {
             const next = { ...previous, [field.id]: value };
             if (profile && !profile.requiresLegacy && field.type === "country" && previous[field.id] !== value) {
@@ -104,13 +105,11 @@ export default function EditProfile({ userId }: { userId: number }) {
         });
         setSaving(true);
         setError("");
-        setSaved(false);
         const request = generation.current;
         CommonUsersService.updateUserProfile({ userId, values: changed }, () => {
             if (generation.current !== request) return;
-            setSaving(false);
-            setProfile({ ...profile, fields: profile.fields.map(field => ({ ...field, value: values[field.id] })) });
-            setSaved(true);
+            utilities.notify(Localization.get("ProfileSaved"), 3000);
+            collapse();
         }, (failure: ErrorResponse | undefined) => {
             if (generation.current !== request) return;
             setSaving(false);
@@ -122,7 +121,6 @@ export default function EditProfile({ userId }: { userId: number }) {
         if (!profile || profile.requiresLegacy || !file) return;
         setUploading(true);
         setError("");
-        setSaved(false);
         const request = generation.current;
         CommonUsersService.uploadProfileImage(file, profile.folder, profile.isHostFolder, profile.imageExtensions, (result: unknown) => {
             if (generation.current !== request) return;
@@ -133,7 +131,7 @@ export default function EditProfile({ userId }: { userId: number }) {
                 return;
             }
             setProfile({ ...profile, files: [...profile.files, { value: uploaded.FileId, label: file.name }] });
-            change(field, uploaded.FileId);
+            change(field, uploaded.FileId, true);
         }, (failure: ErrorResponse | undefined) => {
             if (generation.current !== request) return;
             setUploading(false);
@@ -158,7 +156,19 @@ export default function EditProfile({ userId }: { userId: number }) {
     const input = (field: Field) => {
         const value = values[field.id] ?? "";
         const id = `profile-${userId}-${field.id}`;
-        const common = { id, className: "dnn-ui-common-single-line-input", disabled: saving || uploading, required: field.Required, value, onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => change(field, event.target.value) };
+        const common = {
+            id,
+            className: "dnn-ui-common-single-line-input",
+            disabled: saving || uploading,
+            required: field.Required,
+            "aria-invalid": !!invalid[field.id],
+            value,
+            onBlur: (event: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+                setInvalid(previous => ({ ...previous, [field.id]: !event.currentTarget.validity.valid })),
+            onInvalid: () => setInvalid(previous => ({ ...previous, [field.id]: true })),
+            onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+                change(field, event.target.value, event.currentTarget.validity.valid)
+        };
         switch (field.type) {
             case "multiline":
                 return <textarea {...common} maxLength={field.Length > 0 ? field.Length : undefined} />;
@@ -174,7 +184,7 @@ export default function EditProfile({ userId }: { userId: number }) {
                 return <>
                     <input {...common} value={text} list={`${id}-options`} onChange={event => {
                         const selected = profile.countries.find(option => option.label === event.target.value);
-                        change(field, selected ? selected.value : event.target.value);
+                        change(field, selected ? selected.value : event.target.value, event.currentTarget.validity.valid);
                     }} />
                     <datalist id={`${id}-options`}>{profile.countries.map(option => <option key={option.value} value={option.label} />)}</datalist>
                 </>;
@@ -209,17 +219,22 @@ export default function EditProfile({ userId }: { userId: number }) {
     const categories = Array.from(new Set(profile.fields.map(field => field.categoryKey)));
     return <form className="profile-editor" onSubmit={save}>
         {error && <div className="profile-error" role="alert">{error}</div>}
-        {saved && <div className="profile-success" role="status">{Localization.get("ProfileSaved")}</div>}
+        {profile.fields.some(field => field.Required) && <div className="profile-required-help">{Localization.get("ProfileRequiredFields")}</div>}
         {categories.map(category => {
             const fields = profile.fields.filter(field => field.categoryKey === category);
             return <fieldset key={category}>
                 <legend>{fields[0].category}</legend>
                 {fields.map(field => <div className="profile-field" key={field.id}>
-                    <label htmlFor={`profile-${userId}-${field.id}`} title={field.help || undefined}>{field.label}</label>
+                    <label htmlFor={`profile-${userId}-${field.id}`} title={field.help || undefined}>
+                        {field.label}{field.Required && <span className="profile-required" aria-hidden="true"> *</span>}
+                    </label>
                     {input(field)}
                 </div>)}
             </fieldset>;
         })}
-        <Button type="primary" disabled={saving || uploading}>{Localization.get("ProfileSave")}</Button>
+        <div className="profile-buttons">
+            <Button type="neutral" onClick={event => { event.preventDefault(); collapse(); }}>{Localization.get("btnCancel")}</Button>
+            <Button type="primary" disabled={saving || uploading}>{Localization.get("ProfileSave")}</Button>
+        </div>
     </form>;
 }

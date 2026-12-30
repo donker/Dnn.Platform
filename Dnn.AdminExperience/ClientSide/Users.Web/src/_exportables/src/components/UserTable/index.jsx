@@ -85,7 +85,7 @@ class UserTable extends Component {
         {
             children = children.concat([{
                 index: 15,
-                content: <EditProfile key={`editprofile-${user.userId}`} userId={user.userId} />
+                content: <EditProfile key={`editprofile-${user.userId}`} userId={user.userId} collapse={this.collapse.bind(this)} />
             }]);
         }
         return sort(children, "index", "desc").map((child) => {

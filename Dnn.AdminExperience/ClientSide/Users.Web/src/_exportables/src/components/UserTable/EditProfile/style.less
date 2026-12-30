@@ -20,8 +20,15 @@
 
         legend {
             font-weight: bold;
+            text-transform: uppercase;
             margin-bottom: 12px;
         }
+
+        .profile-required, .profile-required-help {
+            color: var(--dnn-color-danger, @alizarinCrimson);
+        }
+
+        .profile-required-help { margin-bottom: 16px; }
 
         .profile-field {
             display: flex;
@@ -29,9 +36,19 @@
             gap: 16px;
             margin-bottom: 12px;
 
-            label { width: 30%; }
+            label { width: 30%; font-weight: 700; }
             input, select, textarea { max-width: 100%; width: 100%; }
             div { width: 100%; }
+
+            input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] {
+                border-color: var(--dnn-color-danger, @alizarinCrimson);
+            }
+        }
+
+        .profile-buttons {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
         }
     }
 

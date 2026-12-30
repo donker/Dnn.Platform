@@ -1342,6 +1342,7 @@
   <data name="ProfileImageUploadError.Text" xml:space="preserve"><value>Could not upload the profile image.</value></data>
   <data name="ProfileSave.Text" xml:space="preserve"><value>Save</value></data>
   <data name="ProfileSaved.Text" xml:space="preserve"><value>Profile saved.</value></data>
+  <data name="ProfileRequiredFields.Text" xml:space="preserve"><value>* Required field</value></data>
   <data name="ProfileTrue.Text" xml:space="preserve"><value>True</value></data>
   <data name="ProfileFalse.Text" xml:space="preserve"><value>False</value></data>
   <data name="ProfileInvalidValues.Text" xml:space="preserve"><value>One or more profile values are invalid.</value></data>
