@@ -25,6 +25,24 @@ class UserService {
         const sf = this.getServiceFramework("Users");
         sf.get("GetUserDetail?" + serializeQueryStringParameters(userDetailsParameters), {}, callback, errorCallback);
     }
+    getUserProfile(userId, callback, errorCallback) {
+        const sf = this.getServiceFramework("UsersProfile");
+        sf.get("GetProfile?userId=" + encodeURIComponent(userId), {}, callback, errorCallback);
+    }
+    updateUserProfile(payload, callback, errorCallback) {
+        const sf = this.getServiceFramework("UsersProfile");
+        sf.post("UpdateProfile", payload, callback, errorCallback);
+    }
+    uploadProfileImage(file, folder, isHostFolder, imageExtensions, callback, errorCallback) {
+        const sf = this.getServiceFramework("FileUpload");
+        sf.moduleRoot = "InternalServices";
+        const formData = new FormData();
+        formData.append("postfile", file);
+        formData.append("folder", folder);
+        formData.append("filter", imageExtensions);
+        formData.append("isHostMenu", isHostFolder);
+        sf.postfile("PostFile", formData, callback, errorCallback);
+    }
     updateUserBasicInfo(userDetails, callback, errorCallback) {
         const sf = this.getServiceFramework("Users");
         sf.post("UpdateUserBasicInfo", userDetails, callback, errorCallback);

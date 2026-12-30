@@ -1,0 +1,130 @@
+const React = require("react");
+const { create, act } = require("react-test-renderer");
+
+jest.mock("localization", () => ({ get: key => key }), { virtual: true });
+jest.mock("./style.less", () => ({}));
+jest.mock("@dnnsoftware/dnn-react-common", () => ({
+    Button: ({ children, disabled }) => React.createElement("button", { disabled }, children)
+}), { virtual: true });
+jest.mock("../../../services", () => ({
+    CommonUsersService: {
+        getUserProfile: jest.fn(),
+        updateUserProfile: jest.fn(),
+        uploadProfileImage: jest.fn()
+    }
+}));
+
+const { CommonUsersService } = require("../../../services");
+const EditProfile = require("./index").default;
+
+function nativeProfile(value = "Original") {
+    return {
+        requiresLegacy: false,
+        fields: [{
+            id: 1, name: "FirstName", category: "Name", categoryKey: "Name", label: "First name",
+            help: null, value, type: "text", Required: false, Length: 50, ValidationExpression: ""
+        }],
+        countries: [], regions: [], locales: [], timezones: [], files: [],
+        folder: "users/1/", isHostFolder: false, imageExtensions: "png,jpg"
+    };
+}
+
+beforeEach(() => jest.clearAllMocks());
+
+test("saves only changed values and reports success", () => {
+    let tree;
+    act(() => { tree = create(React.createElement(EditProfile, { userId: 1 })); });
+    act(() => { CommonUsersService.getUserProfile.mock.calls[0][1](nativeProfile()); });
+    act(() => { tree.root.findByProps({ id: "profile-1-1" }).props.onChange({ target: { value: "Changed" } }); });
+    act(() => { tree.root.findByType("form").props.onSubmit({ preventDefault() {} }); });
+    expect(CommonUsersService.updateUserProfile.mock.calls[0][0]).toEqual({ userId: 1, values: { 1: "Changed" } });
+    act(() => { CommonUsersService.updateUserProfile.mock.calls[0][1](); });
+    expect(tree.root.findByProps({ role: "status" }).children).toContain("ProfileSaved");
+});
+
+test("uses the iframe only when the server explicitly requests fallback", () => {
+    let tree;
+    act(() => { tree = create(React.createElement(EditProfile, { userId: 1 })); });
+    act(() => { CommonUsersService.getUserProfile.mock.calls[0][1]({ requiresLegacy: true, editProfileUrl: "/legacy" }); });
+    expect(tree.root.findByType("iframe").props.src).toBe("/legacy");
+});
+
+test("reports an unavailable fallback rather than loading an empty iframe", () => {
+    let tree;
+    act(() => { tree = create(React.createElement(EditProfile, { userId: 1 })); });
+    act(() => { CommonUsersService.getUserProfile.mock.calls[0][1]({ requiresLegacy: true, editProfileUrl: "" }); });
+    expect(tree.root.findByProps({ role: "alert" }).children).toContain("ProfileLegacyUnavailable");
+    expect(tree.root.findAllByType("iframe")).toHaveLength(0);
+});
+
+test("shows a failure instead of falling back after a failed request", () => {
+    let tree;
+    act(() => { tree = create(React.createElement(EditProfile, { userId: 1 })); });
+    act(() => { CommonUsersService.getUserProfile.mock.calls[0][2]({ responseJSON: { Message: "Denied" } }); });
+    expect(tree.root.findByProps({ role: "alert" }).children).toContain("Denied");
+    expect(tree.root.findAllByType("iframe")).toHaveLength(0);
+});
+
+test("ignores an earlier user's response after switching users", () => {
+    let tree;
+    act(() => { tree = create(React.createElement(EditProfile, { userId: 1 })); });
+    act(() => { tree.update(React.createElement(EditProfile, { userId: 2 })); });
+    act(() => { CommonUsersService.getUserProfile.mock.calls[1][1](nativeProfile("Second")); });
+    act(() => { CommonUsersService.getUserProfile.mock.calls[0][1](nativeProfile("First")); });
+    expect(tree.root.findByProps({ id: "profile-2-1" }).props.value).toBe("Second");
+});
+
+test("uploads an image to the target user's folder before saving it", () => {
+    const data = nativeProfile();
+    data.fields = [{ ...data.fields[0], type: "image", value: "", name: "Photo" }];
+    const file = { name: "photo.png" };
+    let tree;
+    act(() => { tree = create(React.createElement(EditProfile, { userId: 1 })); });
+    act(() => { CommonUsersService.getUserProfile.mock.calls[0][1](data); });
+    act(() => { tree.root.findByProps({ type: "file" }).props.onChange({ target: { files: [file], value: "photo.png" } }); });
+    expect(CommonUsersService.uploadProfileImage.mock.calls[0].slice(0, 4)).toEqual([file, "users/1/", false, "png,jpg"]);
+    act(() => { CommonUsersService.uploadProfileImage.mock.calls[0][4]({ FileId: "42", FilePath: "/photo.png" }); });
+    act(() => { tree.root.findByType("form").props.onSubmit({ preventDefault() {} }); });
+    expect(CommonUsersService.updateUserProfile.mock.calls[0][0].values).toEqual({ 1: "42" });
+});
+
+test("reports invalid image upload responses without changing the selected value", () => {
+    const data = nativeProfile();
+    data.fields = [{ ...data.fields[0], type: "image", value: "", name: "Photo" }];
+    let tree;
+    act(() => { tree = create(React.createElement(EditProfile, { userId: 1 })); });
+    act(() => { CommonUsersService.getUserProfile.mock.calls[0][1](data); });
+    act(() => { tree.root.findByProps({ type: "file" }).props.onChange({ target: { files: [{ name: "photo.png" }], value: "photo.png" } }); });
+    act(() => { CommonUsersService.uploadProfileImage.mock.calls[0][4]("invalid"); });
+    expect(tree.root.findByProps({ role: "alert" }).children).toContain("ProfileImageUploadError");
+    expect(tree.root.findByProps({ id: "profile-1-1" }).props.value).toBe("");
+});
+
+test("clears the dependent region when its country changes", () => {
+    const data = nativeProfile();
+    const field = data.fields[0];
+    data.fields = [
+        { ...field, id: 2, name: "Country", categoryKey: "Address", type: "country", value: "1" },
+        { ...field, id: 3, name: "Region", categoryKey: "Address", type: "region", value: "10" }
+    ];
+    data.countries = [{ value: "1", label: "One" }, { value: "2", label: "Two" }];
+    data.regions = [{ country: "1", value: "10", label: "First" }, { country: "2", value: "20", label: "Second" }];
+    let tree;
+    act(() => { tree = create(React.createElement(EditProfile, { userId: 1 })); });
+    act(() => { CommonUsersService.getUserProfile.mock.calls[0][1](data); });
+    act(() => { tree.root.findByProps({ id: "profile-1-2" }).props.onChange({ target: { value: "Two" } }); });
+    expect(tree.root.findByProps({ id: "profile-1-3" }).props.value).toBe("");
+    act(() => { tree.root.findByType("form").props.onSubmit({ preventDefault() {} }); });
+    expect(CommonUsersService.updateUserProfile.mock.calls[0][0].values).toEqual({ 2: "2", 3: "" });
+});
+
+test("keeps edits and shows an error when saving fails", () => {
+    let tree;
+    act(() => { tree = create(React.createElement(EditProfile, { userId: 1 })); });
+    act(() => { CommonUsersService.getUserProfile.mock.calls[0][1](nativeProfile()); });
+    act(() => { tree.root.findByProps({ id: "profile-1-1" }).props.onChange({ target: { value: "Changed" } }); });
+    act(() => { tree.root.findByType("form").props.onSubmit({ preventDefault() {} }); });
+    act(() => { CommonUsersService.updateUserProfile.mock.calls[0][2]({ responseJSON: { Message: "Save failed" } }); });
+    expect(tree.root.findByProps({ role: "alert" }).children).toContain("Save failed");
+    expect(tree.root.findByProps({ id: "profile-1-1" }).props.value).toBe("Changed");
+});
